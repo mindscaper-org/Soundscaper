@@ -12,6 +12,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('recovery reports damaged sources and clips by their original document positions', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -99,7 +100,7 @@ void test('Recover Copy skips source comparisons when its report already identif
 	const recipient = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { try { await sender.close(); } finally { await recipient.close(); } });
 	const samples = Float32Array.of(-0, 0.125, -0.5, 0.375);
-	const sources = Array.from({ length: 96 }, (_, index) => createAudioSource({ id: `reported-source-${String(index)}`,
+	const sources = createFixtureArray(96, (index) => createAudioSource({ id: `reported-source-${String(index)}`,
 		name: `Voice ${String(index)}`, frameCount: samples.length, channelCount: 1 }));
 	const clips = sources.map((source, index) => createAudioClip({ id: `voice-${String(index)}`, sourceId: source.id,
 		durationFrames: samples.length, timelineStartFrame: index * samples.length }));

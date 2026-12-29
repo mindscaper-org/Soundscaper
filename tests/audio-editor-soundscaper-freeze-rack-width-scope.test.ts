@@ -7,13 +7,14 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { planFreezeRange, renderFreezeBody } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { cloneSoundscaperProject, createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createMemoryProjectStore } from './helpers/memory-project-store.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('Freeze checks rack width only for the selected track in planning and rendering', async context => {
 	const sampleRate = 48_000;
 	const pcm = [Float32Array.of(0.125, -0, -0.5, 0.75)];
 	const voiceSource = createAudioSource({ id: 'voice-source', sampleRate, channelCount: 1, frameCount: pcm[0]!.length });
 	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voiceSource.id, durationFrames: pcm[0]!.length });
-	const guides = Array.from({ length: 128 }, (_, index) => {
+	const guides = createFixtureArray(128, (index) => {
 		const source = createAudioSource({ id: `guide-source-${index}`, sampleRate, channelCount: 1, frameCount: 64 });
 		const clip = createAudioClip({ id: `guide-clip-${index}`, sourceId: source.id, durationFrames: 64,
 			effects: [createEffect('reverb', { params: { mix: 1, duration: 0.05 } })] });

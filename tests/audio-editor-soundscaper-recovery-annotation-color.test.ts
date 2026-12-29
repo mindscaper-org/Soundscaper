@@ -10,12 +10,13 @@ import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'region-color', 'region-timing', 'duplicate-id', 'competing-batch-owner', 'missing-owner'] as const) {
 	void test(`Recover Copy reopens a deliverable mastering sequence after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
-		const pcm = Float32Array.from({ length: 400 }, (_, index) => (index % 16 - 8) / 16);
+		const pcm = createFixtureSamples(400, (index) => (index % 16 - 8) / 16);
 		const source = createAudioSource({ id: 'album-mix', frameCount: pcm.length, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'album-clip', sourceId: source.id, durationFrames: pcm.length });
 		const track = createAudioTrack({ id: 'album-track', clipIds: [clip.id] });

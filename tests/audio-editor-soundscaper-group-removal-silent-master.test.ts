@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -48,7 +49,7 @@ for (const masterAudible of [false, true]) {
 			mixer: { ...base.mixer, groups, outputs: [...base.mixer.outputs, ALTERNATE], edges: [...edges, toBridge, toMain, SILENT_AUX] },
 		});
 		const speechPcm = [new Float32Array(FRAMES).fill(0.25)];
-		const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+		const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 		await fixture.open(project, new Map([[speech.id, speechPcm], [guide.id, guidePcm]]));
 		const opening = clipboardProject(controller.project);
 		const beforeRender = await fixture.render(FRAMES * 2);

@@ -11,6 +11,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const STATE_DIGEST_KEY = 'soundscaper.audio-freeze.native-state-sha256-v1';
 const INSERT_COUNT = 12;
@@ -23,7 +24,7 @@ void test('capturing one Freeze indexes only native state owned by its inserts',
 	const source = createAudioSource({ id: 'target-pcm', sampleRate: 48_000, frameCount: 48, channelCount: 1,
 		contentSha256: LIVE_CONTENT });
 	const clip = createAudioClip({ id: 'target-clip', sourceId: source.id, durationFrames: 48 });
-	const states = Array.from({ length: 64 }, (_, index) => ({
+	const states = createFixtureArray(64, (index) => ({
 		instanceId: `freeze-host-${index}`, format: 'clap', stablePluginId: 'org.example.clap', binarySha256: VENDOR_BINARY,
 		enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
 		stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${VENDOR_STATE}`, sha256: VENDOR_STATE, byteLength: 1 },
@@ -56,7 +57,7 @@ void test('verified playback indexes native state once across frozen tracks', co
 	const source = createAudioSource({ id: 'native-freeze-original', sampleRate: 48_000, frameCount: 128,
 		channelCount: 1, contentSha256: LIVE_CONTENT });
 	const sourceContentIdentities = [{ sourceId: source.id, contentSha256: LIVE_CONTENT }];
-	const nativePluginStates = Array.from({ length: INSERT_COUNT }, (_, index) => ({
+	const nativePluginStates = createFixtureArray(INSERT_COUNT, (index) => ({
 		instanceId: `native-voice-${String(index)}`, format: 'clap', stablePluginId: 'org.example.clap',
 		binarySha256: VENDOR_BINARY, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
 		stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${VENDOR_STATE}`,

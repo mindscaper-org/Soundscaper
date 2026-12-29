@@ -12,6 +12,7 @@ import { registerSoundscaperDeliveryWorkerPort } from '../desktop/soundscaper-de
 import { waitFor } from './helpers/async-test-control.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native private-port settlement admits the full report envelope once', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
@@ -52,7 +53,7 @@ test('native private-port settlement admits the full report envelope once', asyn
 		await request(completionPort, 2, 'write-finish', { writeId });
 		const report = {
 			...emptyReport,
-			items: Array.from({ length: 320 }, (_, index) => ({
+			items: createFixtureArray(320, (index) => ({
 				code: 'converted-source', severity: 'info', disposition: 'converted', scope: { index },
 				data: { notes: 'Dialogue was resampled to the delivery clock before rendering the final programme.' },
 			})),

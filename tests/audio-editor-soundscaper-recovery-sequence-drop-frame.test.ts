@@ -13,6 +13,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop-clock', 'drop-capable-clock', 'invalid-rate',
 	'invalid-timecode', 'duplicate-sequence-id', 'missing-sequence-name', 'missing-sequence-name-drop-clock',
@@ -35,7 +36,7 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 				contentSha256: digestBytes(bytes), sampleFrameCount: 48_000, sourceFrameCount: 4, frameRate: sourceRate, videoCodec: 'vp9' });
 			await sender.writeMediaAsset(video.storageKey, new Blob([bytes], { type: 'video/webm' }));
 			const audio = createAudioSource({ id: `${id}-sound`, frameCount: 192, sampleRate: 48_000, channelCount: 1 });
-			const pcm = Float32Array.from({ length: 192 }, (_, frame) => frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
+			const pcm = createFixtureSamples(192, (frame) => frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
 			const writer = await sender.beginSourceWrite(audio.storageKey, audio);
 			await writer.write([pcm]);
 			await writer.commit();

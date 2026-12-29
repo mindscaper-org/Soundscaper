@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createEffect } from '../src/common/editor/effects.js';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('native bypass projection does not copy an unrelated rack', () => {
 	const instanceId = 'unavailable-rack-control';
@@ -13,7 +14,7 @@ void test('native bypass projection does not copy an unrelated rack', () => {
 	const sha256 = 'c'.repeat(64);
 	const hosted = { id: 'hosted', type: 'native-plugin', enabled: true, bypassed: false,
 		params: { instanceId, latencyFrames: 128 }, context: { format: 'clap', stablePluginId, binarySha256 } };
-	const ordinaryTracks = Array.from({ length: 32 }, (_, index) => ({ id: `dry-track-${index}`, type: 'audio',
+	const ordinaryTracks = createFixtureArray(32, (index) => ({ id: `dry-track-${index}`, type: 'audio',
 		effects: [createEffect('highpass', { id: `dry-rack-${index}` })],
 	}));
 	const project = createSoundscaperProject({ id: 'native-rack-copies', tracks: [

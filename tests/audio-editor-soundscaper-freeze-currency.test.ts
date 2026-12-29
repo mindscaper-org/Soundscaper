@@ -9,6 +9,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import {
 	audioTrackFreezeRenderFingerprintV1,
 } from '../src/common/editor/audio-track-freeze-v21.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 /**
  * What counts as "the document changed" while a freeze is running.
@@ -97,7 +98,7 @@ void test('the Freeze ticket indexes only source descriptors used by its track',
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
 	const project = createSoundscaperProject({
 		id: 'freeze-fingerprint-large-source-catalog',
-		sources: [source, ...Array.from({ length: 128 }, (_, index) => createAudioSource({
+		sources: [source, ...createFixtureArray(128, (index) => createAudioSource({
 			id: 'unused-project-source-' + String(index), frameCount: 48, sampleRate: 48_000, channelCount: 1,
 		}))],
 		tracks: [track], clips: [clip],

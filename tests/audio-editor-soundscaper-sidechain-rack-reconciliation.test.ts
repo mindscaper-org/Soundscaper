@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -26,7 +27,7 @@ void test('reopened clip rename checks only racks addressed by live sidechains',
 	const guideClip = createAudioClip({ id: 'guide', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: FRAMES });
 	const gates = [-12, -40].map((threshold, index) => createEffect('gate', { id: `addressed-gate-${String(index)}`,
 		params: { threshold, attack: 0, hold: 0.1, release: 0.01, rangeDb: -80 } }));
-	const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
 		clipIds: index === 0 ? [guideClip.id] : [],
 		effects: [createEffect('highpass', { id: `guide-insert-${String(index)}` })] }));
 	const dialogue = createAudioTrack({ id: 'dialogue', clipIds: [scene.id], effectsActive: true, effects: gates });
@@ -46,7 +47,7 @@ void test('reopened clip rename checks only racks addressed by live sidechains',
 	});
 	const programmePcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(-0.0625)];
 	const keyPcm = [new Float32Array(FRAMES).fill(0.25)];
-	const guideLeft = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+	const guideLeft = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 	const guidePcm = [guideLeft, guideLeft.map(sample => sample * -0.5)];
 	await fixture.open(project, new Map([[programme.id, programmePcm], [key.id, keyPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);

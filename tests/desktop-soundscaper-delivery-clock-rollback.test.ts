@@ -17,6 +17,7 @@ import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-deliv
 import { SoundscaperDeliveryRootStore } from '../desktop/soundscaper-delivery-root.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const JOB = 'a'.repeat(48);
 const SECOND_JOB = 'b'.repeat(48);
@@ -128,7 +129,7 @@ test('delivery progress reuses journal statements and retains the exact sequence
 
 	assert.equal(repository.row(JOB).progress, 1);
 	assert.deepEqual(repository.events(0, 100).rows.map(({ sequence, type, jobId }) => ({ sequence, type, jobId })),
-		Array.from({ length: 32 }, (_, index) => ({ sequence: 9999 + index, type: 'progress', jobId: JOB })));
+		createFixtureArray(32, (index) => ({ sequence: 9999 + index, type: 'progress', jobId: JOB })));
 	assert.equal(journalPreparations, 3);
 });
 

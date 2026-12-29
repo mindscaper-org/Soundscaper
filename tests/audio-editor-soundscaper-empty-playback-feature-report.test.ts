@@ -7,6 +7,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('reopened dry playback and delivery reuse the empty compatibility report', async context => {
 	const { controller, open, playback, render, store } = await audioRenderCustody(context);
@@ -16,7 +17,7 @@ void test('reopened dry playback and delivery reuse the empty compatibility repo
 	const track = createAudioTrack({ id: 'voice-track', clipIds: [clip.id] });
 	const project = createSoundscaperProject({ id: 'archive-empty-playback-report', sampleRate: 48_000,
 		sources: [voice], clips: [clip], tracks: [track] });
-	const pcm = [0.125, -0.375].map(level => Float32Array.from({ length: frameCount }, (_, frame) => frame === 0 ? -0 : level));
+	const pcm = [0.125, -0.375].map(level => createFixtureSamples(frameCount, (frame) => frame === 0 ? -0 : level));
 	await open(project, new Map([[voice.id, pcm]]));
 	const current = controller.project;
 	assert.ok(validateSoundscaperProject(current));

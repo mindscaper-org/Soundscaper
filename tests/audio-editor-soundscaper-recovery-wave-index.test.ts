@@ -8,6 +8,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('recovery finds each legacy WAV receipt without rereading the whole script list', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -15,7 +16,7 @@ void test('recovery finds each legacy WAV receipt without rereading the whole sc
 	const channels = [Float32Array.of(0, -0.5, 0.25, 0.5)];
 	const wav = encodeWav(channels, { sampleRate: 24_000, bitDepth: 16, dither: false });
 	const contentSha256 = digestBytes(wav);
-	const sources = Array.from({ length: 64 }, (_, index) => createAudioSource({
+	const sources = createFixtureArray(64, (index) => createAudioSource({
 		id: `speech-${String(index)}`, frameCount: 4, sampleRate: 24_000, originalSampleRate: 24_000,
 		channelCount: 1, mimeType: 'audio/wav', byteLength: wav.length, contentSha256,
 	}));

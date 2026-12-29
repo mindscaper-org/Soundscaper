@@ -12,6 +12,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) {
 	void test(`A real Recover Copy only rechecks unproven automation segments after ${damage}`, async context => {
@@ -22,7 +23,7 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		const sampleRate = 48_000;
 		const pointCount = 257;
 		const stride = 8;
-		const pcm = Float32Array.from({ length: pointCount * stride }, (_, index) => index === 0 ? -0 : (index % 17 - 8) / 16);
+		const pcm = createFixtureSamples(pointCount * stride, (index) => index === 0 ? -0 : (index % 17 - 8) / 16);
 		const source = createAudioSource({ id: 'authored-dialogue', frameCount: pcm.length, sampleRate, channelCount: 1 });
 		const clip = createAudioClip({ id: 'dialogue-clip', sourceId: source.id, durationFrames: pcm.length });
 		const track = createAudioTrack({ id: 'dialogue-track', clipIds: [clip.id] });
@@ -37,7 +38,7 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		const at = (index: number) => index * stride;
 		const lane: AutomationLaneV21 = {
 			id: 'dialogue-level', address: { kind: 'strip', strip, parameterId: discrete ? 'mute' : 'gain' }, timebase: 'absolute-samples',
-			points: Array.from({ length: pointCount }, (_, index) => ({ id: `spoken-${String(index)}`,
+			points: createFixtureArray(pointCount, (index) => ({ id: `spoken-${String(index)}`,
 				position: at(index), value: index % 2 })),
 			segments: Array.from({ length: pointCount - 1 }, (_, index): InterpolationShape => {
 				if (discrete) return fallback;

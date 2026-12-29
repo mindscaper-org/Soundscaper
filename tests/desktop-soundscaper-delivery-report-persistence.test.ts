@@ -19,6 +19,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { deferred } from './helpers/async-test-control.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('completing a retry loads prior reports only for the settled summary', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-retry-publication-'));
@@ -38,7 +39,7 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 	assert.ok(first);
 	const failedReport: DeliveryReport = {
 		...result(request).report,
-		items: Array.from({ length: 192 }, (_, clip) => ({
+		items: createFixtureArray(192, (clip) => ({
 			code: 'source-inspection-failed', severity: 'error', disposition: 'missing',
 			scope: { clip }, data: { details: 'The source was unavailable during the first delivery attempt.' },
 		})),
@@ -170,7 +171,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 		try { await service.close(); } finally { await rm(root, { recursive: true, force: true }); }
 	});
 	const { grantId } = await service.authorizeRoot(root);
-	const items = Array.from({ length: 24 }, (_, index) => {
+	const items = createFixtureArray(24, (index) => {
 		const batchId = 'album-masters';
 		const memberId = `track-${String(index)}`;
 		const presetId = 'wave-master';
@@ -422,7 +423,7 @@ test('Main queue refresh reuses sealed reports while persisted text stays identi
 			assert.ok(claim);
 			const report: DeliveryReport = {
 				...result(request).report,
-				items: Array.from({ length: 320 }, (_, clip) => ({
+				items: createFixtureArray(320, (clip) => ({
 					code: 'missing-source', severity: 'error', disposition: 'missing',
 					scope: { track: request.label, clip }, data: { details: 'The exact source media could not be decoded.' },
 				})),

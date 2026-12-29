@@ -8,6 +8,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of [
 	'unrelated-metadata', 'broken-curve', 'discrete-curve', 'effect-range', 'duplicate-point', 'duplicate-lane', 'duplicate-address',
@@ -20,7 +21,7 @@ for (const damage of [
 		const compressor = createEffect('compressor', { id: 'dialogue-compressor', params: { threshold: -18 } });
 		const track = createAudioTrack({ id: 'dialogue', clipIds: [clip.id], effects: [compressor] });
 		const strip = { kind: 'track', id: track.id } as const;
-		const pcm = Float32Array.from({ length: 400 }, (_, index) => (index % 16 - 8) / 16);
+		const pcm = createFixtureSamples(400, (index) => (index % 16 - 8) / 16);
 		const writer = await store.beginSourceWrite(source.storageKey, source);
 		await writer.write([pcm]);
 		await writer.commit();

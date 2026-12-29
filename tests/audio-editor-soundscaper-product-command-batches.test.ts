@@ -7,6 +7,7 @@ import { readSessionSnapshots, snapshotProjectState } from '../src/common/editor
 import { applySoundscaperProjectCommand as apply } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand, undoSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-12-11T12:00:00.000Z';
 const snapshot = { type: 'project/snapshot-create', id: 'alternate', name: 'Alternate', createdAt: NOW } as const;
@@ -16,7 +17,7 @@ const renameSequence = { type: 'mastering-sequence/rename', sequenceId: 'album',
 void test('changing an automation lane establishes a revision without serializing the complete document', context => {
 	const initial = createSoundscaperProject({ id: 'mixer-automation-history', now: NOW,
 		metadata: { comments: 'Recorder note. '.repeat(2_000) },
-		tracks: Array.from({ length: 64 }, (_, index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
+		tracks: createFixtureArray(64, (index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
 	});
 	const edge = initial.mixer.edges.find(({ source }) => source.kind === 'track' && source.id === 'dialogue-0');
 	assert.ok(edge);
@@ -46,7 +47,7 @@ void test('changing an automation lane establishes a revision without serializin
 
 void test('routing graph and automation commands defer document copies to publication', context => {
 	const initial = createSoundscaperProject({ id: 'mixer-history-custody', now: NOW,
-		tracks: Array.from({ length: 64 }, (_, index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
+		tracks: createFixtureArray(64, (index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
 	});
 	const edge = initial.mixer.edges.find(({ source }) => source.kind === 'track' && source.id === 'dialogue-0');
 	assert.ok(edge);

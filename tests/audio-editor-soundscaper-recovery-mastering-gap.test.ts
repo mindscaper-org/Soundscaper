@@ -7,6 +7,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'negative-gap', 'duplicate-entry', 'duplicate-sequence', 'missing-owner'] as const) {
 	void test(`Recover Copy reopens the authored mastering order after ${damage}`, async context => {
@@ -15,7 +16,7 @@ for (const damage of ['unrelated-metadata', 'negative-gap', 'duplicate-entry', '
 		const source = createAudioSource({ id: 'album-mix', frameCount: 400, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'album-clip', sourceId: source.id, durationFrames: 400 });
 		const track = createAudioTrack({ id: 'album-track', clipIds: [clip.id] });
-		const pcm = Float32Array.from({ length: 400 }, (_, index) => (index % 16 - 8) / 16);
+		const pcm = createFixtureSamples(400, (index) => (index % 16 - 8) / 16);
 		const writer = await store.beginSourceWrite(source.storageKey, source);
 		await writer.write([pcm]);
 		await writer.commit();

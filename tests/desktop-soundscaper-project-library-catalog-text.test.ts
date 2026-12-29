@@ -14,6 +14,7 @@ import {
 } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import type { SoundscaperDesktopLibraryProject } from '../desktop/soundscaper-project-library-metadata.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native List counts bounded UTF-8 project text without allocating bytes for ordinary fields', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-text-'));
@@ -31,7 +32,7 @@ test('native List counts bounded UTF-8 project text without allocating bytes for
 				update.run(json, digest ?? createHash('sha256').update(json).digest('hex'));
 			};
 			const session = main.openSession(handshake);
-			const projects = Array.from({ length: 4_096 }, (_, index) => catalogProject(index));
+			const projects = createFixtureArray(4_096, (index) => catalogProject(index));
 			writeCatalog(projects);
 			const fields = new Set(projects.flatMap(({ projectId, name }) => [projectId, name]));
 			const original = TextEncoder.prototype.encode;

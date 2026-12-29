@@ -5,10 +5,11 @@ import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { planFreezeRange } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('the Track Freeze range planner indexes only clips owned by the selected track', context => {
 	const source = createAudioSource({ id: 'recording', sampleRate: 48_000, frameCount: 48, channelCount: 1 });
-	const guides = Array.from({ length: 128 }, (_, index) => createAudioClip({
+	const guides = createFixtureArray(128, (index) => createAudioClip({
 		id: `guide-${index}`, sourceId: source.id, timelineStartFrame: index * 64, durationFrames: 32,
 	}));
 	const voice = [512, 576].map((timelineStartFrame, index) => createAudioClip({

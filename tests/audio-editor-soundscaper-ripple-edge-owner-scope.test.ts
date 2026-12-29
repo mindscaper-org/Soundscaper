@@ -8,6 +8,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const LENGTH = 96;
@@ -24,7 +25,7 @@ for (const ripple of [false, true]) {
 		const later = createAudioClip({ id: 'later-dialogue', sourceId: dialogue.id, timelineStartFrame: LATER_START, durationFrames: LENGTH });
 		const cue = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: LENGTH });
 		const tracks = [createAudioTrack({ id: 'dialogue', clipIds: [first.id, later.id] }), createAudioTrack({ id: 'guide', clipIds: [cue.id] }),
-			...Array.from({ length: SCRATCH_TRACK_COUNT }, (_, index) => createAudioTrack({ id: `scratch-track-${String(index)}` }))];
+			...createFixtureArray(SCRATCH_TRACK_COUNT, (index) => createAudioTrack({ id: `scratch-track-${String(index)}` }))];
 		const original = createSoundscaperProject({ id: 'ripple-edge-owners', sampleRate: RATE,
 			sources: [dialogue, guide], clips: [first, later, cue], tracks });
 		const edgeFor = (id: string) => {
@@ -40,8 +41,8 @@ for (const ripple of [false, true]) {
 			points: [{ id: `${id}-before`, position: 0, value: 1 }, { id: `${id}-later`, position, value }],
 			segments: [{ kind: 'hold' }],
 		})) });
-		const dialoguePcm = Float32Array.from({ length: LENGTH }, (_, index) => index === 5 ? -0 : (9 + index % 17) / 32);
-		const guidePcm = Float32Array.from({ length: LENGTH }, (_, index) => index === 5 ? -0 : (index % 17 - 8) / 32);
+		const dialoguePcm = createFixtureSamples(LENGTH, (index) => index === 5 ? -0 : (9 + index % 17) / 32);
+		const guidePcm = createFixtureSamples(LENGTH, (index) => index === 5 ? -0 : (index % 17 - 8) / 32);
 		await open(project, new Map([[dialogue.id, [dialoguePcm]], [guide.id, [guidePcm]]]));
 		controller.actions.timeline.selectClip(first.id);
 		const opening = clipboardProject(controller.project);

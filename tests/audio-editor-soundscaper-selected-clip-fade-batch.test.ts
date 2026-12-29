@@ -10,13 +10,14 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const SOURCE_FRAMES = 2_048;
 const CLIP_COUNT = 16;
 const FADE_FRAMES = 1_024;
 const GUIDE_START = SOURCE_FRAMES * CLIP_COUNT;
-const VOICE_PCM = Float32Array.from({ length: SOURCE_FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 + 4) / 128);
+const VOICE_PCM = createFixtureSamples(SOURCE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 + 4) / 128);
 const GUIDE_PCM = [VOICE_PCM.map(value => value * 0.5), VOICE_PCM.map(value => value * -0.75)];
 
 void test('reopened selected clip fades share one project draft across the complete gesture', async context => {
@@ -24,7 +25,7 @@ void test('reopened selected clip fades share one project draft across the compl
 	const { controller, store } = fixture;
 	const recording = createAudioSource({ id: 'voice-pcm', sampleRate: SAMPLE_RATE, frameCount: SOURCE_FRAMES, channelCount: 1 });
 	const guideSource = createAudioSource({ id: 'guide-pcm', sampleRate: SAMPLE_RATE, frameCount: SOURCE_FRAMES, channelCount: 2 });
-	const selected = Array.from({ length: CLIP_COUNT }, (_, index) => {
+	const selected = createFixtureArray(CLIP_COUNT, (index) => {
 		const long = index % 2 === 0;
 		const clip = createAudioClip({ id: `spoken-${String(index)}`, sourceId: recording.id,
 			timelineStartFrame: index * SOURCE_FRAMES, sourceStartFrame: 8, durationFrames: long ? 1_600 : 1_152,

@@ -17,6 +17,7 @@ import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore }
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const CAMERA_RATE = { num: 30, den: 1 };
 
@@ -355,7 +356,7 @@ void test('File Recover Project rechecks each viable timing body and skips a dis
 	context.after(async () => { await store.close(); });
 	const contentSha256 = await digestMediaContent(body);
 	const timing = createVideoTimingAssetPublication(contentSha256, { timescale: 30_000,
-		presentationTicks: Array.from({ length: frames }, (_, index) => BigInt(index) * 1_000n), finalFrameDurationTicks: 1_000n });
+		presentationTicks: createFixtureArray(frames, (index) => BigInt(index) * 1_000n), finalFrameDurationTicks: 1_000n });
 	const source = createVideoSource({ id: 'camera', mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
 		sampleFrameCount: frames * 1_600, sourceFrameCount: frames, frameRate: CAMERA_RATE, contentSha256,
 		timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } });
@@ -417,7 +418,7 @@ void test('recovery checks a previously decoded timing asset in bounded reads', 
 	const frames = chunkBytes / 4;
 	assert.ok(source.contentSha256);
 	const timing = createVideoTimingAssetPublication(source.contentSha256, {
-		timescale: 30_000, presentationTicks: Array.from({ length: frames }, (_, index) => BigInt(index) * 1_000n),
+		timescale: 30_000, presentationTicks: createFixtureArray(frames, (index) => BigInt(index) * 1_000n),
 		finalFrameDurationTicks: 1_000n,
 	});
 	const timed = { ...source, sourceFrameCount: frames, sampleFrameCount: frames * 1_600, timingAsset: timing.reference };

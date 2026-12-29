@@ -15,6 +15,7 @@ import { deferred } from './helpers/async-test-control.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('a late native root reauthorization leaves the newest revocation in force', async context => {
 	const output = await mkdtemp(join(tmpdir(), 'soundscaper-reauthorize-'));
@@ -120,8 +121,8 @@ test('reauthorizing unjournaled delivery attempts reads no saved plan or report 
 		}),
 	});
 	const bulk = await service.enqueueBatch({
-		items: Array.from({ length: 10 }, () => ({ description, batch: null })),
-		admission: { ...admission(description), planFingerprints: Array.from({ length: 10 }, () => description.planFingerprint) },
+		items: createFixtureArray(10, () => ({ description, batch: null })),
+		admission: { ...admission(description), planFingerprints: createFixtureArray(10, () => description.planFingerprint) },
 	});
 	const claim = await fixture.claim(jobs[0]);
 	assert.ok(claim);

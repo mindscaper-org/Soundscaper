@@ -8,6 +8,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('removing the last Auxiliary feeder does not allocate per-route assignment arrays', async context => {
 	const fixture = await audioRenderCustody(context);
@@ -19,7 +20,7 @@ void test('removing the last Auxiliary feeder does not allocate per-route assign
 	const auxClip = createAudioClip({ id: 'aux-clip', sourceId: auxPcm.id, durationFrames: frames });
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
 	const auxTrack = createAudioTrack({ id: 'aux-voice', clipIds: [auxClip.id] });
-	const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-${String(index)}` }));
+	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${String(index)}` }));
 	const base = createSoundscaperProject({ id: 'track-removal-assignment-scope', sampleRate: 48_000,
 		sources: [voice, auxPcm], clips: [voiceClip, auxClip], tracks: [voiceTrack, auxTrack, ...guides] });
 	const output = { id: 'aux-stems', name: 'Stems', role: 'auxiliary', channelCount: 2 } as const;
@@ -28,7 +29,7 @@ void test('removing the last Auxiliary feeder does not allocate per-route assign
 		edges: base.mixer.edges.map(edge => edge.source.kind === 'track' && edge.source.id === auxTrack.id
 			? { ...edge, id: 'stems-source', destination: { kind: 'output', id: output.id } } : edge),
 	} });
-	const programme = [0.125, -0.375].map(level => Float32Array.from({ length: frames }, (_, frame) => frame === 0 ? -0 : level));
+	const programme = [0.125, -0.375].map(level => createFixtureSamples(frames, (frame) => frame === 0 ? -0 : level));
 	const stem = [new Float32Array(frames).fill(0.75), new Float32Array(frames).fill(0.25)];
 	await fixture.open(project, new Map([[voice.id, programme], [auxPcm.id, stem]]));
 	const opening = clipboardProject(controller.project);

@@ -16,6 +16,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const text = new TextEncoder();
 const rawXml = '<BWFXML><IXML_VERSION>1.5</IXML_VERSION><PROJECT>Drama</PROJECT><SCENE>52</SCENE>'
@@ -41,7 +42,7 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const sampleRate = 48_000;
-		const pcm = Float32Array.from({ length: 160 }, (_, index) => ((index * 17) % 97 - 48) / 64);
+		const pcm = createFixtureSamples(160, (index) => ((index * 17) % 97 - 48) / 64);
 		const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 		packet.setUint32(0, pcm.length, true);
 		for (const [index, sample] of pcm.entries()) packet.setFloat32(4 + index * 4, sample, true);

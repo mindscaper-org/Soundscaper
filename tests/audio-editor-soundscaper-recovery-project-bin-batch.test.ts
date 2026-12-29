@@ -9,6 +9,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('recovery restores an intact project bin without cloning every intermediate draft', context => {
 	const { original, source } = projectBinFixture(32);
@@ -48,7 +49,7 @@ void test('archive Recover Copy admits stable Project Bin runs around a malforme
 	const sender = createSoundscaperEphemeralProjectStore();
 	const recipient = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await Promise.all([sender.close(), recipient.close()]); });
-	const pcm = Float32Array.from({ length: source.frameCount }, (_, index) => index === 0 ? -0 : (index % 13 - 6) / 8);
+	const pcm = createFixtureSamples(source.frameCount, (index) => index === 0 ? -0 : (index % 13 - 6) / 8);
 	const writer = await sender.beginSourceWrite(source.storageKey, source);
 	await writer.write([pcm]);
 	await writer.commit();
@@ -81,7 +82,7 @@ void test('archive Recover Copy admits stable Project Bin runs around a malforme
 
 function projectBinFixture(count: number) {
 	const source = createAudioSource({ id: 'bin-source', frameCount: 48, sampleRate: 48_000, channelCount: 1 });
-	const clips = Array.from({ length: count }, (_, index) => createAudioClip({
+	const clips = createFixtureArray(count, (index) => createAudioClip({
 		id: `bin-clip-${String(index)}`, title: `Material ${String(index)}`, sourceId: source.id, durationFrames: 4,
 	}));
 	const original = createSoundscaperProject({ id: 'bulk-recovery-bin', sources: [source], projectBin: { clips } });

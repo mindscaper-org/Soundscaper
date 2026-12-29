@@ -12,6 +12,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native Duplicate checks the exact source and destination without walking unrelated catalog rows', async context => {
 	const appDataPath = await createTestTempDirectory(context, 'soundscaper-duplicate-catalog-');
@@ -34,7 +35,7 @@ test('native Duplicate checks the exact source and destination without walking u
 			(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
 		database.exec('BEGIN IMMEDIATE');
-		const unrelated = Array.from({ length: 4_095 }, (_, index) => {
+		const unrelated = createFixtureArray(4_095, (index) => {
 			const id = `unrelated-entry-${index}`;
 			const projectId = `unrelated-project-${index}`;
 			const document = JSON.stringify({ ...unrelatedSource, id: projectId });

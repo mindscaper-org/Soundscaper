@@ -8,6 +8,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { createSoundscaperFreezePcmAccess } from '../src/soundscaper/editor-audio-track-freeze-pcm.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('freeze admission indexes speech receipts once and rechecks the stored generation', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -18,7 +19,7 @@ void test('freeze admission indexes speech receipts once and rechecks the stored
 	const contentSha256 = digestBytes(wave);
 	const source = createAudioSource({ id: 'legacy-speech-63', frameCount: samples.length, sampleRate: 24_000,
 		originalSampleRate: 24_000, channelCount: 1, mimeType: 'audio/wav', byteLength: wave.length, contentSha256 });
-	const references = Array.from({ length: 64 }, (_, index) => createAssistanceTtsScriptBodyPublicationV1({
+	const references = createFixtureArray(64, (index) => createAssistanceTtsScriptBodyPublicationV1({
 		assetId: `freeze-script-${String(index)}`, text: 'Saved speech', language: 'a', voiceId: 'af_heart', speed: 1,
 		source: { sourceId: `legacy-speech-${String(index)}`, sourceSha256: contentSha256, sourceStartFrame: 0, sourceEndFrame: samples.length },
 		model: { modelId: 'kokoro-82m-v1.0', modelVersion: '1.0.0', artifactSha256s: ['a'.repeat(64)] },

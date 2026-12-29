@@ -15,6 +15,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { nativeSidecarFixture } from './helpers/framescaper-native-sidecar-fixture.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 import { controllerSession } from './helpers/soundscaper-controller-session.ts';
+import { createFixtureBytes, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('Insert Scape Subproject admits private decoded documents without duplicating opaque media', async context => {
 	const archive = createSoundscaperScapeNativeRuntime();
@@ -22,8 +23,8 @@ void test('Insert Scape Subproject admits private decoded documents without dupl
 	context.after(async () => { await donor.close(); });
 	const sampleRate = 48_000;
 	const samples = [-0.15625, 0.15625, -0];
-	const pcm = Float32Array.from({ length: 128 }, (_, frame) => samples[frame % samples.length]!);
-	const opaque = Uint8Array.from({ length: 256 * 1024 }, (_, index) => index % 251);
+	const pcm = createFixtureSamples(128, (frame) => samples[frame % samples.length]!);
+	const opaque = createFixtureBytes(256 * 1024, (index) => index % 251);
 	const source = createAudioSource({ id: 'external-child-voice', sampleRate, frameCount: pcm.length, channelCount: 1 });
 	const clip = createAudioClip({ id: 'spoken', sourceId: source.id, durationFrames: pcm.length });
 	const child = createSoundscaperProject({ id: 'linked-child', title: 'Linked child', sampleRate, masterChannels: 1,

@@ -28,6 +28,7 @@ import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soun
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { holdSoundscaperLibraryReads } from './helpers/soundscaper-project-library-range-barrier.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('native Duplicate reuses the authenticated file for an exact Freeze binding', async context => {
 	const fixture = await publishedFixture(context);
@@ -435,7 +436,7 @@ async function publishedFixture(context: TestContext, bodyCount = 1) {
 		bytes.writeFloatLE(0.125, offset + 4);
 	}
 	const sha256 = hash(bytes);
-	const media = Array.from({ length: bodyCount }, (_, index) => {
+	const media = createFixtureArray(bodyCount, (index) => {
 		const input = createAudioSource({ id: `input-${index}`, frameCount, channelCount: 1 });
 		const render = createAudioSource({ ...input, id: `frozen-${index}`, storageKey: `frozen-body-${index}`, chunkFrames, contentSha256: sha256 });
 		const clip = createAudioClip({ id: `clip-${index}`, sourceId: input.id, durationFrames: frameCount });

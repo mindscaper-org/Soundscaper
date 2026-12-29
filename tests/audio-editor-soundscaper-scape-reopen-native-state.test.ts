@@ -19,6 +19,7 @@ import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore }
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray, createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 const PCM = Float32Array.of(0.125, -0, -0.5, 0.75);
 const STATE = Uint8Array.of(0x01, 0x7f, 0x80, 0xff);
@@ -31,8 +32,8 @@ void test('Scape Open indexes native bodies once per archive admission phase', a
 	await writer.write([PCM]);
 	await writer.commit();
 	const clip = createAudioClip({ id: 'performance-clip', sourceId: source.id, durationFrames: PCM.length });
-	const inputs = Array.from({ length: 32 }, (_, index) => {
-		const bytes = Uint8Array.from({ length: 4_096 }, (_value, offset) => (index + offset) & 0xff);
+	const inputs = createFixtureArray(32, (index) => {
+		const bytes = createFixtureBytes(4_096, (offset) => (index + offset) & 0xff);
 		const stateBody = sender.bodies.put(bytes);
 		return { bytes, stateBody, instanceId: `archive-native-${String(index)}` };
 	});

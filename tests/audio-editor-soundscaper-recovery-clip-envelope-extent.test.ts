@@ -9,6 +9,7 @@ import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/edit
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-outside-points', 'musical-fixed-extent', 'bad-source-range',
 	'duplicate-clip-id', 'duplicate-frame', 'malformed-envelope', 'all-points-outside', 'no-endpoint', 'competing-owner'] as const) {
@@ -18,7 +19,7 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
 		const voiceSource = createAudioSource({ id: 'dialogue-source', frameCount: 128, sampleRate: 48_000, channelCount: 1 });
 		const toneSource = createAudioSource({ id: 'tone-source', frameCount: 64, sampleRate: 48_000, channelCount: 1 });
-		const voicePcm = Float32Array.from({ length: 128 }, (_, frame) => 0.375 + (frame % 8) / 32);
+		const voicePcm = createFixtureSamples(128, (frame) => 0.375 + (frame % 8) / 32);
 		const tonePcm = new Float32Array(64).fill(-0.25);
 		for (const [source, pcm] of [[voiceSource, voicePcm], [toneSource, tonePcm]] as const) {
 			const writer = await store.beginSourceWrite(source.storageKey, source);

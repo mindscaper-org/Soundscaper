@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const sampleRate = 48_000;
 
@@ -20,7 +21,7 @@ for (const damage of ['omitted', 'overlapping-takes', 'partial-cover', 'unavaila
 		const donor = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await donor.close(); });
 		const media = await Promise.all(['lead', 'pickup', 'guide'].map(async (id, index) => {
-			const pcm = Float32Array.from({ length: 16 }, (_, frame) => frame === 0 ? -0 : (index + 1) * (frame - 10) / 32);
+			const pcm = createFixtureSamples(16, (frame) => frame === 0 ? -0 : (index + 1) * (frame - 10) / 32);
 			const source = createAudioSource({ id, sampleRate, frameCount: pcm.length, channelCount: 1,
 				contentSha256: independentlyHashPcm([pcm]) });
 			const writer = await donor.beginSourceWrite(source.storageKey, source);

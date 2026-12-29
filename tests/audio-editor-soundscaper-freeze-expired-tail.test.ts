@@ -5,10 +5,11 @@ import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { planFreezeRange } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('Freeze planning skips clip racks whose maximum tail ends before the last clip', () => {
 	const source = createAudioSource({ id: 'switch-cue-source', frameCount: 64, sampleRate: 48_000, channelCount: 1 });
-	const expired = Array.from({ length: 128 }, (_, index) => createAudioClip({
+	const expired = createFixtureArray(128, (index) => createAudioClip({
 		id: 'previous-cue-' + String(index), sourceId: source.id, durationFrames: 64, timelineStartFrame: 128 * index,
 		effects: [{ id: 'expired-clip-delay-' + String(index), type: 'delay', enabled: true,
 			params: { time: 0.9, feedback: 0.9, mix: 0.5 } }],
@@ -39,7 +40,7 @@ void test('Freeze planning skips clip racks whose maximum tail ends before the l
 
 void test('Freeze planning skips empty insert racks without shortening the authored effect tail', () => {
 	const source = createAudioSource({ id: 'plain-source', frameCount: 48, sampleRate: 48_000, channelCount: 1 });
-	const plain = Array.from({ length: 128 }, (_, index) => createAudioClip({
+	const plain = createFixtureArray(128, (index) => createAudioClip({
 		id: `plain-clip-${index}`, sourceId: source.id, timelineStartFrame: 12 + index * 64, durationFrames: 48,
 	}));
 	const ending = createAudioClip({ id: 'ending-cue', sourceId: source.id, timelineStartFrame: 12 + 128 * 64, durationFrames: 48,

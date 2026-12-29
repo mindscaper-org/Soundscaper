@@ -11,6 +11,7 @@ import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/edit
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('a pending Freeze does not own the same track in a replacement document', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -20,7 +21,7 @@ void test('a pending Freeze does not own the same track in a replacement documen
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: 8 });
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
 	const writer = await store.beginSourceWrite(source.storageKey, source);
-	await writer.write([Float32Array.from({ length: 8 }, (_, frame) => frame / 8)]);
+	await writer.write([createFixtureSamples(8, (frame) => frame / 8)]);
 	await writer.commit();
 
 	const first = createSoundscaperProject({ id: 'freeze-opening-project', tracks: [track], clips: [clip], sources: [source] });

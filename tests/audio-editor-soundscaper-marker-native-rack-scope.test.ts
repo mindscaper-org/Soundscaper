@@ -9,6 +9,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 
@@ -22,12 +23,12 @@ function bypassedNativeEffect(id: string) {
 
 void test('creating a marker on a reopened Scape skips unrelated native rack admission', async context => {
 	const { controller, store, open, render } = await audioRenderCustody(context);
-	const pcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : (frame % 9 - 4) / 16);
+	const pcm = createFixtureSamples(64, (frame) => frame === 5 ? -0 : (frame % 9 - 4) / 16);
 	const source = createAudioSource({ id: 'dialogue-source', sampleRate: SAMPLE_RATE, frameCount: pcm.length, channelCount: 1 });
 	const clip = createAudioClip({ id: 'dialogue', sourceId: source.id, timelineStartFrame: 96, durationFrames: pcm.length });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
 	const guides = Array.from({ length: 6 }, (_, index) => createAudioTrack({
-		id: `guide-${String(index)}`, effects: Array.from({ length: 8 }, (_, insert) => (
+		id: `guide-${String(index)}`, effects: createFixtureArray(8, (insert) => (
 			bypassedNativeEffect(`external-guide-${String(index)}-${String(insert)}`)
 		)),
 	}));

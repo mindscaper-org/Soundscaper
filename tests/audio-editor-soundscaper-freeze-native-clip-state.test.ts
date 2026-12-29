@@ -16,6 +16,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAME_COUNT = 128;
@@ -33,8 +34,8 @@ void test('changing a native clip effect state retires its frozen PCM and in-fli
 	const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
 	const project = createSoundscaperProject({ id: 'freeze-native-clip-state', sampleRate: SAMPLE_RATE,
 		sources: [voice, guide], clips: [clip, guideClip], tracks: [track, guideTrack] });
-	const voicePcm = Float32Array.from({ length: FRAME_COUNT }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
-	const guidePcm = Float32Array.from({ length: FRAME_COUNT }, (_, frame) => frame === 0 ? -0 : (frame % 11 - 5) / 16);
+	const voicePcm = createFixtureSamples(FRAME_COUNT, (frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
+	const guidePcm = createFixtureSamples(FRAME_COUNT, (frame) => frame === 0 ? -0 : (frame % 11 - 5) / 16);
 	await fixture.open(project, new Map([[voice.id, [voicePcm]], [guide.id, [guidePcm]]]));
 	const originalState = nativeState('voice-clip-instance', Uint8Array.of(0, 0x7f, 0xff));
 	const effect = createNativePluginEffect({ id: 'voice-clip-effect', type: 'native-plugin', enabled: true, bypassed: false,

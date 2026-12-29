@@ -9,6 +9,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const execute = promisify(execFile);
 const nodeHeaders = '/usr/include/node';
@@ -54,7 +55,7 @@ test('the professional Node audio bridge preserves exact inputs and multichannel
 	await context.test('routes six independent PCM input and output planes in a sustained session', () => {
 		const opened = addon.openAudioDevice(request);
 		assert.equal(opened.status, 'ok');
-		const channels = Array.from({ length: request.channelCount }, () => new Float32Array(request.periodFrames));
+		const channels = createFixtureArray(request.channelCount, () => new Float32Array(request.periodFrames));
 		try {
 			for (let block = 0; block < 16; block += 1) {
 				assert.equal(addon.readAudioDevice(opened.session, request.periodFrames, channels).framesTransferred, request.periodFrames);
@@ -67,13 +68,13 @@ test('the professional Node audio bridge preserves exact inputs and multichannel
 		const opened = addon.openAudioDevice({ ...request, direction: 0,
 			candidates: [{ backend: 'alsa', deviceHandle: 'short-transfer' }] });
 		assert.equal(opened.status, 'ok');
-		const channels = Array.from({ length: request.channelCount }, () => new Float32Array(request.periodFrames).fill(0.75));
+		const channels = createFixtureArray(request.channelCount, () => new Float32Array(request.periodFrames).fill(0.75));
 		try {
 			assert.deepEqual(addon.readAudioDevice(opened.session, request.periodFrames, channels), {
 				status: 'ok', framesTransferred: 7, lostFrames: 1, totalLostFrames: 1,
 			});
 			for (const [channel, plane] of channels.entries()) {
-				assert.deepEqual([...plane], [...Array.from({ length: 7 }, (_, frame) => (channel + frame) / 32), 0.75]);
+				assert.deepEqual([...plane], [...createFixtureArray(7, (frame) => (channel + frame) / 32), 0.75]);
 				plane.fill(0.75);
 			}
 			assert.deepEqual(addon.readAudioDevice(opened.session, request.periodFrames, channels), {
@@ -87,7 +88,7 @@ test('the professional Node audio bridge preserves exact inputs and multichannel
 			candidates: [{ backend: 'alsa', deviceHandle: 'short-transfer' }] });
 		assert.equal(opened.status, 'ok');
 		const channels = Array.from({ length: request.channelCount }, (_, channel) =>
-			Float32Array.from({ length: request.periodFrames }, (_, frame) => (channel + frame) / 32));
+			createFixtureSamples(request.periodFrames, (frame) => (channel + frame) / 32));
 		try {
 			assert.deepEqual(addon.writeAudioDevice(opened.session, request.periodFrames, channels), {
 				status: 'ok', framesTransferred: 7, lostFrames: 1, totalLostFrames: 1,

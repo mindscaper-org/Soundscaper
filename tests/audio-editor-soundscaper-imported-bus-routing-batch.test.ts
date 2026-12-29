@@ -7,6 +7,7 @@ import { MIXER_GRAPH_V21_MAX_ITEMS, type MixerEdgeV21, type MixerStripV21 } from
 import { createAudioEditorProjectV17 } from '../src/common/editor/project-v17.ts';
 import { importSoundscaperAudacityMixer } from '../src/soundscaper/editor-audacity-import-mixer.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const busId = (index: number) => `dry-${String(index)}`;
 
@@ -16,7 +17,7 @@ function makeRouteFixture(count: number) {
 		id, name: id, channelCount, color: '#456789', gain: 1, pan: 0, mute: false, solo: false,
 		collapsed: false, effectsActive: true, effects: [],
 	});
-	const groups = Array.from({ length: count }, (_, index) => strip(busId(index), index % 2 + 1));
+	const groups = createFixtureArray(count, (index) => strip(busId(index), index % 2 + 1));
 	const wet = strip('wet', 2);
 	const directions: MixerEdgeV21[] = [...groups, wet].map(({ id, channelCount }) => ({
 		id: `${id}-master`, kind: 'assignment', source: { kind: 'mixer-node', id }, destination: { kind: 'master' },
@@ -50,7 +51,7 @@ test('imported bus routes admit unchanged edges once and retain every assignment
 	assert.deepEqual(result.edges.filter(edge => edge.kind === 'assignment' && edge.source.kind === 'mixer-node')
 		.map(({ id, destination, channelMap }) => [id, destination, channelMap]), [
 		[`${busId(0)}-master`, { kind: 'master' }, [0, 0]],
-		...Array.from({ length: count - 1 }, (_, index) => [
+		...createFixtureArray(count - 1, (index) => [
 			`${busId(index + 1)}-master`, { kind: 'mixer-node', id: busId(index) }, index % 2 ? [0, 0] : [0],
 		]),
 		['wet-master', { kind: 'master' }, [0, 1]],
@@ -72,6 +73,6 @@ test('a later route for a bus cannot hide an invalid earlier assignment', () => 
 void test('imported sends across distinct buses still share one graph edge limit', () => {
 	const { project, decoded, routes } = makeRouteFixture(2);
 	const count = Math.floor(MIXER_GRAPH_V21_MAX_ITEMS / routes.length);
-	const nodeRoutes = routes.map(route => ({ ...route, sends: Array.from({ length: count }, () => route.sends[0]!) }));
+	const nodeRoutes = routes.map(route => ({ ...route, sends: createFixtureArray(count, () => route.sends[0]!) }));
 	assert.throws(() => importSoundscaperAudacityMixer(decoded, project, { nodeRoutes, sendTaps: [] }), /mixerGraphV21\.edges requires/u);
 });

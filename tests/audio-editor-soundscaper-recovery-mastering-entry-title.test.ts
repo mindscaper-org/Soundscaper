@@ -13,6 +13,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'numeric-title', 'object-title', 'invalid-entry-metadata', 'missing-region',
 	'wrong-owner', 'duplicate-sequence', 'duplicate-entry', 'fades-exceed-region'] as const) {
@@ -21,7 +22,7 @@ for (const damage of ['unrelated-metadata', 'numeric-title', 'object-title', 'in
 		context.after(async () => { await donor.close(); });
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const sampleRate = 48_000;
-		const pcm = Float32Array.from({ length: 192 }, (_, index) => index === 0 ? -0 : (index % 19 - 9) / 16);
+		const pcm = createFixtureSamples(192, (index) => index === 0 ? -0 : (index % 19 - 9) / 16);
 		const source = createAudioSource({ id: 'album-mix', frameCount: pcm.length, sampleRate, channelCount: 1,
 			contentSha256: independentlyHashPcm([pcm]) });
 		const writer = await donor.beginSourceWrite(source.storageKey, source);

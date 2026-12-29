@@ -15,6 +15,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const sampleRate = 48_000;
 
@@ -27,7 +28,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		const projectId = 'recover-audio-transcript';
 		const sequenceId = 'main-sequence';
 		const entries = await Promise.all(['dialogue', 'narration'].map(async (id, index) => {
-			const pcm = Float32Array.from({ length: 192 }, (_, frame) => ((frame * (index + 3)) % 97 - 48) / 64);
+			const pcm = createFixtureSamples(192, (frame) => ((frame * (index + 3)) % 97 - 48) / 64);
 			const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 			packet.setUint32(0, pcm.length, true);
 			for (const [index, sample] of pcm.entries()) packet.setFloat32(4 + index * 4, sample, true);

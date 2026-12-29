@@ -10,6 +10,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { createDesktopMacroFileBatchBinding } from '../src/soundscaper/desktop-macro-file-batch.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { createSoundscaperMacroFileSession } from '../src/soundscaper/macro-file-session.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 type BindingParent = Parameters<typeof createDesktopMacroFileBatchBinding>[0];
 type SessionOptions = Parameters<typeof createSoundscaperMacroFileSession>[1];
@@ -100,7 +101,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 	const request = { macro: { kind: 'script', name: 'Find lead and room', source: "await sound.input.audio('lead'); await sound.input.audio('room');" },
 		items, format: 'wav', signal: new AbortController().signal } as const;
 	const first = await binding.applyToFiles(request);
-	assert.deepEqual(first.map(row => row.status), Array.from({ length: 4 }, () => 'completed'));
+	assert.deepEqual(first.map(row => row.status), createFixtureArray(4, () => 'completed'));
 	assert.equal(picks, 2);
 	assert.deepEqual(observed.slice(0, 4).map(input => input.channels), [[original], [room], [original], [room]]);
 	assert.equal(observed[4]?.channels[0]?.length, original.length * 2);

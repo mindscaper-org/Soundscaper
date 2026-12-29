@@ -22,6 +22,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import type { SoundscaperDesktopProjectRecoveryBridge } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
 
@@ -29,7 +30,7 @@ void test('restarting with persisted desktop delete intents verifies field names
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
 	context.after(async () => { await store.close(); });
 	await store.ready();
-	const expected = Array.from({ length: 128 }, (_, index) => ({
+	const expected = createFixtureArray(128, (index) => ({
 		...validIntent(), projectId: `pending-${String(index).padStart(3, '0')}`,
 		metadataRevision: index * 2 + 1, projectRevision: index,
 	}));

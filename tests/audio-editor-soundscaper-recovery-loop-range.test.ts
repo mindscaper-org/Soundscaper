@@ -10,6 +10,7 @@ import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/edi
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
@@ -18,7 +19,7 @@ for (const damage of ['unrelated-metadata-disabled', 'unrelated-metadata-enabled
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
-		const pcm = Float32Array.from({ length: 1_024 }, (_, index) => ((index * 17) % 97 - 48) / 64);
+		const pcm = createFixtureSamples(1_024, (index) => ((index * 17) % 97 - 48) / 64);
 		const source = createAudioSource({ id: 'rehearsal', frameCount: pcm.length, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'rehearsal-clip', sourceId: source.id, durationFrames: pcm.length });
 		const track = createAudioTrack({ id: 'rehearsal-track', clipIds: [clip.id] });

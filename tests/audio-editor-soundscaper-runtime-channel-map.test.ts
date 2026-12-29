@@ -17,6 +17,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAMES = 256;
@@ -111,7 +112,7 @@ for (const mappedTrackCount of [1, 2, 3]) void test(`reopened playback and deliv
 	const voice = createAudioSource({ id: 'dialogue-stereo', frameCount: FRAMES, channelCount: 2, sampleRate: SAMPLE_RATE });
 	const guide = createAudioSource({ id: 'review-guide', frameCount: FRAMES, channelCount: 1, sampleRate: SAMPLE_RATE });
 	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voice.id, durationFrames: FRAMES });
-	const guideClips = Array.from({ length: 64 }, (_, index) => createAudioClip({ id: `guide-clip-${String(index)}`,
+	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-clip-${String(index)}`,
 		sourceId: guide.id, timelineStartFrame: FRAMES * (index + 1), durationFrames: FRAMES,
 	}));
 	const base = createSoundscaperProject({ id: 'reopened-route-width-scope', sampleRate: SAMPLE_RATE,
@@ -128,7 +129,7 @@ for (const mappedTrackCount of [1, 2, 3]) void test(`reopened playback and deliv
 		edge.source.kind === 'track' && edge.source.id !== 'voice' && mapped.has(edge.source.id) ? { ...edge, channelMap: [-1, 0] } : edge
 	)) } : project.mixer;
 	const voicePcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(0.375)];
-	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	const set = Map.prototype.set;
 	let guideWidths = 0;
 	const observe = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
@@ -227,7 +228,7 @@ void test('individual clip export projects custom maps after the clip narrows it
 			includeMaster: false, includeTrackPan: false,
 		});
 		assert.ok('getChannelData' in audio);
-		assert.deepEqual(Array.from({ length: 6 }, (_, index) => audio.getChannelData(index)[FRAMES - 1]), [0, 0.5, 0, 0, 0, 0]);
+		assert.deepEqual(createFixtureArray(6, (index) => audio.getChannelData(index)[FRAMES - 1]), [0, 0.5, 0, 0, 0, 0]);
 	} finally { await engine.dispose(); }
 	assert.deepEqual(snapshot.mixer.edges.find(edge => edge.id === EDGE_ID)?.channelMap, AUTHORED_MAP);
 });
@@ -247,7 +248,7 @@ function wideProject(): SoundscaperProject {
 }
 
 function idleSends() {
-	return Array.from({ length: 64 }, (_, index) => ({
+	return createFixtureArray(64, (index) => ({
 		id: `aux-${index}`, name: `Aux ${index}`, color: '#667788', gain: 1, pan: 0, mute: false, solo: false,
 		collapsed: false, effectsActive: true, effects: [], channelCount: 2,
 	}));
@@ -266,5 +267,5 @@ async function renderVoice(project: SoundscaperProject, values: readonly number[
 	(source as unknown as AudioBufferSourceNode).connect(input);
 	source.start();
 	const rendered = await context.startRendering();
-	return Array.from({ length: project.masterChannels }, (_, index) => rendered.getChannelData(index)[FRAMES - 1]!);
+	return createFixtureArray(project.masterChannels, (index) => rendered.getChannelData(index)[FRAMES - 1]!);
 }

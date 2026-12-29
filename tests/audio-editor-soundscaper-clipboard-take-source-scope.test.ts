@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const WINDOW = 64;
@@ -22,7 +23,7 @@ void test('Copy of reopened take comps reuses the admitted take rows to verify s
 	const voice = createAudioTrack({ id: 'voice' });
 	const destination = createAudioTrack({ id: 'paste-destination' });
 	const sources = ['take-a', 'take-b'].map(id => createAudioSource({ id, sampleRate: RATE, channelCount: 1, frameCount: 128 }));
-	const takeGroups = Array.from({ length: COUNT }, (_, index) => {
+	const takeGroups = createFixtureArray(COUNT, (index) => {
 		const id = `comp-${String(index)}`;
 		const lanes = [`${id}-a`, `${id}-b`];
 		const startSample = index * WINDOW;
@@ -36,7 +37,7 @@ void test('Copy of reopened take comps reuses the admitted take rows to verify s
 	});
 	const project = createSoundscaperProject({ id: 'take-clipboard-source-scope', sampleRate: RATE,
 		sources, tracks: [voice, destination], takeGroups });
-	const pcm = sources.map((_source, index) => Float32Array.from({ length: 128 }, (_, frame) =>
+	const pcm = sources.map((_source, index) => createFixtureSamples(128, (frame) =>
 		frame === 0 ? -0 : (frame % 23 + index + 1) / 64));
 	await fixture.open(project, new Map(sources.map(({ id }, index) => [id, [pcm[index]!] as const])));
 	await controller.actions.timeline.setExactSelection(0, COUNT * WINDOW, { trackIds: [voice.id], clipIds: [] });

@@ -10,6 +10,7 @@ import { assertPcmChannelsEqual, assertPcmSamplesEqual } from './helpers/assert-
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createCycleProducedTakeFixture } from './helpers/cycle-produced-take-fixture.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'overlap', 'overlap-only'] as const) {
 	void test(`A real Recover Copy admits intact take groups in order after ${damage}`, async context => {
@@ -37,7 +38,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		const deferred = !healthy && damage !== 'overlap-only';
 		const { id, sampleRate, sources, tracks, sequences, primarySequenceId } = cycle.project;
 		const project = createSoundscaperProject({ id, sampleRate, sources, tracks, sequences, primarySequenceId,
-			takeGroups: Array.from({ length: count }, (_, index) => makeGroup(index)),
+			takeGroups: createFixtureArray(count, (index) => makeGroup(index)),
 		});
 		const saved = await archive.exportScapeProject(project, cycle.store);
 		assert.ok(saved.blob);

@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 8_192;
@@ -30,7 +31,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	const duck = createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: key.id },
 		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [programmeClip.id], effectsActive: true, effects: [duck] });
-	const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
 		clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false, effects: [createEffect('gate', { id: duck.id })] }));
 	const base = createSoundscaperProject({ id: 'auto-duck-route-widths', sampleRate: RATE,
 		sources: [programme, detector, quiet, guide], clips: [programmeClip, detectorClip, quietClip, guideClip],
@@ -47,7 +48,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	const programmePcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(-0.0625)];
 	const detectorPcm = [new Float32Array(FRAMES).fill(0.5), new Float32Array(FRAMES).fill(-0.5)];
 	const quietPcm = [new Float32Array(FRAMES)];
-	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [quiet.id, quietPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const before = await fixture.render(FRAMES * 2);

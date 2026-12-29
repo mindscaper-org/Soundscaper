@@ -12,13 +12,14 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('Freeze authority after reopening Scape skips copying the unrelated rack automation points', async context => {
 	const sender = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await sender.close(); });
 	const { archive, store, playback, native } = await audioRenderCustody(context);
 	const sampleRate = 48_000;
-	const samples = Float32Array.from({ length: 128 }, (_, position) => position === 0 ? -0 : (position % 9 - 4) / 8);
+	const samples = createFixtureSamples(128, (position) => position === 0 ? -0 : (position % 9 - 4) / 8);
 	const contentSha256 = independentlyHashPcm([samples]);
 	const source = createAudioSource({ id: 'voice-source', sampleRate, frameCount: samples.length, channelCount: 1, contentSha256 });
 	const writer = await sender.beginSourceWrite(source.storageKey, source);
@@ -26,15 +27,15 @@ void test('Freeze authority after reopening Scape skips copying the unrelated ra
 	await writer.commit();
 	const voice = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: samples.length, timelineStartFrame: 512 });
 	const guide = createAudioClip({ id: 'guide-clip', sourceId: source.id, durationFrames: samples.length, timelineStartFrame: 768 });
-	const guideIds = Array.from({ length: 32 }, (_, index) => `guide-${String(index)}`);
+	const guideIds = createFixtureArray(32, (index) => `guide-${String(index)}`);
 	const highpass = { id: 'guide-filter', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } };
 	const authored = createSoundscaperProject({ id: 'freeze-currency-automation', sampleRate, sources: [source], clips: [voice, guide],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: [voice.id] }), ...guideIds.map((id, index) => createAudioTrack({
 			id, clipIds: index === 0 ? [guide.id] : [], effects: [highpass],
 		}))], automationLanes: guideIds.map(id => ({ id: `${id}-frequency`, timebase: 'absolute-samples',
 			address: { kind: 'effect', strip: { kind: 'track', id }, effectId: highpass.id, parameterId: 'frequency' },
-			points: Array.from({ length: 128 }, (_, position) => ({ id: `step-${String(position)}`, position, value: 1_000 + position })),
-			segments: Array.from({ length: 127 }, () => ({ kind: 'hold' })),
+			points: createFixtureArray(128, (position) => ({ id: `step-${String(position)}`, position, value: 1_000 + position })),
+			segments: createFixtureArray(127, () => ({ kind: 'hold' })),
 		})),
 	});
 	const saved = await archive.exportScapeProject(authored, sender);

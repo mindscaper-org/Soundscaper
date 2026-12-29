@@ -5,6 +5,7 @@ import test, { type TestContext } from 'node:test';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('unrelated recovery damage can restore all intact automation lanes together', context => {
 	const original = automatedProject();
@@ -50,7 +51,7 @@ function observeLaneDrafts(context: TestContext, projectId: string) {
 }
 
 function automatedProject(count = 24) {
-	const tracks = Array.from({ length: count }, (_, index) => createAudioTrack({ id: `lane-track-${String(index)}` }));
+	const tracks = createFixtureArray(count, (index) => createAudioTrack({ id: `lane-track-${String(index)}` }));
 	return createSoundscaperProject({ id: 'bulk-recovery-automation', tracks,
 		automationLanes: tracks.map((track, index) => ({ id: `track-gain-${String(index)}`,
 			address: { kind: 'strip', strip: { kind: 'track', id: track.id }, parameterId: 'gain' },

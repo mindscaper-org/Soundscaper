@@ -7,12 +7,13 @@ import type { MixerEdgeV21, MixerStripV21 } from '../src/common/editor/mixer-gra
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('reopened Play checks mixer-node detector racks directly on the mixer graph', context => {
 	const base = createSoundscaperProject({ id: 'mixer-node-rack-admission',
 		tracks: [createAudioTrack({ id: 'voice' }), createAudioTrack({ id: 'detector' })],
 	});
-	const groups: MixerStripV21[] = Array.from({ length: 48 }, (_, index) => ({
+	const groups: MixerStripV21[] = createFixtureArray(48, (index) => ({
 		id: `mix-group-${index}`, name: `Group ${index}`, color: '#ffffff', gain: 1, pan: 0,
 		mute: false, solo: false, collapsed: false, effectsActive: true, channelCount: 2,
 		effects: index === 0 ? [createEffect('gate', { id: 'group-gate' })] : [],

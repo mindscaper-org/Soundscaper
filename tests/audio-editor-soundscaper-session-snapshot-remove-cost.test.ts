@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const ARRANGEMENT_CLIPS = 256;
@@ -22,7 +23,7 @@ void test('removing a saved arrangement skips cloning its retired state after a 
 	const samples = Float32Array.of(0.125, -0, -0.5, 0.25);
 	const source = createAudioSource({ id: 'snapshot-voice', sampleRate: SAMPLE_RATE, frameCount: samples.length, channelCount: 1 });
 	const guide = createAudioClip({ id: 'guide', sourceId: source.id, durationFrames: samples.length });
-	const arrangement = Array.from({ length: ARRANGEMENT_CLIPS }, (_, index) => createAudioClip({
+	const arrangement = createFixtureArray(ARRANGEMENT_CLIPS, (index) => createAudioClip({
 		id: `edit-${index}`, sourceId: source.id, timelineStartFrame: 16 + index * 64, durationFrames: samples.length,
 	}));
 	const clipIds = arrangement.map(({ id }) => id);

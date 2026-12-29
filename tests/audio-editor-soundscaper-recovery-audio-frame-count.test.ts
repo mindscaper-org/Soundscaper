@@ -15,6 +15,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-partial-packet', 'explicit-wrong-count',
 	'conflicting-channels', 'bad-header', 'bad-body-digest', 'missing-digest', 'external-descriptor-only',
@@ -27,8 +28,7 @@ for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-par
 		const sampleRate = 48_000;
 		const chunkFrames = 8;
 		const frameCount = damage === 'missing-full-packets' ? 24 : 25;
-		const pcm = Array.from({ length: 2 }, (_, channel) => Float32Array.from({ length: frameCount },
-			(_, index) => index === 0 ? -0 : (index % (channel === 0 ? 13 : 11) - 6) / 8));
+		const pcm = Array.from({ length: 2 }, (_, channel) => createFixtureSamples(frameCount, (index) => index === 0 ? -0 : (index % (channel === 0 ? 13 : 11) - 6) / 8));
 		const otherPcm = Float32Array.of(-0, 0.125, -0.5, 0.25, 0.75, -0.5, 0.25, 0, 0.25);
 		const original = createAudioSource({ id: 'authored-dialogue', frameCount, chunkFrames, sampleRate, channelCount: pcm.length,
 			contentSha256: independentlyHashPcm(pcm, chunkFrames) });

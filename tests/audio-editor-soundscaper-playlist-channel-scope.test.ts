@@ -12,10 +12,11 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAMES = 96;
-const AUDIO = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
+const AUDIO = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
 const STEREO = [AUDIO, AUDIO.map(value => value * -0.5)];
 const BED_PCM = [...STEREO, AUDIO.map(value => value * 0.25)];
 
@@ -31,7 +32,7 @@ for (const replacementChannels of [1, 2] as const) {
 		const bedSource = createAudioSource({ id: 'three-channel-bed', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 3 });
 		const active = createAudioClip({ id: 'voice-live', sourceId: source.id, durationFrames: FRAMES });
 		const recalled = createAudioClip({ id: 'voice-alt', sourceId: alternate.id, timelineStartFrame: 168, durationFrames: FRAMES });
-		const guides = Array.from({ length: 64 }, (_, index) => {
+		const guides = createFixtureArray(64, (index) => {
 			const id = `guide-${String(index)}`;
 			const clip = createAudioClip({ id: `${id}-clip`, sourceId: guide.id, durationFrames: FRAMES });
 			return { clip, track: createAudioTrack({ id, clipIds: [clip.id] }) };
@@ -45,7 +46,7 @@ for (const replacementChannels of [1, 2] as const) {
 			sources: [source, alternate, guide, keySource, bedSource], clips: [active, detector, destination, ...guides.map(item => item.clip)],
 			tracks: [voice, bed, key, ...guides.map(item => item.track)],
 		});
-		const groupIds = Array.from({ length: 16 }, (_, index) => `playlist-group-${index}`);
+		const groupIds = createFixtureArray(16, (index) => `playlist-group-${index}`);
 		const base = applySoundscaperProjectCommand(session, { type: 'batch', commands: [
 			...groupIds.map(id => ({ type: 'mixer/bus-add' as const, busType: 'group' as const, bus: { id, name: id } })),
 			{ type: 'mixer/route-update', trackId: voice.id, changes: { groupId: groupIds[0]! } },
@@ -124,7 +125,7 @@ void test('creating an empty playlist resolves its mixer width without reading u
 	const source = createAudioSource({ id: 'empty-voice', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 1 });
 	const original = createAudioClip({ id: 'empty-voice-clip', sourceId: source.id, durationFrames: FRAMES });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [original.id] });
-	const guides = Array.from({ length: 32 }, (_, index) => {
+	const guides = createFixtureArray(32, (index) => {
 		const guide = createAudioSource({ id: `empty-guide-${index}`, sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 2 });
 		const clip = createAudioClip({ id: `${guide.id}-clip`, sourceId: guide.id, durationFrames: FRAMES,
 			timelineStartFrame: FRAMES * (index + 2) });

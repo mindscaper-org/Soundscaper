@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const FRAMES = 256;
 const RATE = 48_000;
@@ -44,7 +45,7 @@ void test('removing a reopened Auxiliary-only group does not replace its authore
 		},
 	});
 	const voicePcm = [new Float32Array(FRAMES).fill(0.25)];
-	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	assert.deepEqual(opening.mixer.edges.find(edge => edge.id === reusedId), voiceToGroup);
@@ -81,7 +82,7 @@ for (const enabled of [true, false]) {
 		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
 		const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
 		const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
-		const routedGuides = Array.from({ length: 64 }, (_, index) => createAudioTrack({
+		const routedGuides = createFixtureArray(64, (index) => createAudioTrack({
 			id: `empty-dialogue-guide-${String(index)}`, clipIds: [],
 		}));
 		const base = createSoundscaperProject({ id: 'retired-group-edge-automation', sampleRate: RATE,
@@ -113,8 +114,8 @@ for (const enabled of [true, false]) {
 				points: [{ id: 'opening', position: 0, value: index === 0 ? 0.25 : 0.5 }], segments: [],
 			})),
 		});
-		const voicePcm = [0.25, -0.5].map(level => Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : level));
-		const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+		const voicePcm = [0.25, -0.5].map(level => createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : level));
+		const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 		await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
 		const opening = clipboardProject(controller.project);
 		const before = await fixture.render(FRAMES * 2);

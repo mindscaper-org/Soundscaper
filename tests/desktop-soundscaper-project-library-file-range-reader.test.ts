@@ -15,6 +15,7 @@ import {
 	verifySoundscaperDesktopProjectLibraryFile,
 } from '../desktop/soundscaper-project-library-immutable-files.ts';
 import { deferred } from './helpers/async-test-control.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('Soundscaper library range reads authenticate each immutable file identity once', async (context) => {
 	const root = await createTestTempDirectory(context, 'soundscaper-library-ranges-');
@@ -82,7 +83,7 @@ test('warm immutable reads inspect the path once and reject replacements before 
 
 test('cold immutable ranges reuse the first path observation for hashing and still check the opened file', async context => {
 	const root = await createTestTempDirectory(context, 'soundscaper-cold-ranges-');
-	const files = Array.from({ length: 16 }, (_, index) => {
+	const files = createFixtureArray(16, (index) => {
 		const relativeFile = `body-${String(index)}.scaf`;
 		const bytes = new Uint8Array(256 * 1024).fill(index + 1);
 		bytes[0] = 100 + index;

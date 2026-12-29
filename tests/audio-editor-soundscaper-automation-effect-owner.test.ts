@@ -10,12 +10,13 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('resolve a track effect lane from its owner without rereading its rack', () => {
 	const effectId = 'local-highpass';
 	const guide = createEffect('highpass', { id: effectId, params: { frequency: 800, q: 1 } });
 	const voice = createEffect('highpass', { id: effectId, params: { frequency: 1_800, q: 1 } });
-	const unrelated = Array.from({ length: 128 }, (_, index) => createAudioTrack({ id: `guide-${String(index)}`,
+	const unrelated = createFixtureArray(128, (index) => createAudioTrack({ id: `guide-${String(index)}`,
 		effects: [guide] }));
 	const track = createAudioTrack({ id: 'voice', effects: [voice], locked: true });
 	const project = createSoundscaperProject({ id: 'resolve-automation-effect-owner', tracks: [...unrelated, track],
@@ -49,7 +50,7 @@ void test('reopened Touch arming reads the selected strip once for its control a
 	const source = createAudioSource({ id: 'voice-source', sampleRate, frameCount: sampleRate * 2, channelCount: 1 });
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: source.frameCount });
 	const guideFilter = createEffect('highpass', { id: effectId, params: { frequency: 800, q: 1 } });
-	const guideTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-${String(index)}`,
+	const guideTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${String(index)}`,
 		effects: [guideFilter] }));
 	const voice = createAudioTrack({ id: 'voice', clipIds: [clip.id], gain: 0.75,
 		effects: [createEffect('highpass', { id: effectId, params: { frequency: 1_800, q: 1 } })] });
@@ -62,7 +63,7 @@ void test('reopened Touch arming reads the selected strip once for its control a
 				points: [{ id: 'cutoff-opening', position: 0, value: 1_200 }], segments: [] },
 		],
 	});
-	const pcm = Float32Array.from({ length: source.frameCount }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+	const pcm = createFixtureSamples(source.frameCount, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 	await fixture.open(project, new Map([[source.id, [pcm]]]));
 	const opening = clipboardProject(controller.project);
 	const binding = createSoundscaperAutomationControllerBinding(controller);

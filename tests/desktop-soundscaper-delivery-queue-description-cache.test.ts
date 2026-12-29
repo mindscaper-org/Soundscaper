@@ -16,6 +16,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('ordinary queue refresh reuses verified plans and still reads live progress, reports, and changed descriptions', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-queue-description-'));
@@ -40,7 +41,7 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 		try {
 			await handlers.get(CHANNELS.projectIdentity)!(owner, { projectId: PROJECT.projectId });
 			const grant = await handlers.get(CHANNELS.selectRoot)!(owner) as { grantId: string };
-			const descriptions = Array.from({ length: 32 }, (_, index) => createSoundscaperDeliveryDescriptionV1({
+			const descriptions = createFixtureArray(32, (index) => createSoundscaperDeliveryDescriptionV1({
 				label: `Master ${String(index + 1)}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
 				plan: createSoundscaperPersistentAudioDeliveryPlanV1({
 					settings: { format: 'wav', programmeNotes: `${String(index)}-verified-${'x'.repeat(32 * 1_024)}` },
@@ -195,9 +196,9 @@ test('a queue-wide claim does not load plans after the first eligible delivery',
 		}),
 	});
 	const pending = await service.enqueueBatch({
-		items: Array.from({ length: 10 }, () => ({ description: deferred, batch: null })),
+		items: createFixtureArray(10, () => ({ description: deferred, batch: null })),
 		admission: {
-			...admission(deferred), planFingerprints: Array.from({ length: 10 }, () => deferred.planFingerprint),
+			...admission(deferred), planFingerprints: createFixtureArray(10, () => deferred.planFingerprint),
 		},
 	});
 	const pendingIds = new Set(pending.map(({ jobId }) => jobId));
@@ -308,7 +309,7 @@ test('cancelling and retrying an unstarted delivery do not load its plan or prio
 	assert.ok(first);
 	const report = {
 		...result(description).report,
-		items: Array.from({ length: 96 }, (_, clip) => ({
+		items: createFixtureArray(96, (clip) => ({
 			code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
 			scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
 		})),
@@ -402,7 +403,7 @@ test('claiming a delivery retry reads its exact plan without transferring the pr
 	assert.ok(first);
 	const report = {
 		...result(first.description).report,
-		items: Array.from({ length: 192 }, (_, clip) => ({
+		items: createFixtureArray(192, (clip) => ({
 			code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
 			scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
 		})),
@@ -455,7 +456,7 @@ test('completed queue results parse once while exact persisted result and descri
 		await service.finishWrite(writeId);
 		const report = {
 			...result(admitted.description).report,
-			items: Array.from({ length: 256 }, (_, clip) => ({
+			items: createFixtureArray(256, (clip) => ({
 				code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
 				scope: { track: fileName, clip }, data: { details: 'Recorded output from the exact authored source.' },
 			})),

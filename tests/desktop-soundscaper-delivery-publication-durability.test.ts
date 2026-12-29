@@ -23,6 +23,7 @@ import { sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('Windows recovery flushes only the authenticated published file', { skip: process.platform !== 'win32' }, async (context) => {
 	const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-recovery-sync-');
@@ -72,7 +73,7 @@ test('publication durably syncs the destination directory before advancing its j
 	await service.finishWrite(writer.writeId);
 	const report = {
 		...result(claim!.description, 4, undefined, 'durable.wav').report,
-		items: Array.from({ length: 192 }, (_, clip) => ({
+		items: createFixtureArray(192, (clip) => ({
 			code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
 			scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
 		})),

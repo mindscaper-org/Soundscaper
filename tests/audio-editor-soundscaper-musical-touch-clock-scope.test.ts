@@ -10,6 +10,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const GUIDE_START = 1_280;
@@ -37,8 +38,8 @@ void test('changing musical Touch values at one frame reuses the captured beat a
 			], segments: [{ kind: 'linear' }],
 		}],
 	});
-	const pcm = Float32Array.from({ length: recording.frameCount }, (_, index) => index === 0 ? -0 : index < 1_024 ? 0.5 : 0);
-	const guidePcm = Float32Array.from({ length: GUIDE_FRAMES }, (_, index) => index === 0 ? -0 : (index % 17 - 8) / 32);
+	const pcm = createFixtureSamples(recording.frameCount, (index) => index === 0 ? -0 : index < 1_024 ? 0.5 : 0);
+	const guidePcm = createFixtureSamples(GUIDE_FRAMES, (index) => index === 0 ? -0 : (index % 17 - 8) / 32);
 	await open(project, new Map([[recording.id, [pcm]], [guide.id, [guidePcm]]]));
 	const original = clipboardProject(controller.project);
 	const originalMix = await render(GUIDE_START + GUIDE_FRAMES);

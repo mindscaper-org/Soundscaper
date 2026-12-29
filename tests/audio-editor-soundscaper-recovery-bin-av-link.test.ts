@@ -14,6 +14,7 @@ import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/edi
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
@@ -27,7 +28,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 		const video = createVideoSource({ id: 'camera', mimeType: 'video/webm', width: 1280, height: 720,
 			contentSha256: digestBytes(videoBytes), sampleFrameCount: 48_000, sourceFrameCount: 4, frameRate: { num: 4, den: 1 }, videoCodec: 'vp9' });
 		await sender.writeMediaAsset(video.storageKey, new Blob([videoBytes], { type: 'video/webm' }));
-		const pcmFor = (index: number) => Float32Array.from({ length: 12_000 }, (_, frame) =>
+		const pcmFor = (index: number) => createFixtureSamples(12_000, (frame) =>
 			frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
 		const audio = await Promise.all(['dialogue', 'room-tone'].map(async (id, index) => {
 			const pcm = pcmFor(index);
@@ -44,7 +45,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 		const binAudio = audio.map((source, index) => createAudioClip({ id: `bin-${source.id}`, sourceId: source.id,
 			binItemId: index === 0 ? 'synchronized-cut' : 'ambient-bed', title: index === 0 ? 'Prepared camera cut' : 'Ambient bed',
 			durationFrames: source.frameCount }));
-		const guides = damage === 'missing-link-many-independent' ? Array.from({ length: 64 }, (_, position) =>
+		const guides = damage === 'missing-link-many-independent' ? createFixtureArray(64, (position) =>
 			createAudioClip({ id: `guide-${String(position)}`, sourceId: audio[1]!.id, durationFrames: 128,
 				sourceStartFrame: position * 128 })) : [];
 		const project = createSoundscaperProject({ id: 'recover-bin-av-slot', primarySequenceId: sequence.id, sequences: [sequence],

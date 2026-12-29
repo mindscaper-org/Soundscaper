@@ -12,6 +12,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const FRAMES = 256;
 const RATE = 48_000;
@@ -21,13 +22,13 @@ void test('multi-track Freeze playback checks a shared effect ID against each si
 	const { controller, store, playback, native } = fixture;
 	const source = createAudioSource({ id: 'dialogue-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const effectId = 'common-rack-id';
-	const voices = Array.from({ length: 4 }, (_, index) => {
+	const voices = createFixtureArray(4, (index) => {
 		const clip = createAudioClip({ id: `dialogue-${String(index)}`, sourceId: source.id, durationFrames: FRAMES, timelineStartFrame: FRAMES * index });
 		const track = createAudioTrack({ id: `voice-${String(index)}`, clipIds: [clip.id], effectsActive: true,
 			effects: [createEffect('gate', { id: effectId, params: { threshold: -45, attack: 0, hold: 0.02, release: 0.01 } })] });
 		return { clip, track };
 	});
-	const guides = Array.from({ length: 32 }, (_, index) => createAudioTrack({ id: `keyed-guide-${String(index)}`,
+	const guides = createFixtureArray(32, (index) => createAudioTrack({ id: `keyed-guide-${String(index)}`,
 		effects: [createEffect('gate', { id: effectId })] }));
 	const key = createAudioTrack({ id: 'key' });
 	const base = createSoundscaperProject({ id: 'frozen-sidechain-owner-index', sampleRate: RATE, sources: [source],
@@ -38,7 +39,7 @@ void test('multi-track Freeze playback checks a shared effect ID against each si
 		position: 'pre-fader', level: 1, enabled: true, channelMap: [0, 1],
 	}));
 	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges: [...base.mixer.edges, ...sidechains] } });
-	const pcm = [1, -0.5].map(level => Float32Array.from({ length: FRAMES }, (_, index) => index === 0 ? -0 : level * (index % 9 + 1) / 32));
+	const pcm = [1, -0.5].map(level => createFixtureSamples(FRAMES, (index) => index === 0 ? -0 : level * (index % 9 + 1) / 32));
 	await fixture.open(project, new Map([[source.id, pcm]]));
 	const binding = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine,
 		prepareTimePitchCaches: (snapshot, signal) => controller.prepareCommittedTimePitchCaches(snapshot, signal) });

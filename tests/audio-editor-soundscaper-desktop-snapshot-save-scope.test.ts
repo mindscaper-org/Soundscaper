@@ -21,6 +21,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native Save plans Freeze bodies without reconstructing the dry named snapshots', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-snapshot-save-scope-'));
@@ -61,7 +62,7 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 	const alternateTrack = { ...capturedTrack, audioFreeze: { ...normalizeAudioTrackFreezeV1(capturedTrack.audioFreeze), derivedSourceId: alias } };
 	const sourceIds = captured.sources.map(({ id }) => id);
 	const snapshot = (index: number) => ({ id: `saved-${String(index)}`, name: `Saved arrangement ${String(index)}`, createdAt: dry.createdAt });
-	const alternatives = Array.from({ length: 16 }, (_, index) => captureSessionSnapshot(dry, snapshot(index), sourceIds));
+	const alternatives = createFixtureArray(16, (index) => captureSessionSnapshot(dry, snapshot(index), sourceIds));
 	alternatives.push({
 		...captureSessionSnapshot({ ...captured, tracks: [alternateTrack] }, snapshot(alternatives.length), sourceIds),
 		sourceBindings: { [frozen.id]: alias },

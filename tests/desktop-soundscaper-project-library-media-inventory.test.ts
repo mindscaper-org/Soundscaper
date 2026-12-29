@@ -21,6 +21,7 @@ import {
 } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray, createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 test('native Opens index the exact Freeze inventory once across warm requests', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-open-freeze-inventory-'));
@@ -37,7 +38,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 		finally { await rm(appDataPath, { recursive: true, force: true }); }
 	});
 	const session = main.openSession(handshake);
-	const pcm = Uint8Array.from({ length: 36 }, (_, index) => index);
+	const pcm = createFixtureBytes(36, (index) => index);
 	const frozen = frozenProject(sha256(pcm));
 	const plain = createSoundscaperProject({ id: 'plain-interview', title: 'Untouched dialogue' });
 	const body = createSoundscaperDesktopProjectLibraryTransferBodies(frozen, sha256(JSON.stringify(frozen)))[0]!;
@@ -57,7 +58,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 	const { metadata, row } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(writer);
 	assert.equal(metadata.media.length, 1);
 	const mediaCount = 8_192;
-	const media = Array.from({ length: mediaCount - 1 }, (_unused, index) => {
+	const media = createFixtureArray(mediaCount - 1, (index) => {
 		const id = `f${sha256(`unrelated-freeze-${String(index)}`)}`;
 		return { id, relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(id),
 			category: 'audio-freeze' as const, byteLength: 4, sha256: '0'.repeat(64) };

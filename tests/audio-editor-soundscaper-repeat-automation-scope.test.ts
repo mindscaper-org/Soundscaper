@@ -8,12 +8,13 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAMES = 1_024;
 const SUFFIX_START = 4_096;
-const PCM = Float32Array.from({ length: FRAMES }, (_, frame) => (frame % 23 + 1) / 128);
-const GUIDE_PCM = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
+const PCM = createFixtureSamples(FRAMES, (frame) => (frame % 23 + 1) / 128);
+const GUIDE_PCM = createFixtureSamples(64, (frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
 
 for (const selectedTracks of [1, 2]) {
 	const scope = selectedTracks === 1 ? 'one track' : 'two tracks';
@@ -21,7 +22,7 @@ for (const selectedTracks of [1, 2]) {
 		const fixture = await audioRenderCustody(context);
 		const { controller, store } = fixture;
 		const guideSource = createAudioSource({ id: 'guide-recording', sampleRate: SAMPLE_RATE, frameCount: GUIDE_PCM.length, channelCount: 1 });
-		const guides = Array.from({ length: 64 }, (_, index) => createAudioClip({
+		const guides = createFixtureArray(64, (index) => createAudioClip({
 			id: `guide-${String(index)}`, sourceId: guideSource.id, anchor: 'musical',
 			musicalStartBeat: { num: index + 16, den: 8 }, durationFrames: guideSource.frameCount,
 		}));

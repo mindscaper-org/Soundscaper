@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('mono track routes do not scan the source inventory for playback widths', () => {
 	const source = createAudioSource({ id: 'mixer-voice-source', channelCount: 1, frameCount: 160, sampleRate: 48_000 });
@@ -55,7 +56,7 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	const guideSource = createAudioSource({ id: 'independent-guide', sampleRate: rate, frameCount: frames, channelCount: 2 });
 	const voiceClip = createAudioClip({ id: 'voice-line', sourceId: source.id, durationFrames: frames });
 	const voice = createAudioTrack({ id: 'dialogue', clipIds: [voiceClip.id] });
-	const guides = Array.from({ length: 32 }, (_, index) => {
+	const guides = createFixtureArray(32, (index) => {
 		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guideSource.id,
 			timelineStartFrame: (index + 1) * frames, durationFrames: frames });
 		return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
@@ -71,7 +72,7 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	const project = createSoundscaperProject({ ...withGroup, mixer: { ...withGroup.mixer, edges: withGroup.mixer.edges.map(edge => (
 		edge.source.kind === 'track' && edge.source.id === firstGuide ? { ...edge, channelMap: [1, 0] } : edge
 	)) } });
-	const voicePcm = Float32Array.from({ length: frames }, (_, index) => index === 0 ? -0 : (index % 17 - 8) / 32);
+	const voicePcm = createFixtureSamples(frames, (index) => index === 0 ? -0 : (index % 17 - 8) / 32);
 	const guidePcm = [voicePcm.map(value => value * -0.5), voicePcm.map(value => value * 0.25)];
 	await open(project, new Map([[source.id, [voicePcm]], [guideSource.id, guidePcm]]));
 	const before = clipboardProject(controller.project);

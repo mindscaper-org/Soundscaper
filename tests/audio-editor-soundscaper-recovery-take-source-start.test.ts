@@ -14,6 +14,7 @@ import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createCycleProducedTakeFixture, type CycleProducedPcm } from './helpers/cycle-produced-take-fixture.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-source-starts', 'ambiguous-source-start', 'ambiguous-second-source-start', 'explicit-invalid-source-start',
 	'duplicate-take-owner', 'corrupt-selected-body'] as const) {
@@ -33,7 +34,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 		};
 		const { id, sampleRate, tracks, sequences, primarySequenceId } = cycle.project;
 		const guideSamples = Float32Array.of(0.125, -0, -0.5, 0.375);
-		const guides = damage === 'absent-both-source-starts' ? Array.from({ length: 64 }, (_, position) =>
+		const guides = damage === 'absent-both-source-starts' ? createFixtureArray(64, (position) =>
 			createAudioSource({ id: `guide-${String(position)}`, sampleRate, frameCount: guideSamples.length, channelCount: 1,
 				contentSha256: independentlyHashPcm([guideSamples]) })) : [];
 		for (const guide of guides) {

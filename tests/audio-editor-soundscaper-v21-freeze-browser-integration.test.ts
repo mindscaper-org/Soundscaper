@@ -22,6 +22,7 @@ import {
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-08-14T12:00:00.000Z';
 
@@ -112,7 +113,7 @@ test('browser freeze actions accept detached controller snapshots through render
 	assert.equal(degradedPlayback.getFreezeStatus(current, 'voice'), 'unknown');
 	assert.equal(projectedClip(degradedPlayback.projectForPlayback(current).project).sourceId, 'voice-source');
 	degradedPlayback.dispose();
-	store.seed('voice-freeze-1', [Float32Array.from({ length: 8 }, (_, index) => (index + 1) / 8)]);
+	store.seed('voice-freeze-1', [createFixtureSamples(8, (index) => (index + 1) / 8)]);
 	current = applySoundscaperProjectCommand(current, {
 		type: 'effect/add', scope: 'track', trackId: 'voice',
 		effect: { id: 'live-stale-highpass', type: 'highpass', enabled: true, params: {} },
@@ -318,7 +319,7 @@ test('disposing during source metadata lookup stops before offline graph load', 
 
 async function prepareVoiceFreeze() {
 	const store = new MemoryFreezeStore();
-	store.seed('pcm:voice', [Float32Array.from({ length: 8 }, (_, index) => index / 8)]);
+	store.seed('pcm:voice', [createFixtureSamples(8, (index) => index / 8)]);
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	const liveSourceSha256 = await playback.hashSourceContent('freeze-browser-project', createAudioSource({
 		id: 'voice-source', storageKey: 'pcm:voice', frameCount: 8, channelCount: 1,
@@ -363,7 +364,7 @@ function fakeRenderEngine(
 			calls.push({ project, options });
 			onRender?.();
 			const frames = Number(options.outputFrames);
-			const output = Float32Array.from({ length: frames }, (_, index) => index < 8 ? (index + 1) / 8 : 0);
+			const output = createFixtureSamples(frames, (index) => index < 8 ? (index + 1) / 8 : 0);
 			if (Number(options.includeTail) > 0) {
 				// The fixture's added default high-pass retains its charged history.
 				const angle = 2 * Math.PI * 80 / 48_000, cosine = Math.cos(angle);
@@ -521,9 +522,7 @@ class MemoryFreezeStore {
 	): StoredPcm {
 		const frameCount = channels[0]?.length ?? 0;
 		const chunkFrames = 65_536;
-		const chunks = Object.freeze(Array.from(
-			{ length: Math.ceil(frameCount / chunkFrames) },
-			(_, index) => {
+		const chunks = Object.freeze(createFixtureArray(Math.ceil(frameCount / chunkFrames), (index) => {
 				const start = index * chunkFrames;
 				const end = Math.min(frameCount, start + chunkFrames);
 				return Object.freeze({

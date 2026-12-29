@@ -16,6 +16,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperVideoExportStrategy, type SoundscaperVideoExportStrategyDependencies } from '../src/soundscaper/video-export-strategy.ts';
 import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 30, den: 1 };
@@ -55,7 +56,7 @@ for (const videoFrames of [300, 800]) void test(`direct bundled delivery owns it
 	assert.ok(dolbyFrame);
 	const audioPacketCount = Math.ceil((frameCount + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES);
 	const audioPacket = dolby.slice(0, dolbyFrame.byteLength);
-	const encodedAudio = new Blob(Array.from({ length: audioPacketCount }, () => audioPacket), { type: 'audio/ac3' });
+	const encodedAudio = new Blob(createFixtureArray(audioPacketCount, () => audioPacket), { type: 'audio/ac3' });
 	const audioMix = new Blob([Uint8Array.from(encodeWav([new Float32Array(frameCount), new Float32Array(frameCount)],
 		{ sampleRate: SAMPLE_RATE, float: true }))], { type: 'audio/wav' });
 	const written: Uint8Array[] = [];

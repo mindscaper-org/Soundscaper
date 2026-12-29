@@ -12,6 +12,7 @@ import { COPY, createAudioEditorController, createMemoryEngine, createProjectSto
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Project Bin replacement resolves only the automation timing it changes (${mode})`, async context => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
@@ -20,7 +21,7 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 	const { project: base, source } = routeRippleProject();
 	const first = base.clips.find(clip => clip.id === 'first'); assert.ok(first);
 	const guideSource = createAudioSource({ id: 'unaffected-guide', frameCount: 96, sampleRate: 48_000, channelCount: 1 });
-	const guides = Array.from({ length: 64 }, (_, index) => createAudioClip({
+	const guides = createFixtureArray(64, (index) => createAudioClip({
 		id: `guide-${index}`, sourceId: guideSource.id, anchor: 'musical', musicalStartBeat: { num: index, den: 8 }, durationFrames: 96,
 	}));
 	const project = createSoundscaperProject({ ...base, sources: [...base.sources, guideSource],
@@ -30,7 +31,7 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 	});
 	const writer = await store.beginSourceWrite(source.storageKey, source);
 	await writer.write([new Float32Array(source.frameCount).fill(.25)]); await writer.commit();
-	const guidePcm = Float32Array.from({ length: guideSource.frameCount }, (_, index) => index === 0 ? -0 : (index % 13 - 6) / 8);
+	const guidePcm = createFixtureSamples(guideSource.frameCount, (index) => index === 0 ? -0 : (index % 13 - 6) / 8);
 	const guideWriter = await store.beginSourceWrite(guideSource.storageKey, guideSource);
 	await guideWriter.write([guidePcm]); await guideWriter.commit();
 	const archive = await archiveRuntime.exportScapeProject(project, store); assert.ok(archive.blob instanceof Blob);

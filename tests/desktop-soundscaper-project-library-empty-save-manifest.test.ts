@@ -10,6 +10,7 @@ import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDeskt
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('ordinary Desktop Save avoids reindexing an empty validated feature manifest', { timeout: 15_000 }, async context => {
 	const appDataPath = await createTestTempDirectory(context, 'soundscaper-empty-save-manifest-');
@@ -19,7 +20,7 @@ test('ordinary Desktop Save avoids reindexing an empty validated feature manifes
 		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-empty-manifest' },
 	});
 	try {
-		const sources = Array.from({ length: 1_024 }, (_, index) => createAudioSource({ id: `save-audio-${String(index)}`,
+		const sources = createFixtureArray(1_024, (index) => createAudioSource({ id: `save-audio-${String(index)}`,
 			name: `Field recording ${String(index + 1)}`, frameCount: 48_000, sampleRate: 48_000, channelCount: 1 }));
 		const first = sources[0];
 		assert.ok(first);

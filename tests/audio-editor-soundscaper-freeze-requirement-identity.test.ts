@@ -11,6 +11,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -18,10 +19,10 @@ const FRAMES = 256;
 void test('renaming a reopened Freeze session reuses the exact track requirement identities', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, playback, store } = fixture;
-	const pcm = [Float32Array.from({ length: FRAMES }, (_, index) => index === 0 ? -0 : (index % 23 - 9) / 64)];
+	const pcm = [createFixtureSamples(FRAMES, (index) => index === 0 ? -0 : (index % 23 - 9) / 64)];
 	const contentSha256 = independentlyHashPcm(pcm);
 	const source = createAudioSource({ id: 'authored-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1, contentSha256 });
-	const records = Array.from({ length: 16 }, (_, index) => {
+	const records = createFixtureArray(16, (index) => {
 		const derived = createAudioSource({ id: `sealed-${String(index)}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1, contentSha256 });
 		const clip = createAudioClip({ id: `line-${String(index)}`, sourceId: source.id, timelineStartFrame: index * FRAMES, durationFrames: FRAMES });
 		const track = createAudioTrack({ id: `ligne-🎙-${String(index)}`, clipIds: [clip.id] });

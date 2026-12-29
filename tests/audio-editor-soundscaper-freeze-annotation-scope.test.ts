@@ -14,6 +14,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const START_FRAME = 360;
@@ -27,7 +28,7 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 	const voice = createAudioClip({ id: 'voice-line', anchor: 'musical', musicalStartBeat: positionBeat,
 		sourceId: recording.id, durationFrames: FRAME_COUNT });
 	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: 512, durationFrames: FRAME_COUNT });
-	const labels = createLabelTrack({ id: 'editorial-labels', labels: Array.from({ length: 64 }, (_, index) => ({
+	const labels = createLabelTrack({ id: 'editorial-labels', labels: createFixtureArray(64, (index) => ({
 		id: `label-${String(index)}`, title: `Label ${String(index)}`, anchor: 'musical',
 		startBeat: index + 1, endBeat: index + 2,
 	})) });
@@ -42,14 +43,14 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 			{ id: 'beat-zero', beat: { num: 0, den: 1 }, bpm: 120 },
 			{ id: 'tempo-change', beat: { num: 1, den: 200 }, bpm: 60 },
 		] },
-		timelineAnnotations: Array.from({ length: 96 }, (_, index) => ({
+		timelineAnnotations: createFixtureArray(96, (index) => ({
 			id: `cue-${String(index)}`, sequenceId, kind: 'marker', anchor: 'musical',
 			positionBeat: index === 0 ? positionBeat : index, name: `Cue ${String(index)}`, color: 'auto',
 			batchId: null, opaqueExtensions: {},
 		})),
 	});
-	const pcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => (index % 9 - 4) / 16);
-	const guidePcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => index === 0 ? -0 : (index % 13 - 6) / 32);
+	const pcm = createFixtureSamples(FRAME_COUNT, (index) => (index % 9 - 4) / 16);
+	const guidePcm = createFixtureSamples(FRAME_COUNT, (index) => index === 0 ? -0 : (index % 13 - 6) / 32);
 	await open(project, new Map([[recording.id, [pcm]], [guide.id, [guidePcm]]]));
 	const original = clipboardProject(controller.project);
 	const reference = await renderFreezeBody(store, controller, native.createEngine, {

@@ -13,10 +13,11 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const GUIDE_FRAMES = 128;
-const GUIDE_PCM = Float32Array.from({ length: GUIDE_FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
-const SPEECH_PCM = Float32Array.from({ length: 1_024 }, (_, frame) => (frame % 15 - 7) / 32);
+const GUIDE_PCM = createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
+const SPEECH_PCM = createFixtureSamples(1_024, (frame) => (frame % 15 - 7) / 32);
 const SCRIPT = Object.freeze({ text: 'Fade under the next scene.', language: 'a', voiceId: 'af_heart', speed: 1 });
 const NOW = '2026-10-24T10:00:00.000Z';
 const PLAYHEAD = 16_384;
@@ -25,7 +26,7 @@ void test('reviewed speech keeps one detached acceptance draft in a reopened tim
 	const store = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await store.close(); });
 	const guide = createAudioSource({ id: 'guide-voice', sampleRate: 48_000, frameCount: GUIDE_FRAMES, channelCount: 1 });
-	const clips = Array.from({ length: 64 }, (_, index) => createAudioClip({ id: `guide-${String(index)}`,
+	const clips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-${String(index)}`,
 		sourceId: guide.id, timelineStartFrame: index * GUIDE_FRAMES, durationFrames: GUIDE_FRAMES }));
 	const track = createAudioTrack({ id: 'guide-track', clipIds: clips.map(({ id }) => id) });
 	const writer = await store.beginSourceWrite(guide.storageKey, guide);

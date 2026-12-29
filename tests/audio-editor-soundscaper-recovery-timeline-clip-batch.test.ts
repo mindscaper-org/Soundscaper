@@ -6,16 +6,17 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { restoreSoundscaperRecoveryClipGroups } from '../src/soundscaper/editor-project-recovery-clip-groups.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['duration', 'duplicate-id'] as const) {
 	void test(`clip recovery batches intact runs around one damaged ${damage}`, context => {
 		const clipCount = 192;
 		const damagedIndex = 95;
 		const source = createAudioSource({ id: 'recording', frameCount: 48_000, channelCount: 1 });
-		const clips = Array.from({ length: clipCount }, (_, index) => createAudioClip({
+		const clips = createFixtureArray(clipCount, (index) => createAudioClip({
 			id: `clip-${String(index)}`, sourceId: source.id, durationFrames: 64, timelineStartFrame: index * 64,
 		}));
-		const tracks = Array.from({ length: 8 }, (_, index) => createAudioTrack({
+		const tracks = createFixtureArray(8, (index) => createAudioTrack({
 			id: `track-${String(index)}`, clipIds: clips.slice(index * 24, (index + 1) * 24).map(clip => clip.id),
 		}));
 		const original = createSoundscaperProject({ id: 'recover-timeline-clip-runs', sources: [source], clips, tracks });
@@ -51,8 +52,8 @@ for (const damage of ['duration', 'duplicate-id'] as const) {
 }
 
 void test('fallback batches preserve the admission order of an interleaved camera pair and independent clips', () => {
-	const before = Array.from({ length: 10 }, (_, index) => ({ id: `before-${String(index)}` }));
-	const after = Array.from({ length: 10 }, (_, index) => ({ id: `after-${String(index)}` }));
+	const before = createFixtureArray(10, (index) => ({ id: `before-${String(index)}` }));
+	const after = createFixtureArray(10, (index) => ({ id: `after-${String(index)}` }));
 	const picture = { id: 'picture', avLinkId: 'camera' };
 	const sound = { id: 'sound', avLinkId: 'camera' };
 	const music = { id: 'music' };

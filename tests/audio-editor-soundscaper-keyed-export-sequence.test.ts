@@ -21,6 +21,7 @@ import { createSoundscaperVideoExportStrategy, type SoundscaperVideoExportStrate
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 4, den: 1 };
@@ -44,11 +45,11 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		}, { source: selected, sequence: main, projectSampleRate: SAMPLE_RATE });
 		const clips: SoundscaperProject['clips'][number][] = [picture];
 		const tracks: SoundscaperProject['tracks'][number][] = [createVideoTrack({ id: 'programme-track', clipIds: [picture.id] })];
-		const guidePcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
+		const guidePcm = createFixtureSamples(64, (frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
 		const guide = variant === 'single-sequence'
 			? createAudioSource({ id: 'guide-recording', frameCount: guidePcm.length, sampleRate: SAMPLE_RATE, channelCount: 1 }) : null;
 		if (guide) {
-			const guides = Array.from({ length: 128 }, (_, index) => createAudioClip({
+			const guides = createFixtureArray(128, (index) => createAudioClip({
 				id: `guide-${String(index)}`, sourceId: guide.id, anchor: 'musical',
 				musicalStartBeat: { num: index, den: 128 }, durationFrames: guidePcm.length,
 			}));
@@ -92,7 +93,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		}
 		const folders = [
 			{ id: 'programme-folder', name: 'Selected picture' },
-			...Array.from({ length: 31 }, (_, index) => ({ id: `review-folder-${String(index)}`, name: `Review ${String(index + 1)}` })),
+			...createFixtureArray(31, (index) => ({ id: `review-folder-${String(index)}`, name: `Review ${String(index + 1)}` })),
 		];
 		const hierarchy = sequences.map(sequence => sequence.id === main.id ? { ...sequence, trackNodes: [
 			{ kind: 'folder' as const, id: 'programme-folder', parentFolderId: null },

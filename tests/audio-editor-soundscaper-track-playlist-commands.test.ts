@@ -8,6 +8,7 @@ import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-12-11T12:00:00.000Z';
 const rename = { type: 'track/playlist-rename', trackId: 'voice', id: 'alternate', name: ' Alternate ' } as const;
@@ -114,7 +115,7 @@ void test('recalling an audio playlist measures the replacement width only for i
 	const voiceSource = createAudioSource({ id: 'voice-source', frameCount: 48, channelCount: 1 });
 	const stereoSource = createAudioSource({ id: 'guide-source', frameCount: 48, channelCount: 2 });
 	const voiceClip = createAudioClip({ id: 'voice-line', sourceId: voiceSource.id, durationFrames: 48 });
-	const guides = Array.from({ length: 64 }, (_, index) => {
+	const guides = createFixtureArray(64, (index) => {
 		const id = `guide-${String(index)}`;
 		const clip = createAudioClip({ id: `${id}-clip`, sourceId: stereoSource.id, durationFrames: 48 });
 		return { clip, track: createAudioTrack({ id, clipIds: [clip.id] }) };

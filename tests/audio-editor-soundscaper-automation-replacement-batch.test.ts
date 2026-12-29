@@ -8,10 +8,11 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { preserveGlobalAutomationAfterReplacementBatch } from '../src/soundscaper/editor-automation-edit-preservation.ts';
 import { applySoundscaperProjectCommand, soundscaperProjectForCommandConsumers } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('programme automation compares large replacement batches without serializing interval maps', context => {
 	const source = createAudioSource({ id: 'opening-audio', frameCount: 100, channelCount: 1 });
-	const trackIds = Array.from({ length: 24 }, (_, index) => `track-${index}`);
+	const trackIds = createFixtureArray(24, (index) => `track-${index}`);
 	const project = createSoundscaperProject({
 		id: 'programme-batch', now: '2026-08-14T13:00:00.000Z', sources: [source],
 		tracks: trackIds.map(id => createAudioTrack({ id, clipIds: [`${id}-opening`] })),

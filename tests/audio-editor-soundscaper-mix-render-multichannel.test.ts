@@ -19,6 +19,7 @@ import {
 } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAME_COUNT = 4;
@@ -31,7 +32,7 @@ const MIX_RENDER_LAYOUT_CASES = [1, 2, CHANNEL_COUNT].flatMap((outputChannelCoun
 for (const { outputChannelCount, streamToStorage } of MIX_RENDER_LAYOUT_CASES) {
 	test(`Soundscaper Mix and Render writes a chosen ${String(outputChannelCount)}-channel ${streamToStorage ? 'streamed' : 'buffered'} mix`, async () => {
 		const channels = Array.from({ length: CHANNEL_COUNT }, (_, channel) => (
-			Float32Array.from({ length: FRAME_COUNT }, (_, frame) => channel + frame / 10)
+			createFixtureSamples(FRAME_COUNT, (frame) => channel + frame / 10)
 		));
 		const rendered = audioBuffer(channels);
 		const project = surroundProject();
@@ -83,9 +84,7 @@ for (const { outputChannelCount, streamToStorage } of MIX_RENDER_LAYOUT_CASES) {
 					return Promise.resolve({
 						source: derivedSource(buffer.numberOfChannels, name),
 						buffer,
-						channels: Array.from(
-							{ length: buffer.numberOfChannels },
-							(_, channel) => buffer.getChannelData(channel),
+						channels: createFixtureArray(buffer.numberOfChannels, (channel) => buffer.getChannelData(channel),
 						),
 					});
 				},
@@ -173,8 +172,7 @@ for (const { outputChannelCount, streamToStorage } of MIX_RENDER_LAYOUT_CASES) {
 		} else {
 			assert.equal((persistedBuffer as AudioBufferLike | null)?.numberOfChannels, outputChannelCount);
 			const output = persistedBuffer as AudioBufferLike | null;
-			assertMixOutput(output && Array.from(
-				{ length: output.numberOfChannels }, (_, channel) => output.getChannelData(channel),
+			assertMixOutput(output && createFixtureArray(output.numberOfChannels, (channel) => output.getChannelData(channel),
 			), channels, outputChannelCount);
 		}
 	});
@@ -221,7 +219,7 @@ test('Soundscaper Mix and Render refuses a stereo-only effect on a surround stri
 
 test('buffered derived mix persistence admits Soundscaper surround geometry', async () => {
 	const channels = Array.from({ length: CHANNEL_COUNT }, (_, channel) => (
-		Float32Array.from({ length: FRAME_COUNT }, (_, frame) => channel + frame / 10)
+		createFixtureSamples(FRAME_COUNT, (frame) => channel + frame / 10)
 	));
 	let beginMetadata: Readonly<Record<string, unknown>> | null = null;
 	let commitMetadata: Readonly<Record<string, unknown>> | null = null;
@@ -240,9 +238,7 @@ test('buffered derived mix persistence admits Soundscaper surround geometry', as
 		createBufferFromChannels: (values: Float32Array[]) => Promise.resolve(audioBuffer(values)),
 		loadSourceChannels: () => Promise.resolve(channels),
 		writeBuffer: async (writer: SourceWriter, buffer: AudioBufferLike) => {
-			const values = Array.from(
-				{ length: buffer.numberOfChannels },
-				(_, channel) => buffer.getChannelData(channel),
+			const values = createFixtureArray(buffer.numberOfChannels, (channel) => buffer.getChannelData(channel),
 			);
 			await writer.write(values);
 		},

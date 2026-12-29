@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { validateSoundscaperProject, createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('document admission avoids indexing mixer edges for an empty automation inventory', context => {
-	const tracks = Array.from({ length: 48 }, (_, index) => createAudioTrack({ id: `plain-track-${index}` }));
+	const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `plain-track-${index}` }));
 	const project = createSoundscaperProject({ id: 'plain-mixer-validation', tracks });
 	const assignments = new Set(project.mixer.edges.map(({ id }) => id));
 	let indexed = 0;

@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('renaming a reopened project with only first-party inserts skips native rack scans', async context => {
 	const fixture = await audioRenderCustody(context);
@@ -18,14 +19,14 @@ void test('renaming a reopened project with only first-party inserts skips nativ
 	const frames = 256;
 	const source = createAudioSource({ id: 'dialogue-recording', sampleRate, frameCount: frames, channelCount: 1 });
 	const clip = createAudioClip({ id: 'pickup', sourceId: source.id, durationFrames: frames });
-	const tracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `dialogue-${String(index)}`,
+	const tracks = createFixtureArray(64, (index) => createAudioTrack({ id: `dialogue-${String(index)}`,
 		clipIds: index === 0 ? [clip.id] : [],
 		effects: [createEffect('highpass', { id: `first-party-${String(index)}`, params: { frequency: 500 + index } })],
 	}));
 	const project = createSoundscaperProject({ id: 'native-rack-scope', title: 'Rough assembly', sampleRate,
 		sources: [source], clips: [clip], tracks,
 	});
-	const pcm = Float32Array.from({ length: frames }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+	const pcm = createFixtureSamples(frames, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 	await fixture.open(project, new Map([[source.id, [pcm]]]));
 	const opening = clipboardProject(controller.project);
 	const openingRender = await fixture.render(frames);

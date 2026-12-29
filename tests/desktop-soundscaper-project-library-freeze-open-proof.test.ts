@@ -16,6 +16,7 @@ import { createSoundscaperDesktopProjectLibraryContentAddressedBodies, validateS
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const FREEZE_BODIES = 32;
 
@@ -180,7 +181,7 @@ test('native Freeze identity bounds count exact UTF-8 bytes at each admitted bou
 
 function frozenProject(sha: string) {
 	const input = createAudioSource({ id: 'input', frameCount: 4, channelCount: 1 });
-	const frozen = Array.from({ length: FREEZE_BODIES }, (_, index) => {
+	const frozen = createFixtureArray(FREEZE_BODIES, (index) => {
 		const source = createAudioSource({ ...input, id: `freeze-source-${String(index)}`,
 			storageKey: `freeze-storage-${String(index)}`, chunkFrames: 4, contentSha256: sha });
 		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: input.id, durationFrames: 4 });

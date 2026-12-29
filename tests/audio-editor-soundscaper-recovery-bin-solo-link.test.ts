@@ -13,6 +13,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { controllerSession } from './helpers/soundscaper-controller-session.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['omitted', 'invalid-link', 'invalid-extent', 'competing-item', 'unverified-picture', 'unavailable-pair'] as const) {
 	void test(`A real Recover Copy only restores an intact standalone Project Bin picture after ${damage}`, async context => {
@@ -28,7 +29,7 @@ for (const damage of ['omitted', 'invalid-link', 'invalid-extent', 'competing-it
 			sequenceId: sequence.id, sequenceStartFrame: 0, sequenceFrameCount: 1, sourceInFrame: 1, sourceFrameCount: 1, binItemId: 'wide-shot',
 		}, { source: video, sequence, projectSampleRate: sampleRate });
 		const audio = await Promise.all(['guide', 'dialogue'].map(async (id, index) => {
-			const pcm = Float32Array.from({ length: 12_000 }, (_, frame) => frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
+			const pcm = createFixtureSamples(12_000, (frame) => frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
 			const source = createAudioSource({ id, sampleRate, channelCount: 1, frameCount: pcm.length });
 			const writer = await sender.beginSourceWrite(source.storageKey, source);
 			await writer.write([pcm]);

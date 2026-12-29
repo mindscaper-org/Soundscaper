@@ -14,6 +14,7 @@ import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/sou
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('ordinary queue reorder reads only order and state while preserving saved plans', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-reorder-'));
@@ -38,7 +39,7 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 		try {
 			const grant = await handlers.get(CHANNELS.selectRoot)!(owner) as { grantId: string };
 			const notes = 'x'.repeat(32 * 1_024);
-			const descriptions = Array.from({ length: 130 }, (_, index) => createSoundscaperDeliveryDescriptionV1({
+			const descriptions = createFixtureArray(130, (index) => createSoundscaperDeliveryDescriptionV1({
 				label: `Master ${String(index + 1)}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
 				plan: createSoundscaperPersistentAudioDeliveryPlanV1({
 					settings: { format: 'wav', programmeNotes: `${String(index)}-${notes}` },

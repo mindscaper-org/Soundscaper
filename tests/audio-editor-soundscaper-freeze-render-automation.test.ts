@@ -11,13 +11,14 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { cloneSoundscaperProject, createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('the offline Freeze projection reuses admitted automation without recompiling other racks', async context => {
 	const samples = Float32Array.of(0.125, -0, -0.5, 0.75);
 	const source = createAudioSource({ id: 'voice-source', sampleRate: 48_000, frameCount: samples.length, channelCount: 1 });
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: samples.length });
 	const filter = { id: 'same-local-filter', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } };
-	const guideIds = Array.from({ length: 16 }, (_, index) => `guide-${index}`);
+	const guideIds = createFixtureArray(16, (index) => `guide-${index}`);
 	const trackIds = ['voice', ...guideIds];
 	const project = createSoundscaperProject({
 		id: 'offline-freeze-automation', sources: [source], clips: [clip],
@@ -25,8 +26,8 @@ void test('the offline Freeze projection reuses admitted automation without reco
 		automationLanes: trackIds.map(trackId => ({
 			id: `${trackId}-lane`, timebase: 'absolute-samples',
 			address: { kind: 'effect', strip: { kind: 'track', id: trackId }, effectId: filter.id, parameterId: 'frequency' },
-			points: Array.from({ length: 256 }, (_, position) => ({ id: `step-${position}`, position, value: 1_000 + position })),
-			segments: Array.from({ length: 255 }, () => ({ kind: 'hold' })),
+			points: createFixtureArray(256, (position) => ({ id: `step-${position}`, position, value: 1_000 + position })),
+			segments: createFixtureArray(255, () => ({ kind: 'hold' })),
 		})),
 	});
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
@@ -68,14 +69,14 @@ void test('reopened Freeze playback skips recompiling admitted automation on ano
 	const samples = Float32Array.of(0.125, -0, -0.5, 0.75);
 	const source = createAudioSource({ id: 'samples', sampleRate, frameCount: samples.length, channelCount: 1 });
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: samples.length });
-	const trackIds = ['voice', ...Array.from({ length: 12 }, (_, index) => `guide-${index}`)];
+	const trackIds = ['voice', ...createFixtureArray(12, (index) => `guide-${index}`)];
 	const filter = { id: 'rack-filter', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } };
 	let current = createSoundscaperProject({ id: 'freeze-playback-automation', sources: [source], clips: [clip],
 		tracks: trackIds.map(id => createAudioTrack({ id, clipIds: id === 'voice' ? [clip.id] : [], effects: [filter] })),
 		automationLanes: trackIds.map(trackId => ({ id: `${trackId}-lane`, timebase: 'absolute-samples',
 			address: { kind: 'effect', strip: { kind: 'track', id: trackId }, effectId: filter.id, parameterId: 'frequency' },
-			points: Array.from({ length: 128 }, (_, position) => ({ id: `step-${position}`, position, value: 1_000 + position })),
-			segments: Array.from({ length: 127 }, () => ({ kind: 'hold' })),
+			points: createFixtureArray(128, (position) => ({ id: `step-${position}`, position, value: 1_000 + position })),
+			segments: createFixtureArray(127, () => ({ kind: 'hold' })),
 		})),
 	});
 	const store = createSoundscaperEphemeralProjectStore();

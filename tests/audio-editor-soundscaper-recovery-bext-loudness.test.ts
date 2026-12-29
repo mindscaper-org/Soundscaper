@@ -15,6 +15,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const invalidLoudness = {
 	'true-peak': { maxTruePeakLevel: -120 },
@@ -33,7 +34,7 @@ for (const damage of ['unrelated-metadata', 'true-peak', 'loudness-range', 'miss
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
-		const pcm = Float32Array.from({ length: 192 }, (_, index) => ((index * 17) % 97 - 48) / 64);
+		const pcm = createFixtureSamples(192, (index) => ((index * 17) % 97 - 48) / 64);
 		const source = createAudioSource({ id: 'dialogue', frameCount: pcm.length, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'dialogue-clip', sourceId: source.id, durationFrames: pcm.length });
 		const track = createAudioTrack({ id: 'dialogue-track', clipIds: [clip.id] });

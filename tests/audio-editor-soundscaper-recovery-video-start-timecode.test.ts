@@ -21,6 +21,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['missing audio codec', 'missing both codecs', 'missing audio codec and unrelated metadata',
 	'missing audio codec and unselected stream', 'missing audio codec and changed original', 'conflicting audio codec'] as const) {
@@ -82,7 +83,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		const body = new Blob([bytes], { type: 'video/webm' });
 		const timing = createVideoTimingAssetPublication(digest, { timescale: 4, presentationTicks: [0n, 1n, 2n, 3n], finalFrameDurationTicks: 1n });
 		const rate = { num: 4, den: 1 };
-		const audioStreams = damage === 'start-timecode' ? Array.from({ length: 64 }, (_, index) => ({
+		const audioStreams = damage === 'start-timecode' ? createFixtureArray(64, (index) => ({
 			index, codec: 'opus', channelCount: 2, sampleRate: 48_000, language: 'eng',
 		})) : null;
 		const makeSource = (id: string, exact: boolean) => createVideoSource({

@@ -16,6 +16,7 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 } from '../desktop/soundscaper-project-library-media-binding.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
+import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 test('a range session parses the persisted descriptor once and notices a changed row', async (context) => {
 	const { host, database, body, bytes, descriptor } = await managedBody(context);
@@ -75,7 +76,7 @@ async function managedBody(context: test.TestContext) {
 	initializeSoundscaperDesktopProjectLibraryDatabase(database);
 	const host = SoundscaperDesktopProjectLibraryPublicationHost.create({ database, appDataPath: root });
 	host.acceptHandshake(createSoundscaperDesktopProjectLibraryHandshake());
-	const bytes = Uint8Array.from({ length: 64 }, (_, index) => index);
+	const bytes = createFixtureBytes(64, (index) => index);
 	const sha256 = createHash('sha256').update(bytes).digest('hex');
 	const binding = createSoundscaperDesktopLibraryFreezeMediaBinding('freeze-source', 'freeze-store', bytes.length, sha256);
 	const body = {

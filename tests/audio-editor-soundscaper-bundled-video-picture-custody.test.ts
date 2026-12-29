@@ -12,6 +12,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { encodeBundledVideoDelivery } from '../src/soundscaper/bundled-video-delivery.ts';
 import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const VIDEO_FRAMES = 300;
 const SAMPLE_RATE = 48_000;
@@ -25,7 +26,7 @@ for (const phase of ['audio encoding', 'size approval'] as const) void test(`bun
 	assert.ok(dolbyFrame);
 	const audioPacketCount = Math.ceil((audioFrames + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES);
 	const audioPacket = originalDolby.slice(0, dolbyFrame.byteLength);
-	const audio = new Blob(Array.from({ length: audioPacketCount }, () => audioPacket), { type: 'audio/ac3' });
+	const audio = new Blob(createFixtureArray(audioPacketCount, () => audioPacket), { type: 'audio/ac3' });
 	const plan = createVideoKeyframeExportPlanV7({ format: 'mp4', includeAudio: true, bundledAudioCodec: 'ac3', sampleRate: SAMPLE_RATE,
 		range: { startFrame: 0, endFrame: audioFrames, durationFrames: audioFrames },
 		canvas: { width: 64, height: 32, frameRate: RATE, fit: 'contain', pixelFormat: 'yuv420p',

@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -17,7 +18,7 @@ const FRAMES = 256;
 void test('renaming a clip in a reopened unfrozen project skips Freeze media inventories', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, store, playback, native } = fixture;
-	const sources = Array.from({ length: 64 }, (_, index) => createAudioSource({
+	const sources = createFixtureArray(64, (index) => createAudioSource({
 		id: `source-${String(index)}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1,
 	}));
 	const clips = sources.map(({ id }, index) => createAudioClip({ id: `scene-${String(index)}`, sourceId: id,
@@ -32,7 +33,7 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 			timebase: 'absolute-samples', points: [{ id: 'start', position: 0, value: 0.5 }], segments: [],
 		}],
 	});
-	const samples = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const samples = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map(sources.map(source => [source.id, samples])));
 	const opening = clipboardProject(controller.project);
 	const mix = await fixture.render(FRAMES * 2);

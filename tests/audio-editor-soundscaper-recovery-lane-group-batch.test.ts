@@ -13,6 +13,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FPS = 4;
@@ -29,7 +30,7 @@ for (const damage of ['unrelated-metadata', 'conflicting-lane', 'crossed-ownersh
 		const picture = createVideoSource({ id: 'camera', mimeType: 'video/webm', width: 1280, height: 720,
 			contentSha256: digestBytes(pictureBytes), sampleFrameCount: SAMPLE_RATE, sourceFrameCount: FPS,
 			frameRate: { num: FPS, den: 1 }, videoCodec: 'vp9' });
-		const pcm = Float32Array.from({ length: SPAN }, (_, frame) => frame === 0 ? -0 : (frame % 89 - 44) / 64);
+		const pcm = createFixtureSamples(SPAN, (frame) => frame === 0 ? -0 : (frame % 89 - 44) / 64);
 		const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 		packet.setUint32(0, pcm.length, true);
 		for (const [frame, sample] of pcm.entries()) packet.setFloat32(4 + frame * 4, sample, true);
@@ -41,7 +42,7 @@ for (const damage of ['unrelated-metadata', 'conflicting-lane', 'crossed-ownersh
 		await sender.writeMediaAsset(picture.storageKey, new Blob([pictureBytes], { type: picture.mimeType }));
 
 		const sequence = { id: 'programme', rate: { num: FPS, den: 1 } };
-		const pairs = Array.from({ length: PAIR_COUNT }, (_, index) => {
+		const pairs = createFixtureArray(PAIR_COUNT, (index) => {
 			const laneGroupId = `synchronized-${String(index)}`;
 			const avLinkId = `linked-${String(index)}`;
 			const video = createVideoClip({

@@ -19,11 +19,12 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('a verified Freeze in one project does not scan the tracks in a different project', async context => {
 	const { current, playback } = await freezeFixture(context, []);
 	const unrelated = createSoundscaperProject({ id: 'unrelated-freeze-session',
-		tracks: Array.from({ length: 64 }, (_, position) => createAudioTrack({ id: `unrelated-freeze-${position}` })),
+		tracks: createFixtureArray(64, (position) => createAudioTrack({ id: `unrelated-freeze-${position}` })),
 	});
 	const map = Array.prototype.map;
 	let copiedTracks = 0;
@@ -129,7 +130,7 @@ void test('Freeze projections remove only sidechains and their lanes whose targe
 });
 
 void test('playback and both deliveries find admitted Freezes without copying all tracks', async context => {
-	const extraTracks = Array.from({ length: 64 }, (_, position) => createAudioTrack({ id: `session-guide-${String(position)}` }));
+	const extraTracks = createFixtureArray(64, (position) => createAudioTrack({ id: `session-guide-${String(position)}` }));
 	const { current, playback } = await freezeFixture(context, [], extraTracks);
 	const map = Array.prototype.map;
 	let inspectedTracks = 0;
@@ -159,7 +160,7 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 	const source = createAudioSource({ id: 'plain-dialogue', frameCount: frames, channelCount: 2 });
 	const clip = createAudioClip({ id: 'plain-selection', sourceId: source.id, durationFrames: frames });
 	const tracks = [createAudioTrack({ id: 'unfrozen-voice', clipIds: [clip.id] }),
-		...Array.from({ length: 64 }, (_, position) => createAudioTrack({ id: `unfrozen-guide-${String(position)}` }))];
+		...createFixtureArray(64, (position) => createAudioTrack({ id: `unfrozen-guide-${String(position)}` }))];
 	const project = createSoundscaperProject({ id: 'plain-playback', sources: [source], clips: [clip], tracks });
 	const map = Array.prototype.map;
 	let inspectedTracks = 0;
@@ -199,14 +200,14 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 
 void test('reopened Freeze playback and delivery reserve only possible rendered-clip ID collisions', async context => {
 	const { controller, store, playback, native, open } = await audioRenderCustody(context);
-	const pcm = Float32Array.from({ length: 64 }, (_, position) => position === 0 ? -0 : (position % 9 - 4) / 8);
+	const pcm = createFixtureSamples(64, (position) => position === 0 ? -0 : (position % 9 - 4) / 8);
 	const source = createAudioSource({ id: 'voice-source', frameCount: pcm.length, channelCount: 1 });
 	const voice = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: pcm.length, timelineStartFrame: 128 });
 	const renderId = `${soundscaperAudioTrackFreezeRequirementId('voice')}clip`;
 	const makeClip = (id: string, index: number) => createAudioClip({ id, sourceId: source.id,
 		durationFrames: pcm.length, timelineStartFrame: 256 + index * pcm.length });
-	const guideClips = [makeClip(renderId, 0), ...Array.from({ length: 32 }, (_, index) => makeClip(`guide-${String(index)}`, index + 1))];
-	const binClips = [makeClip(`${renderId}-2`, 0), ...Array.from({ length: 32 }, (_, index) => makeClip(`bin-${String(index)}`, index + 1))];
+	const guideClips = [makeClip(renderId, 0), ...createFixtureArray(32, (index) => makeClip(`guide-${String(index)}`, index + 1))];
+	const binClips = [makeClip(`${renderId}-2`, 0), ...createFixtureArray(32, (index) => makeClip(`bin-${String(index)}`, index + 1))];
 	const project = createSoundscaperProject({ id: 'freeze-render-id', sources: [source], clips: [voice, ...guideClips],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: [voice.id] }),
 			createAudioTrack({ id: 'guide', clipIds: guideClips.map(({ id }) => id) })], projectBin: { clips: binClips } });
@@ -276,7 +277,7 @@ async function freezeFixture(context: TestContext, sidechains: readonly MixerEdg
 	const store = createSoundscaperEphemeralProjectStore();
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	context.after(async () => { playback.dispose(); await store.close(); });
-	const pcm = Float32Array.from({ length: 48 }, (_, index) => index === 0 ? -0 : index / 48);
+	const pcm = createFixtureSamples(48, (index) => index === 0 ? -0 : index / 48);
 	await store.writeAudioBuffer(source.storageKey, { sampleRate, numberOfChannels: 1, length: 48, getChannelData: () => pcm }, source);
 	let current = createSoundscaperProject({ id: 'freeze-mixer-projection', tracks, sources: [source], clips: [clip] });
 	if (sidechains.length) current = applySoundscaperProjectCommand(current, {

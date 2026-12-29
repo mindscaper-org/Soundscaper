@@ -16,6 +16,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('completed results reuse exact plan authority on Main queue refresh and still refuse mismatches', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-queue-result-'));
@@ -36,7 +37,7 @@ test('completed results reuse exact plan authority on Main queue refresh and sti
 	const publisher = await start();
 	service = publisher;
 	const grant = await publisher.authorizeRoot(output);
-	const descriptions = Array.from({ length: 8 }, (_, index) => createSoundscaperDeliveryDescriptionV1({
+	const descriptions = createFixtureArray(8, (index) => createSoundscaperDeliveryDescriptionV1({
 		label: `Master ${String(index + 1)}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
 		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
 			settings: { format: 'wav', programmeNotes: `${String(index)}-${'x'.repeat(32 * 1_024)}` },

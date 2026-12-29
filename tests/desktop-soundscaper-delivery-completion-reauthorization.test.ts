@@ -9,6 +9,7 @@ import test from 'node:test';
 import { SoundscaperDeliveryRootStore, type SoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { completeDelivery, deliveryClaimFixture, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const state of ['restored', 'restored twice', 'missing'] as const) {
 	test(`delivery completion handles a sealed destination that is ${state} during observation`, { timeout: 10_000 }, async context => {
@@ -31,7 +32,7 @@ for (const state of ['restored', 'restored twice', 'missing'] as const) {
 		let detached = false;
 		const detach = async () => { await rename(outputRoot, gone); detached = true; };
 		const restore = async () => { await rename(gone, outputRoot); detached = false; };
-		const held = Array.from({ length: state === 'restored twice' ? 2 : 1 }, () => ({
+		const held = createFixtureArray(state === 'restored twice' ? 2 : 1, () => ({
 			observed: deferred<boolean>(), release: deferred<void>(),
 		}));
 		let observations = 0;

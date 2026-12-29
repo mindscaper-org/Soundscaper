@@ -16,6 +16,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const SPAN = SAMPLE_RATE / 4;
@@ -38,7 +39,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 			{ reference: 'external-camera', byteLength: pictureBytes.byteLength, sha256: pictureDigest }, 'video') : managedPicture;
 		await sender.writeMediaAsset(picture.storageKey, new Blob([pictureBytes], { type: picture.mimeType }));
 		const audio = await Promise.all(['dialogue', 'room-tone'].map(async (id, index) => {
-			const pcm = Float32Array.from({ length: SPAN }, (_, frame) => frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
+			const pcm = createFixtureSamples(SPAN, (frame) => frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
 			const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 			packet.setUint32(0, pcm.length, true);
 			for (const [frame, sample] of pcm.entries()) packet.setFloat32(4 + frame * 4, sample, true);

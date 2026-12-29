@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const PERIOD = 512;
@@ -36,8 +37,8 @@ for (const { reversed, cut, enabled } of [
 		const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: [guideClip.id] });
 		const project = createSoundscaperProject({ id: 'authored-loop-period', sampleRate: SAMPLE_RATE,
 			sources: [loop, guide], clips: [clip, guideClip], tracks: [track, guideTrack] });
-		const programme = Float32Array.from({ length: PERIOD }, (_, frame) => frame === 5 ? -0 : (32 + frame % 23) / 128);
-		const reference = Float32Array.from({ length: GUIDE_FRAMES }, (_, frame) => frame === 5 ? -0 : (frame % 23 - 9) / 64);
+		const programme = createFixtureSamples(PERIOD, (frame) => frame === 5 ? -0 : (32 + frame % 23) / 128);
+		const reference = createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 5 ? -0 : (frame % 23 - 9) / 64);
 		await open(project, new Map([[loop.id, [programme]], [guide.id, [reference]]]));
 		await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: enabled } });
 		const original = clipboardProject(controller.project);
@@ -84,7 +85,7 @@ for (const { reversed, phase, duration, retainsClosing } of [
 			opaqueExtensions: withClipLoop({}, { periodFrames: PERIOD, offsetFrames: phase }) });
 		const project = createSoundscaperProject({ id: 'closing-period-trim', sampleRate: SAMPLE_RATE, sources: [source], clips: [clip],
 			tracks: [createAudioTrack({ id: 'loop-track', clipIds: [clip.id] })] });
-		const samples = [Float32Array.from({ length: PERIOD }, (_, frame) => frame === 5 ? -0 : (32 + frame % 23) / 128)];
+		const samples = [createFixtureSamples(PERIOD, (frame) => frame === 5 ? -0 : (32 + frame % 23) / 128)];
 		await open(project, new Map([[source.id, samples]]));
 		await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: true } });
 		const opening = clipboardProject(controller.project);

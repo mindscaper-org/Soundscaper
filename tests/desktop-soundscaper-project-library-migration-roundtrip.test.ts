@@ -23,6 +23,7 @@ import {
 	createAudioTrack,
 } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 test('a migrated SQLite library reopens with its exact catalog, project and frozen PCM', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-migration-roundtrip-'));
@@ -39,7 +40,7 @@ test('a migrated SQLite library reopens with its exact catalog, project and froz
 	const original = await start(legacyAppDataPath, 'original-library');
 	hosts.push(original);
 	const originalSession = original.openSession(handshake);
-	const pcm = Uint8Array.from({ length: 36 }, (_value, index) => index);
+	const pcm = createFixtureBytes(36, (index) => index);
 	const project = frozenProject(createHash('sha256').update(pcm).digest('hex'));
 	const document = JSON.stringify(project);
 	const bodies = createSoundscaperDesktopProjectLibraryTransferBodies(

@@ -7,6 +7,7 @@ import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, readAc3Syncframe } from '../src/c
 import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
 import { videoOnlyFragmentedAvcFixture } from './browser/fixtures/video-only-fragmented-avc.js';
 import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = { num: 30_000, den: 1001 };
 const FRAME_SECONDS = RATE.den / RATE.num;
@@ -19,7 +20,7 @@ for (const timing of ['authored', 'shifted', 'duplicate'] as const) {
 		const audioFrame = readAc3Syncframe(encoded);
 		assert.ok(audioFrame);
 		const audioPacket = encoded.slice(0, audioFrame.byteLength);
-		const audio = new Blob(Array.from({ length: Math.ceil((frameCount + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES) }, () => audioPacket));
+		const audio = new Blob(createFixtureArray(Math.ceil((frameCount + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES), () => audioPacket));
 		const request = {
 			format: 'mp4', codec: 'ac3', width: 64, height: 48, frameRate: RATE, frameCount, channelCount: 2,
 			picture: picture.blob, audio, videoFrameCount: picture.packets.length, maximumOutputBytes: 120_000,

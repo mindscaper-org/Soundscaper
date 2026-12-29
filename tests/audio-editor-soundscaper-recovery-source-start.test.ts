@@ -12,6 +12,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earlier-omitted-clip', 'spare-frame-slack', 'explicit-invalid-source-start',
 	'impossible-trim-bounds', 'unverified-source', 'competing-owner', 'unadmitted-owner', 'filtered-duplicate'] as const) {
@@ -21,7 +22,7 @@ for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earl
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const sampleRate = 48_000;
 		const entries = await Promise.all(['dialogue', 'music'].map(async (id, index) => {
-			const pcm = Float32Array.from({ length: 96 }, (_, frame) => index === 0 ? (frame + 1) / 128 : -0.25);
+			const pcm = createFixtureSamples(96, (frame) => index === 0 ? (frame + 1) / 128 : -0.25);
 			const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 			packet.setUint32(0, pcm.length, true);
 			for (const [frame, sample] of pcm.entries()) packet.setFloat32(4 + frame * 4, sample, true);

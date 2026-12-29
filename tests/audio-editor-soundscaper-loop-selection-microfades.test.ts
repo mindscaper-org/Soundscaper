@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const PERIOD = 512;
@@ -40,8 +41,8 @@ for (const { scenario, offset, end, reversed, enabled, originalFadeOut = ORIGINA
 		const loopTrack = createAudioTrack({ id: 'repeated-voice', clipIds: [loop.id] });
 		const project = createSoundscaperProject({ id: 'loop-selection-microfades', sampleRate: RATE, sources: [source, guide],
 			clips: [loop, guideClip], tracks: [loopTrack, createAudioTrack({ id: 'guide-track', clipIds: [guideClip.id] })] });
-		const loopPcm = Float32Array.from({ length: PERIOD }, (_, frame) => frame % 128 < 64 ? 0.25 : 0.1875);
-		const guidePcm = Float32Array.from({ length: GUIDE_FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+		const loopPcm = createFixtureSamples(PERIOD, (frame) => frame % 128 < 64 ? 0.25 : 0.1875);
+		const guidePcm = createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 		await fixture.open(project, new Map([[source.id, [loopPcm]], [guide.id, [guidePcm]]]));
 		await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: enabled } });
 		const startFrame = LOOP_START + offset, endFrame = LOOP_START + end;

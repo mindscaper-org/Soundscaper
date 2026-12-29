@@ -12,11 +12,12 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
-const PUBLISHED = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : 0.5);
-const ALTERNATE = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : -0.25);
-const HOST = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : 0.375);
+const PUBLISHED = createFixtureSamples(64, (frame) => frame === 0 ? -0 : 0.5);
+const ALTERNATE = createFixtureSamples(64, (frame) => frame === 0 ? -0 : -0.25);
+const HOST = createFixtureSamples(64, (frame) => frame === 0 ? -0 : 0.375);
 const CLIP_STARTS = [24, 160, 256] as const;
 
 for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'duplicate-id', 'duplicate-collection', 'missing-state',
@@ -53,7 +54,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 		const [published, alternate, working] = original.playlists;
 		assert.ok(published?.state && alternate?.state && working && working.state === null);
 		const large = damage.startsWith('large-');
-		const siblings = large ? Array.from({ length: 44 }, (_, index) => ({
+		const siblings = large ? createFixtureArray(44, (index) => ({
 			...alternate, id: `alternate-${String(index)}`, name: `Alternate edit ${String(index)}`,
 		})) : [];
 		const saved = { ...original, playlists: [...original.playlists, ...siblings] };

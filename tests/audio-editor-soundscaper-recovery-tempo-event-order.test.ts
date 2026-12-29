@@ -13,11 +13,12 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const GUIDE_START = 2_048;
-const PCM = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : frame % 2 === 0 ? 0.5 : -0.25);
-const GUIDE = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : frame % 2 === 0 ? -0.5 : 0.125);
+const PCM = createFixtureSamples(64, (frame) => frame === 5 ? -0 : frame % 2 === 0 ? 0.5 : -0.25);
+const GUIDE = createFixtureSamples(64, (frame) => frame === 5 ? -0 : frame % 2 === 0 ? -0.5 : 0.125);
 
 for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equivalent-rate', 'duplicate-beat',
 	'duplicate-beat-and-equivalent-rate', 'duplicate-id', 'musical-order-with-missing-origin', 'displaced-origin', 'sample-locked-order',

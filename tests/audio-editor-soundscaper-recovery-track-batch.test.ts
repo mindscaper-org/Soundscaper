@@ -11,9 +11,10 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('repair admits intact tracks in both sequences without cloning progressively larger drafts', context => {
-	const tracks = Array.from({ length: 24 }, (_, index) => createAudioTrack({
+	const tracks = createFixtureArray(24, (index) => createAudioTrack({
 		id: `track-${String(index)}`, name: `Recorded track ${String(index)}`, gain: 0.5 + index / 48, clipIds: [],
 	}));
 	const original = createSoundscaperProject({ id: 'bulk-recovery-tracks', tracks, primarySequenceId: 'intro', sequences: [
@@ -41,7 +42,7 @@ void test('repair admits intact tracks in both sequences without cloning progres
 });
 
 void test('repair individually restores surviving controls and track identity when the batch contains one invalid track', () => {
-	const tracks = Array.from({ length: 3 }, (_, index) => createAudioTrack({
+	const tracks = createFixtureArray(3, (index) => createAudioTrack({
 		id: `track-${String(index)}`, name: `Recorded track ${String(index)}`, gain: 0.5, pan: 0.25, clipIds: [],
 	}));
 	const original = createSoundscaperProject({ id: 'isolated-recovery-track', tracks });
@@ -58,8 +59,8 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 		context.after(async () => { await sender.close(); });
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const sampleRate = 48_000;
-		const dialogue = Float32Array.from({ length: 64 }, (_, position) => position === 0 ? -0 : 0.5);
-		const music = Float32Array.from({ length: 64 }, (_, position) => position === 0 ? -0 : -0.25);
+		const dialogue = createFixtureSamples(64, (position) => position === 0 ? -0 : 0.5);
+		const music = createFixtureSamples(64, (position) => position === 0 ? -0 : -0.25);
 		const authoredSamples = [dialogue, music];
 		const sources = authoredSamples.map((pcm, index) => createAudioSource({ id: `recording-${String(index)}`,
 			frameCount: pcm.length, sampleRate, channelCount: 1, contentSha256: independentlyHashPcm([pcm]) }));
@@ -70,7 +71,7 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 		}
 		const clips = sources.map(({ id }, index) => createAudioClip({ id: `item-${String(index)}`, sourceId: id,
 			durationFrames: 64, timelineStartFrame: 8 + index * 96 }));
-		const tracks = Array.from({ length: 48 }, (_, index) => createAudioTrack({ id: `strip-${String(index)}`,
+		const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `strip-${String(index)}`,
 			name: `Recorded track ${String(index)}`, height: 128, gain: 0.5 + index / 48, locked: index === 0,
 			clipIds: clips[index] ? [clips[index]!.id] : [] }));
 		const saved = createSoundscaperProject({ id: 'recover-mixed-track-runs', sampleRate, sources, tracks, clips,

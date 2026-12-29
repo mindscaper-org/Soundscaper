@@ -18,6 +18,7 @@ import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore }
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -39,7 +40,7 @@ for (const scope of ['track', 'send'] as const) {
 		const reference = createAudioClip({ id: 'guide', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
 		const programme = createAudioTrack({ id: 'programme', clipIds: [speech.id], effects: scope === 'track' ? [insert] : [] });
 		const control = createAudioTrack({ id: 'reference', clipIds: [reference.id] });
-		const otherTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `other-${index}` }));
+		const otherTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `other-${index}` }));
 		const base = createSoundscaperProject({ id: `native-mixer-${scope}`, sampleRate: RATE, sources: [voice, guide],
 			clips: [speech, reference], tracks: [programme, control, ...otherTracks], nativePluginStates: [state] });
 		const groups = mixerStrips('group'), sends = mixerStrips('send'), cues = mixerStrips('cue');
@@ -51,7 +52,7 @@ for (const scope of ['track', 'send'] as const) {
 			destination: { kind: 'master' }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] });
 		const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, groups, sends, cues, edges } });
 		const voicePcm = [new Float32Array(FRAMES).fill(0.25), new Float32Array(FRAMES).fill(-0.125)];
-		const guideLeft = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+		const guideLeft = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 		const guidePcm = [guideLeft, guideLeft.map(sample => sample * -0.5)];
 		for (const [source, pcm] of [[voice, voicePcm], [guide, guidePcm]] as const) {
 			const writer = await sender.project.beginSourceWrite(source.storageKey, source);
@@ -154,7 +155,7 @@ for (const scope of ['track', 'send'] as const) {
 }
 
 function mixerStrips(prefix: string): MixerStripV21[] {
-	return Array.from({ length: 64 }, (_, index) => ({ id: `${prefix}-${String(index)}`, name: `${prefix} ${String(index)}`,
+	return createFixtureArray(64, (index) => ({ id: `${prefix}-${String(index)}`, name: `${prefix} ${String(index)}`,
 		color: '#808080', channelCount: 2, gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] }));
 }
 

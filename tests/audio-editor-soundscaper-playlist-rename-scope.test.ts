@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('renaming a recalled Scape playlist only reads its previous name after shared command admission', async context => {
 	const fixture = await audioRenderCustody(context);
@@ -22,7 +23,7 @@ void test('renaming a recalled Scape playlist only reads its previous name after
 	const guideSource = createAudioSource({ id: 'dormant-guide', frameCount: guidePcm.length, sampleRate, channelCount: 1 });
 	const active = createAudioClip({ id: 'active-voice', sourceId: activeSource.id, timelineStartFrame: 0, durationFrames: 8 });
 	const alternate = createAudioClip({ id: 'alternate-voice', sourceId: alternateSource.id, timelineStartFrame: 24, durationFrames: 8 });
-	const guides = Array.from({ length: 64 }, (_, index) => createAudioClip({ id: `guide-note-${String(index)}`,
+	const guides = createFixtureArray(64, (index) => createAudioClip({ id: `guide-note-${String(index)}`,
 		sourceId: guideSource.id, timelineStartFrame: index * 16, durationFrames: 8 }));
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [active.id] });
 	const guideTrack = createAudioTrack({ id: 'guide' });

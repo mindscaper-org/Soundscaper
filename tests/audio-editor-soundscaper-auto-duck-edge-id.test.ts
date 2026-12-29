@@ -9,6 +9,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAMES = 8_192;
@@ -47,7 +48,7 @@ for (const { name, effectId, collide } of [
 		}) : base;
 		const voicePcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(-0.0625)];
 		const keyPcm = [new Float32Array(FRAMES).fill(0.5), new Float32Array(FRAMES).fill(-0.5)];
-		const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+		const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 		await fixture.open(authored, new Map([[voice.id, voicePcm], [key.id, keyPcm], [guide.id, guidePcm]]));
 		const opened = clipboardProject(controller.project);
 		const mixBefore = await fixture.render(FRAMES * 2);

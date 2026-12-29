@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 8_192;
@@ -25,7 +26,7 @@ void test('Duplicate current playlist preserves the reopened mix without rescann
 		effects: [createEffect('audacity-auto-duck', { id: 'scene-duck', context: { controlTrackId: 'key' },
 			params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } })] });
 	const keyClip = createAudioClip({ id: 'detector', sourceId: detector.id, durationFrames: FRAMES });
-	const guides = Array.from({ length: 64 }, (_, index) => {
+	const guides = createFixtureArray(64, (index) => {
 		const id = `guide-${String(index)}`;
 		const clip = createAudioClip({ id: `${id}-clip`, sourceId: guide.id, timelineStartFrame: FRAMES + index * GUIDE_FRAMES,
 			durationFrames: GUIDE_FRAMES });
@@ -38,7 +39,7 @@ void test('Duplicate current playlist preserves the reopened mix without rescann
 		tracks: [voice, key, ...guides.map(({ track }) => track)] });
 	const programmePcm = [new Float32Array(FRAMES).fill(0.125)];
 	const detectorPcm = [new Float32Array(FRAMES).fill(0.5)];
-	const guidePcm = [Float32Array.from({ length: GUIDE_FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const render = await fixture.render(FRAMES * 2);

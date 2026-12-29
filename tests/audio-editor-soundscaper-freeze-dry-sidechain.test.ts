@@ -5,13 +5,14 @@ import { createEffect } from '../src/common/editor/effects.js';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { soundscaperFreezeSidechainProblem } from '../src/soundscaper/editor-audio-track-freeze-sidechain.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('checking a dry Freeze reads only its own clip racks', () => {
 	const source = createAudioSource({ id: 'media', frameCount: 48, sampleRate: 48_000, channelCount: 1 });
 	const input = createAudioClip({ id: 'voice-line', sourceId: source.id, durationFrames: 48 });
 	const user = createAudioClip({ id: 'uses-voice', sourceId: source.id, durationFrames: 48,
 		effects: [createEffect('audacity-auto-duck', { id: 'uses-voice-auto-duck', context: { controlTrackId: 'voice' } })] });
-	const unrelated = Array.from({ length: 128 }, (_, index) => createAudioClip({
+	const unrelated = createFixtureArray(128, (index) => createAudioClip({
 		id: `guide-${String(index)}`, sourceId: source.id, durationFrames: 48, timelineStartFrame: index * 48,
 		effects: [createEffect('delay', { id: `guide-delay-${String(index)}` })],
 	}));

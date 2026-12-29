@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('document admission skips folder mixer ownership checks when there are no folders', context => {
-	const tracks = Array.from({ length: 48 }, (_, index) => createAudioTrack({ id: `plain-track-${index}` }));
+	const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `plain-track-${index}` }));
 	const project = createSoundscaperProject({ id: 'plain-folder-validation', tracks });
 	const trackIds = new Set(tracks.map(({ id }) => id));
 	let indexed = 0;

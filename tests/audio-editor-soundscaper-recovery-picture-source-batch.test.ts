@@ -21,6 +21,7 @@ import { endEditedMp4TimingProbeMedia } from './browser/fixtures/video-timing-pr
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('Recover Copy batches intact picture sources around a damaged descriptor and original', async context => {
 	const sender = createSoundscaperEphemeralProjectStore();
@@ -38,7 +39,7 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 	assert.equal(timing.reference.sha256, fixture.timingSha256);
 	await sender.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
 	const sequence = { id: 'programme', rate: probe.nominalRate };
-	const cameras = Array.from({ length: 64 }, (_, index) => {
+	const cameras = createFixtureArray(64, (index) => {
 		const source = createVideoSource({ id: `camera-${String(index)}`, name: `Camera ${String(index)}`, mimeType: picture.type,
 			width: fixture.coded.width, height: fixture.coded.height, sampleRate, sampleFrameCount: 14_400,
 			sourceFrameCount: 8, frameRate: probe.nominalRate, videoCodec: probe.characteristics.videoCodec,

@@ -16,6 +16,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const speakers = ['L', 'R', 'C', 'LFE', 'Ls', 'Rs'] as const;
 
@@ -27,7 +28,7 @@ for (const damage of ['unrelated-metadata', 'missing-master-width', 'contradicto
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
 		const audio = await Promise.all(['bed', 'narration'].map(async (id, index) => {
-			const pcm = Array.from({ length: index ? 1 : speakers.length }, (_, channel) => Float32Array.from({ length: 192 }, (_, frame) =>
+			const pcm = Array.from({ length: index ? 1 : speakers.length }, (_, channel) => createFixtureSamples(192, (frame) =>
 				((frame * 17) % 97 - 48) / 512 + (index ? 16 : channel + 1) / 32));
 			const source = createAudioSource({ id: `${id}-source`, sampleRate: 48_000, frameCount: pcm[0]!.length, channelCount: pcm.length });
 			const clip = createAudioClip({ id: `${id}-clip`, sourceId: source.id, durationFrames: source.frameCount });
@@ -90,7 +91,7 @@ for (const damage of ['unrelated-metadata', 'missing-master-width', 'contradicto
 			const buffers = new Map<string, AudioBuffer>();
 			for (const source of value.sources) {
 				assert.ok(source.kind === 'audio');
-				const stored = Array.from({ length: source.channelCount }, () => [] as number[]);
+				const stored = createFixtureArray(source.channelCount, () => [] as number[]);
 				for await (const chunk of store.readSourceChunks(source.storageKey)) chunk.channels.forEach((plane, index) => stored[index]!.push(...plane));
 				assert.deepEqual(stored, audio.find(entry => entry.source.id === source.id)?.pcm.map(plane => [...plane]));
 				const buffer = new AudioBuffer({ numberOfChannels: stored.length, length: source.frameCount, sampleRate: source.sampleRate });

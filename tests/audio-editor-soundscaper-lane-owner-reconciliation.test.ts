@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -37,7 +38,7 @@ void test('reopened clip rename with Master automation skips unrelated lane owne
 	const project = createSoundscaperProject({ ...base,
 		mixer: { ...base.mixer, groups, edges: [...base.mixer.edges, ...returns] }, automationLanes: [master] });
 	const dialoguePcm = [new Float32Array(FRAMES).fill(0.25), new Float32Array(FRAMES).fill(-0.125)];
-	const guideLeft = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+	const guideLeft = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 	const guidePcm = [guideLeft, guideLeft.map(sample => sample * -0.5)];
 	await fixture.open(project, new Map([[voice.id, dialoguePcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);

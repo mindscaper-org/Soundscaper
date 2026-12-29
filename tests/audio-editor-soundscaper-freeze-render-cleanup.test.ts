@@ -14,12 +14,13 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 test('Track Freeze hashes native stereo output without intermediate Float32 chunk views', async context => {
 	const { controller, store, playback, native, open } = await audioRenderCustody(context);
 	const frameCount = SOURCE_CHUNK_FRAMES * 3 + 13;
-	const left = Float32Array.from({ length: frameCount }, (_, frame) => (frame % 23 - 11) / 16);
-	const right = Float32Array.from({ length: frameCount }, (_, frame) => frame % 2 === 0 ? -0 : 0.125);
+	const left = createFixtureSamples(frameCount, (frame) => (frame % 23 - 11) / 16);
+	const right = createFixtureSamples(frameCount, (frame) => frame % 2 === 0 ? -0 : 0.125);
 	const source = createAudioSource({ id: 'stereo-voice', sampleRate: 48_000, frameCount, channelCount: 2 });
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: frameCount });
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });

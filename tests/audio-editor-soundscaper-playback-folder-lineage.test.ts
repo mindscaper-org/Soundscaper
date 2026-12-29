@@ -10,6 +10,7 @@ import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const staleMap of [false, true]) void test(`reopened Play and delivery retain folder authority with ${staleMap ? 'a projected' : 'an unchanged'} mixer`, async context => {
 	const { controller, open, playback, store } = await audioRenderCustody(context);
@@ -21,7 +22,7 @@ for (const staleMap of [false, true]) void test(`reopened Play and delivery reta
 	const guideClip = createAudioClip({ id: 'guide-line', sourceId: guide.id, timelineStartFrame: frames, durationFrames: frames });
 	const voiceTrack = createAudioTrack({ id: 'dialogue', clipIds: [voiceClip.id] });
 	const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
-	const folders = Array.from({ length: 32 }, (_, index) => ({ id: `folder-${index}`, name: `Folder ${index}`, mute: index === 0 }));
+	const folders = createFixtureArray(32, (index) => ({ id: `folder-${index}`, name: `Folder ${index}`, mute: index === 0 }));
 	const folderIds = new Set(folders.map(({ id }) => id));
 	const base = createSoundscaperProject({ id: 'foldered-playback-lineage', sampleRate, sources: [voice, guide],
 		clips: [voiceClip, guideClip], tracks: [voiceTrack, guideTrack], trackFolders: folders, primarySequenceId: 'programme',
@@ -38,8 +39,8 @@ for (const staleMap of [false, true]) void test(`reopened Play and delivery reta
 	const project = createSoundscaperProject({ ...base,
 		mixer: { ...base.mixer, edges: base.mixer.edges.map(edge => edge.id === guideRoute.id ? { ...edge, channelMap: savedMap } : edge) },
 	});
-	const voicePcm = Float32Array.from({ length: frames }, (_, frame) => frame === 0 ? -0 : 0.375);
-	const guidePcm = Float32Array.from({ length: frames }, (_, frame) => frame === 0 ? -0 : 0.25);
+	const voicePcm = createFixtureSamples(frames, (frame) => frame === 0 ? -0 : 0.375);
+	const guidePcm = createFixtureSamples(frames, (frame) => frame === 0 ? -0 : 0.25);
 	await open(project, new Map([[voice.id, [voicePcm]], [guide.id, [guidePcm]]]));
 	const reopened = clipboardProject(controller.project);
 	const descriptor = Object.getOwnPropertyDescriptor;

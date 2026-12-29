@@ -44,6 +44,7 @@ import {
 } from './helpers/soundscaper-professional-native-build-result-fixtures.js';
 
 import { ORBITAMP_SOURCE_IDS, bundledNativePlugins } from '../desktop/bundled-native-plugins.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE_REVISION = '12'.repeat(20); const BUILD_PLAN_SHA256 = '34'.repeat(32);
 
@@ -233,7 +234,7 @@ test('dependency closure rejects symlinks, ambient paths, bad RPATHs, and more t
 		runSelfTest: passingSelfTest,
 	}), /symbolic links/iu);
 	const oversized = await candidateFixture(context);
-	await Promise.all(Array.from({ length: 128 }, (_, index) =>
+	await Promise.all(createFixtureArray(128, (index) =>
 		writeFile(join(oversized.options.runtimeRoot, `extra-${String(index).padStart(3, '0')}.so`), 'x')));
 	await assert.rejects(() => createSoundscaperProfessionalNativeBuildResult({
 		...oversized.options,

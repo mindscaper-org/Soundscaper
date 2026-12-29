@@ -20,6 +20,7 @@ import {
 	undoSoundscaperProjectCommand,
 } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const LIVE_DIGEST = 'ab'.repeat(32);
 const DERIVED_DIGEST = 'cd'.repeat(32);
@@ -211,7 +212,7 @@ test('committing a freeze drops lanes addressed to the sidechain edges it remove
 
 void test('editing a frozen project does not serialize unrelated mixer assignments for the sidechain guard', context => {
 	const { project, freeze, derivedSource, sourceContentIdentities } = fixture();
-	const guideIds = new Set(Array.from({ length: 96 }, (_, index) => `guide-${String(index)}`));
+	const guideIds = new Set(createFixtureArray(96, (index) => `guide-${String(index)}`));
 	const enlarged = applySoundscaperProjectCommand(project, { type: 'batch', commands: Array.from(guideIds, id => ({
 		type: 'track/add', track: createAudioTrack({ id, clipIds: [] }),
 	})) }, { now: NOW });

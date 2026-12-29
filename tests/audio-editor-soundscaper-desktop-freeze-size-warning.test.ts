@@ -18,6 +18,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { SoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const THRESHOLD = SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes;
 
@@ -27,7 +28,7 @@ void test('an already cancelled desktop Freeze open skips the body inventory and
 	let sourceReads = 0;
 	let storeReads = 0;
 	let prompts = 0;
-	const project = { ...fixture.project, sources: Array.from({ length: 128 }, (_, index) => {
+	const project = { ...fixture.project, sources: createFixtureArray(128, (index) => {
 		const source = index === 0 ? original : { ...original, id: 'unrelated-' + String(index) };
 		return new Proxy(source, { get(target, property, receiver): unknown {
 			if (property === 'id') sourceReads += 1;

@@ -9,6 +9,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardDocument, clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureBytes, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('fresh and unchanged Scape opens inspect decoded documents without copying their opaque media', async context => {
 	const { controller, store, archive } = await audioRenderCustody(context);
@@ -16,8 +17,8 @@ void test('fresh and unchanged Scape opens inspect decoded documents without cop
 	context.after(async () => { await sender.close(); });
 	const source = createAudioSource({ id: 'media', sampleRate: 48_000, frameCount: 64, channelCount: 1 });
 	const clip = createAudioClip({ id: 'programme', sourceId: source.id, timelineStartFrame: 32, durationFrames: 64 });
-	const pcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : (frame % 11 - 5) / 32);
-	const opaque = Uint8Array.from({ length: 256 * 1024 }, (_, index) => index % 251);
+	const pcm = createFixtureSamples(64, (frame) => frame === 5 ? -0 : (frame % 11 - 5) / 32);
+	const opaque = createFixtureBytes(256 * 1024, (index) => index % 251);
 	const project = createSoundscaperProject({
 		id: 'scape-inspection-copy', title: 'Reel A', sources: [source], clips: [clip],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: [clip.id] })], opaqueExtensions: { media: opaque },

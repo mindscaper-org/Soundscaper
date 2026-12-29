@@ -8,11 +8,12 @@ import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-09-29T12:00:00.000Z';
 
 void test('ordinary edits skip rack effect indexes when no mixer route targets an effect', context => {
-	const tracks = Array.from({ length: 48 }, (_, index) => createAudioTrack({ id: `dry-track-${index}`,
+	const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `dry-track-${index}`,
 		effects: [createEffect('limiter', { id: `rack-key-${index}` })],
 	}));
 	const before = createSoundscaperProject({ id: 'mixer-dry-racks', tracks, now: NOW });

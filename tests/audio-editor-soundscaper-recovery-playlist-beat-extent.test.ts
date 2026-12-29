@@ -12,6 +12,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'zero-beat-duration', 'invalid-denominator', 'ambiguous-clip'] as const) {
 	void test(`Recover Copy keeps independently playable dormant material after ${damage}`, async context => {
@@ -22,7 +23,7 @@ for (const damage of ['unrelated-metadata', 'zero-beat-duration', 'invalid-denom
 			['music', 0.5], ['outtake', -0.5], ['host', 0.25],
 		] as const;
 		const media = await Promise.all(originals.map(async ([id, value]) => {
-			const pcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : value);
+			const pcm = createFixtureSamples(64, (frame) => frame === 0 ? -0 : value);
 			const source = createAudioSource({ id, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
 				contentSha256: independentlyHashPcm([pcm]) });
 			const writer = await sender.beginSourceWrite(source.storageKey, source);

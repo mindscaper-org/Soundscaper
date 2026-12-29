@@ -11,6 +11,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const START_FRAME = 128;
@@ -23,18 +24,18 @@ void test('reopened Track Freeze projects only the selected track’s clips', as
 	const guideSource = createAudioSource({ id: 'guide-and-bin-source', sampleRate: SAMPLE_RATE, frameCount: FRAME_COUNT, channelCount: 1 });
 	const voice = createAudioClip({ id: 'dialogue', sourceId: source.id, timelineStartFrame: START_FRAME, durationFrames: FRAME_COUNT });
 	const track = createAudioTrack({ id: 'voice', clipIds: [voice.id] });
-	const guides = Array.from({ length: 96 }, (_, index) => createAudioClip({
+	const guides = createFixtureArray(96, (index) => createAudioClip({
 		id: `guide-clip-${String(index)}`, sourceId: guideSource.id, timelineStartFrame: index * 64, durationFrames: 32,
 	}));
 	const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: guides.map(({ id }) => id) });
-	const binClips = Array.from({ length: 64 }, (_, index) => createAudioClip({
+	const binClips = createFixtureArray(64, (index) => createAudioClip({
 		id: `unused-bin-clip-${String(index)}`, sourceId: guideSource.id, sourceStartFrame: index % 16, durationFrames: 40,
 	}));
 	const project = createSoundscaperProject({ id: 'freeze-project-bin-scope', sampleRate: SAMPLE_RATE,
 		sources: [source, guideSource], clips: [...guides, voice], tracks: [track, guideTrack], projectBin: { clips: binClips },
 	});
-	const voicePcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => (index % 9 - 4) / 16);
-	const guidePcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => index === 0 ? -0 : (index % 11 - 5) / 32);
+	const voicePcm = createFixtureSamples(FRAME_COUNT, (index) => (index % 9 - 4) / 16);
+	const guidePcm = createFixtureSamples(FRAME_COUNT, (index) => index === 0 ? -0 : (index % 11 - 5) / 32);
 	await f.open(project, new Map([[source.id, [voicePcm]], [guideSource.id, [guidePcm]]]));
 	const opening = clipboardProject(controller.project);
 	const reference = await renderFreezeBody(store, controller, native.createEngine, {

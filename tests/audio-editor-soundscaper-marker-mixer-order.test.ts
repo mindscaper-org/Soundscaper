@@ -9,6 +9,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('adding a timeline marker keeps the existing order of folder and ordinary Mixer Groups', async context => {
 	const { controller, open, render, store } = await audioRenderCustody(context);
@@ -30,8 +31,8 @@ void test('adding a timeline marker keeps the existing order of folder and ordin
 		{ type: 'track-folder/add', sequenceId, folder: { id: folderId, name: 'Programme' } },
 		{ type: 'track-node/move', sequenceId, nodeId: dialogueTrack.id, parentFolderId: folderId, index: 0 },
 	] });
-	const voicePcm = Float32Array.from({ length: frames }, (_, frame) => frame === 0 ? -0 : 0.375);
-	const guidePcm = Float32Array.from({ length: frames }, (_, frame) => frame === 0 ? -0 : -0.5);
+	const voicePcm = createFixtureSamples(frames, (frame) => frame === 0 ? -0 : 0.375);
+	const guidePcm = createFixtureSamples(frames, (frame) => frame === 0 ? -0 : -0.5);
 	await open(foldered, new Map([[voice.id, [voicePcm]], [guide.id, [guidePcm]]]));
 	assert.equal(controller.actions.mixer.addBus('group', { id: userGroup, name: 'Guide group' }), userGroup);
 	await controller.actions.mixer.setRoute(guideTrack.id, { groupId: userGroup });

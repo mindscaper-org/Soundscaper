@@ -13,6 +13,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const ISSUE_SLOT = 'metadata.trackPlaylists[0].playlists[0].state.clips[0]';
@@ -22,8 +23,8 @@ for (const damage of ['incoming', 'outgoing', 'invalid-fade-length', 'competing-
 		const { archive, controller, store, render } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await donor.close(); });
-		const pcm = Float32Array.from({ length: 96 }, (_, index) => index === 0 ? -0 : 0.5);
-		const tone = Float32Array.from({ length: 64 }, (_, index) => index === 0 ? -0 : -0.25);
+		const pcm = createFixtureSamples(96, (index) => index === 0 ? -0 : 0.5);
+		const tone = createFixtureSamples(64, (index) => index === 0 ? -0 : -0.25);
 		const source = createAudioSource({ id: 'performance-body', frameCount: pcm.length, sampleRate: SAMPLE_RATE,
 			channelCount: 1, contentSha256: independentlyHashPcm([pcm]) });
 		const guide = createAudioSource({ id: 'tone-body', frameCount: tone.length, sampleRate: SAMPLE_RATE,

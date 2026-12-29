@@ -12,12 +12,13 @@ import {
 	undoSoundscaperProjectCommand,
 } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-08-14T11:00:00.000Z';
 const LATER = '2026-08-14T11:01:00.000Z';
 
 test('a Soundscaper selection edit shares the admitted command view with its draft', context => {
-	const timelineAnnotations = Array.from({ length: 64 }, (_, positionFrame) => ({
+	const timelineAnnotations = createFixtureArray(64, (positionFrame) => ({
 		id: `marker-${positionFrame}`, name: `Marker ${positionFrame}`, kind: 'marker', anchor: 'sample',
 		sequenceId: 'main-sequence', positionFrame, color: 'auto', batchId: null, opaqueExtensions: {},
 	}));
@@ -120,7 +121,7 @@ test('Soundscaper validates the published title draft without revalidating its i
 });
 
 test('renaming through history detaches the successor and Undo with two inventory copies', context => {
-	const audio = Array.from({ length: 511 }, (_, index) => createAudioSource({ id: `source-${index}`,
+	const audio = createFixtureArray(511, (index) => createAudioSource({ id: `source-${index}`,
 		storageKey: `source-${index}`, mimeType: 'audio/wav', frameCount: 48_000,
 		channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000, chunkFrames: 65_536 }));
 	const rate = { num: 30, den: 1 };

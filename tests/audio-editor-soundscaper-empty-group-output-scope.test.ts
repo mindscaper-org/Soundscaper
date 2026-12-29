@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -18,7 +19,7 @@ void test('removing an empty Auxiliary group skips classifying unrelated silent 
 	const { controller, store } = fixture;
 	const guide = createAudioSource({ id: 'guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const clip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, durationFrames: FRAMES });
-	const tracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const tracks = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
 		clipIds: index === 0 ? [clip.id] : [] }));
 	const base = createSoundscaperProject({ id: 'empty-auxiliary-group', sampleRate: RATE, sources: [guide], clips: [clip], tracks });
 	const group: MixerStripV21 = { id: 'empty-group', name: 'Empty group', color: '#808080', channelCount: 2,
@@ -41,7 +42,7 @@ void test('removing an empty Auxiliary group skips classifying unrelated silent 
 			points: [{ id: 'opening', position: 0, value: 0.5 }], segments: [],
 		})),
 	});
-	const pcm = [0.25, -0.5].map(level => Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : level));
+	const pcm = [0.25, -0.5].map(level => createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : level));
 	await fixture.open(project, new Map([[guide.id, pcm]]));
 	const opening = clipboardProject(controller.project);
 	const before = await fixture.render(FRAMES);

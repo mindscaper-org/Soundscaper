@@ -17,6 +17,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { encodeWav } from '../src/common/editor/wav.js';
 import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('ordinary desktop delivery claims the authenticated persistent plan without revalidating its description for parsing', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
@@ -29,7 +30,7 @@ test('ordinary desktop delivery claims the authenticated persistent plan without
 		clips: [{ id: 'programme-clip', sourceId: 'programme', durationFrames: frameCount }],
 		tracks: [
 			{ id: 'audio', type: 'audio', clipIds: ['programme-clip'] },
-			{ id: 'labels', type: 'label', labels: Array.from({ length: cueCount }, (_, index) => ({
+			{ id: 'labels', type: 'label', labels: createFixtureArray(cueCount, (index) => ({
 				id: `cue-${String(index)}`, startFrame: index * 48_000, endFrame: index * 48_000,
 				title: `Chapter ${String(index)} — ${'field recordings and spoken notes '.repeat(5)}`,
 			})) },

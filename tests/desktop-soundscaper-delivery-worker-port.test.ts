@@ -26,6 +26,7 @@ import { createCurrentAudioEditorProject } from '../src/common/editor/project-cu
 import { canonicalPersistentJsonRecord } from '../src/common/editor/controller/export/internal/delivery/persistent-audio-delivery-execution.ts';
 import { admission, authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { result as deliveryResult } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { createFixtureArray, createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 const OWNER = Object.freeze({ id: 'owner' });
 const OTHER_OWNER = Object.freeze({ id: 'other-owner' });
@@ -123,7 +124,7 @@ test('native delivery packets verify the live claim without loading its persiste
 		clips: [{ id: 'programme-clip', sourceId: 'programme', durationFrames: frameCount }],
 		tracks: [
 			{ id: 'audio', type: 'audio', clipIds: ['programme-clip'] },
-			{ id: 'labels', type: 'label', labels: Array.from({ length: chapterCount }, (_, index) => ({
+			{ id: 'labels', type: 'label', labels: createFixtureArray(chapterCount, (index) => ({
 				id: `cue-${String(index)}`, startFrame: index * 48_000, endFrame: index * 48_000,
 				title: `Chapter ${String(index)} — ${'field recording and notes '.repeat(5)}`,
 			})) },
@@ -157,7 +158,7 @@ test('native delivery packets verify the live claim without loading its persiste
 		const nativeClaim = offered.claim as { claimId: string };
 		const packetBytes = 65_536;
 		const packets = 64;
-		const expected = Uint8Array.from({ length: packets * packetBytes }, (_, index) => index % 251);
+		const expected = createFixtureBytes(packets * packetBytes, (index) => index % 251);
 		const started = await request(channel.port2, 0, 'write-begin', {
 			fileName: 'programme.wav', size: expected.byteLength, finalPrefixByteLength: 32,
 		}) as { writeId: string; chunkSize: number };

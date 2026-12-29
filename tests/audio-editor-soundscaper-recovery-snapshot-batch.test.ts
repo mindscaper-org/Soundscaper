@@ -11,6 +11,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-12-13T04:00:00.000Z';
 
@@ -20,7 +21,7 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 		context.after(async () => { await sender.close(); });
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const media = await Promise.all(([['earlier', 0.5], ['current', -0.25]] as const).map(async ([id, sample]) => {
-			const pcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : sample);
+			const pcm = createFixtureSamples(64, (frame) => frame === 0 ? -0 : sample);
 			const source = createAudioSource({ id, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });
 			const clip = createAudioClip({ id: 'editorial-clip', sourceId: source.id, durationFrames: pcm.length });
 			const writer = await sender.beginSourceWrite(source.storageKey, source);
@@ -34,7 +35,7 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 			sources: [earlier.source, current.source], clips: [current.clip],
 			tracks: [createAudioTrack({ id: 'dialogue', clipIds: [current.clip.id] })],
 		});
-		const snapshots = Array.from({ length: 48 }, (_, index) => {
+		const snapshots = createFixtureArray(48, (index) => {
 			const { clip, source } = index % 2 ? earlier : current;
 			return captureSessionSnapshot({ ...savedBase, clips: [clip] },
 				{ id: `take-${String(index)}`, name: `Take ${String(index)}`, createdAt: NOW }, [source.id]);

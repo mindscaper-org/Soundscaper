@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-musical-color', 'missing-sample-anchor-and-color',
 	'missing-musical-anchor-and-color', 'explicit-null', 'invalid-range',
@@ -18,7 +19,7 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
 		const { archive, store, controller, render } = await audioRenderCustody(context);
-		const pcm = Float32Array.from({ length: 96 }, (_, index) => index % 8 === 0 ? -0 : (index % 8 - 3) / 8);
+		const pcm = createFixtureSamples(96, (index) => index % 8 === 0 ? -0 : (index % 8 - 3) / 8);
 		const source = createAudioSource({ id: 'dialogue-source', sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });
 		const writer = await sender.beginSourceWrite(source.storageKey, source);
 		await writer.write([pcm]);

@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-08-14T11:00:00.000Z';
 
 test('Soundscaper construction validates its shared signature map once', (context) => {
 	const count = 96;
-	const signatureMap = { events: Array.from({ length: count }, (_, bar) => ({
+	const signatureMap = { events: createFixtureArray(count, (bar) => ({
 		id: `construction-meter-${bar}`, bar, numerator: 7, denominator: 8,
 	})) };
 	const trim = String.prototype.trim;

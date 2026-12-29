@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 1_024;
@@ -23,7 +24,7 @@ void test('reopened rack effect replacement checks automation descriptors only o
 	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: FRAMES });
 	const filter = createEffect('highpass', { id: 'shared-filter', params: { frequency: 6_000, q: 1 } });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [dialogueClip.id], effectsActive: true, effects: [filter] });
-	const guides = Array.from({ length: 32 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const guides = createFixtureArray(32, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
 		clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false, effects: [filter] }));
 	const lane = (trackId: string, value: number) => ({
 		id: `${trackId}:cutoff`, timebase: 'absolute-samples',
@@ -34,8 +35,8 @@ void test('reopened rack effect replacement checks automation descriptors only o
 		sources: [programme, guide], clips: [dialogueClip, guideClip], tracks: [voice, ...guides],
 		automationLanes: [lane(voice.id, 6_000), ...guides.map(({ id }) => lane(id, 1_200))],
 	});
-	const programmePcm = Float32Array.from({ length: FRAMES }, (_, frame) => Math.sin(2 * Math.PI * frame / 48) / 16);
-	const guidePcm = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 + 1) / 64);
+	const programmePcm = createFixtureSamples(FRAMES, (frame) => Math.sin(2 * Math.PI * frame / 48) / 16);
+	const guidePcm = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 + 1) / 64);
 	await fixture.open(project, new Map([[programme.id, [programmePcm]], [guide.id, [guidePcm]]]));
 	const opening = clipboardProject(controller.project);
 	const before = await fixture.render(GUIDE_START + FRAMES);

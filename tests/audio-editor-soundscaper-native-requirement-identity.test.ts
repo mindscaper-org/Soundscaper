@@ -6,10 +6,11 @@ import test from 'node:test';
 import { reconcileSoundscaperNativePluginRequirements } from '../src/soundscaper/editor-native-plugin-playback.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 function nativeStates(count: number) {
 	const sha256 = 'f'.repeat(64);
-	return Array.from({ length: count }, (_, index) => ({
+	return createFixtureArray(count, (index) => ({
 		instanceId: `rack-unit-${String(index)}`, format: index % 2 ? 'vst3' as const : 'clap' as const,
 		stablePluginId: 'test.native', binarySha256: 'a'.repeat(64),
 		enabled: true, bypassed: false, continuity: 'live' as const, latencySamples: 0,

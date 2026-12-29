@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 1_024;
@@ -21,7 +22,7 @@ void test('Repeat on a reopened selected clip scopes its automation ripple to th
 	const guide = createAudioSource({ id: 'clip-guide-pcm', sampleRate: RATE, frameCount: 64, channelCount: 1 });
 	const repeated = createAudioClip({ id: 'repeated-phrase', sourceId: voice.id, durationFrames: FRAMES });
 	const suffix = createAudioClip({ id: 'voice-suffix', sourceId: voice.id, timelineStartFrame: SUFFIX_START, durationFrames: FRAMES });
-	const guideClips = Array.from({ length: 64 }, (_, index) => createAudioClip({ id: `guide-phrase-${String(index)}`,
+	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-phrase-${String(index)}`,
 		sourceId: guide.id, anchor: 'musical', musicalStartBeat: { num: 16 + index, den: 8 }, durationFrames: guide.frameCount,
 	}));
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [repeated.id, suffix.id] });
@@ -40,8 +41,8 @@ void test('Repeat on a reopened selected clip scopes its automation ripple to th
 			},
 		],
 	});
-	const voicePcm = Float32Array.from({ length: FRAMES }, (_, frame) => (frame % 23 + 1) / 128);
-	const guidePcm = Float32Array.from({ length: guide.frameCount }, (_, frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
+	const voicePcm = createFixtureSamples(FRAMES, (frame) => (frame % 23 + 1) / 128);
+	const guidePcm = createFixtureSamples(guide.frameCount, (frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
 	await fixture.open(project, new Map([[voice.id, [voicePcm]], [guide.id, [guidePcm]]]));
 	await controller.actions.edit.commit({ type: 'selection/set', startFrame: 0, endFrame: 0, trackIds: [voiceTrack.id], clipIds: [repeated.id] });
 	const original = clipboardProject(controller.project);

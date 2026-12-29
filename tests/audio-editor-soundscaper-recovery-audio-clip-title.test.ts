@@ -10,10 +10,11 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
-const DIALOGUE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : (frame + 1) / 128);
-const BED = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : -0.25);
+const DIALOGUE = createFixtureSamples(96, (frame) => frame === 0 ? -0 : (frame + 1) / 128);
+const BED = createFixtureSamples(96, (frame) => frame === 0 ? -0 : -0.25);
 
 for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-clip', 'explicit-invalid-title',
 	'bad-source-digest', 'bad-source-extent', 'competing-track-owner', 'competing-bin-owner', 'competing-source-owner'] as const) {
@@ -30,7 +31,7 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 			await writer.write([pcm]);
 			await writer.commit();
 		}
-		const binSources = damage === 'missing-title' ? Array.from({ length: 64 }, (_, index) =>
+		const binSources = damage === 'missing-title' ? createFixtureArray(64, (index) =>
 			createAudioSource({ id: `independent-take-${index}`, name: `Bin Take ${index}`, sampleRate: SAMPLE_RATE,
 				channelCount: 1, frameCount: BED.length })) : [];
 		for (const source of binSources) {

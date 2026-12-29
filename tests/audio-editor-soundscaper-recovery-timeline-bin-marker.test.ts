@@ -16,11 +16,12 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const ONE_PICTURE = 12_000;
-const DIALOGUE = Float32Array.from({ length: ONE_PICTURE }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
-const AMBIENCE = Float32Array.from({ length: ONE_PICTURE }, (_, frame) => (frame % 13 - 6) / 64);
+const DIALOGUE = createFixtureSamples(ONE_PICTURE, (frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
+const AMBIENCE = createFixtureSamples(ONE_PICTURE, (frame) => (frame % 13 - 6) / 64);
 
 for (const damage of ['unrelated-metadata', 'missing-picture-bin-marker', 'missing-audio-bin-marker', 'explicit-foreign-marker',
 	'invalid-picture-placement', 'bad-picture-digest', 'competing-track-owner', 'competing-bin-owner', 'competing-clip-id'] as const) {

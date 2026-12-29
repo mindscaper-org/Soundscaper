@@ -5,9 +5,10 @@ import test from 'node:test';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('automation validation admits a shared effect rack once for all addressed effects', () => {
-	const effects = Array.from({ length: 16 }, (_, index) => ({
+	const effects = createFixtureArray(16, (index) => ({
 		id: `rack-filter-${String(index)}`, type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 },
 	}));
 	const track = createAudioTrack({ id: 'automation-index-track', effects });

@@ -9,6 +9,7 @@ import {
 } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 /**
  * A removed folder takes its bus with it, on the production revisions too.
@@ -130,9 +131,9 @@ test('dissolving a folder retains its own contribution to a shared auxiliary out
 });
 
 void test('dissolving a folder with many outputs visits only disconnected sources during repair', context => {
-	const tracks = Array.from({ length: 96 }, (_, index) => createAudioTrack({ id: `peer-${index}`, name: `Peer ${index}`, clipIds: [] }));
+	const tracks = createFixtureArray(96, (index) => createAudioTrack({ id: `peer-${index}`, name: `Peer ${index}`, clipIds: [] }));
 	const foldered = makeStemsFolder(project(tracks));
-	const auxiliaries: MixerOutputV21[] = Array.from({ length: 16 }, (_, index) => ({
+	const auxiliaries: MixerOutputV21[] = createFixtureArray(16, (index) => ({
 		id: `aux-${index}`, name: `Aux ${index}`, role: 'auxiliary', channelCount: 2,
 	}));
 	const auxEdges: MixerEdgeV21[] = auxiliaries.map(({ id }) => ({

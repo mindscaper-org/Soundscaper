@@ -12,6 +12,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('Freeze tail honors a filter lane only on the filter owner', () => {
 	const clipFrames = 48;
@@ -69,7 +70,7 @@ for (const rack of ['empty', 'bypassed', 'disabled-insert'] as const) {
 				enabled: rack !== 'disabled-insert', params: { time: 0.025, feedback: 0, mix: 1 },
 			})],
 		});
-		const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+		const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
 			clipIds: index === 0 ? [guideClip.id] : [],
 		}));
 		const project = createSoundscaperProject({ id: `freeze-tail-${rack}`, sampleRate,
@@ -81,7 +82,7 @@ for (const rack of ['empty', 'bypassed', 'disabled-insert'] as const) {
 		});
 		const voicePcm = new Float32Array(source.frameCount);
 		voicePcm[voicePcm.length - 1] = 0.5;
-		const guidePcm = Float32Array.from({ length: guide.frameCount }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+		const guidePcm = createFixtureSamples(guide.frameCount, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 		await fixture.open(project, new Map([[source.id, [voicePcm]], [guide.id, [guidePcm]]]));
 		const opened = clipboardProject(controller.project);
 		const renderFrameCount = 7_200;

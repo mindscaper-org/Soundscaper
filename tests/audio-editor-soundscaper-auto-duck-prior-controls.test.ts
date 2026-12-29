@@ -6,12 +6,13 @@ import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { resolveTerminalChannelWidths } from '../src/common/editor/terminal-channel-widths.ts';
 import { reconcileAutoDuckControlRoutes } from '../src/soundscaper/editor-auto-duck-routes.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('Auto Duck reconciliation skips controls that cannot own its detector route', () => {
 	const id = 'strip-local-key';
 	const duck = (controlTrackId: string) => createEffect('audacity-auto-duck', { id, context: { controlTrackId } });
 	const unrelated = Array.from({ length: 16 }, (_, trackIndex) => ({ id: `unrelated-${String(trackIndex)}`, type: 'audio',
-		effects: Array.from({ length: 8 }, (_, effectIndex) => createEffect('delay', { id: effectIndex === 0 ? id : `delay-${String(effectIndex)}` })),
+		effects: createFixtureArray(8, (effectIndex) => createEffect('delay', { id: effectIndex === 0 ? id : `delay-${String(effectIndex)}` })),
 	}));
 	const base = createSoundscaperProject({ id: 'auto-duck-prior-control', tracks: [{ id: 'voice', type: 'audio', effects: [duck('guide')] },
 		{ id: 'guide', type: 'audio' }, { id: 'manual', type: 'audio' }, { id: 'alternate', type: 'audio' }, ...unrelated] });

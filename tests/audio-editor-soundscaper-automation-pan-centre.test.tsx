@@ -15,6 +15,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const PAN = -0.0125;
@@ -36,7 +37,7 @@ void test('Touch automation records positive zero when the reopened Pan knob rou
 	});
 	const voicePcm = [new Float32Array(voice.frameCount).fill(0.125), new Float32Array(voice.frameCount).fill(0.375)];
 	voicePcm[0]![0] = -0;
-	const guidePcm = [Float32Array.from({ length: GUIDE_FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const [programme] = opening.tracks;

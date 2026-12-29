@@ -24,6 +24,7 @@ import { description, result } from './helpers/soundscaper-delivery-adapter-fixt
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('startup renews its delivery writer lease throughout interrupted-job recovery', async (context) => {
 	const fixture = await interruptedJobFixture(context);
@@ -114,7 +115,7 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 		const candidate = result(queuedDescription, audio.length, String(row.staged_sha256), finalName);
 		const report: DeliveryReport = measure ? {
 			...candidate.report,
-			items: Array.from({ length: 240 }, (_, clip) => ({
+			items: createFixtureArray(240, (clip) => ({
 				code: 'converted-source', severity: 'info', disposition: 'converted',
 				scope: { track: finalName, clip }, data: { details: 'Converted the exact source to the destination project sample rate.' },
 			})),

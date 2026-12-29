@@ -11,6 +11,7 @@ import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -22,7 +23,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const fullPacket = Float32Array.of(-0, -0.5);
 		const packets = damage === 'unrelated-track'
-			? [...Array.from({ length: 64 }, () => fullPacket), Float32Array.of(0.25)]
+			? [...createFixtureArray(64, () => fullPacket), Float32Array.of(0.25)]
 			: [fullPacket];
 		const samples = Float32Array.from(packets.flatMap(plane => Array.from(plane)));
 		const sourceOptions = { frameCount: samples.length, sampleRate: 48_000, channelCount: 1, chunkFrames: fullPacket.length };

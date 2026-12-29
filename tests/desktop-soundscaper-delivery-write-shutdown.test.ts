@@ -14,6 +14,7 @@ import { deferred, remainsPending, settle } from './helpers/async-test-control.t
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('delivery shutdown rejects a new stage before observing its destination', async context => {
 	const fixture = await deliveryClaimFixture(context, 1);
@@ -102,7 +103,7 @@ for (const restart of [false, true]) {
 		assert.ok(first);
 		const report = {
 			...result(description).report,
-			items: Array.from({ length: 192 }, (_, clip) => ({
+			items: createFixtureArray(192, (clip) => ({
 				code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
 				scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
 			})),

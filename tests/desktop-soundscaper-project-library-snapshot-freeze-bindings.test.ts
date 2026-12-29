@@ -18,6 +18,7 @@ import { normalizeAudioTrackFreezeV1 } from '../src/common/editor/audio-track-fr
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { captureSessionSnapshot } from '../src/common/editor/session-snapshots.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native Save and Open reuse exact Freeze bindings across named session snapshots', async context => {
 	const bytes = new Uint8Array(36);
@@ -34,7 +35,7 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 	const expected = [...currentBodies];
 	const snapshotSetup = { createdAt: project.updatedAt };
 	const sourceIds = project.sources.map(source => source.id);
-	const snapshots = Array.from({ length: snapshotCount }, (_, index) => captureSessionSnapshot(project, {
+	const snapshots = createFixtureArray(snapshotCount, (index) => captureSessionSnapshot(project, {
 		...snapshotSetup, id: `snapshot-${String(index)}`, name: `Saved arrangement ${String(index + 1)}`,
 	}, sourceIds));
 	for (const [alternateIndex, body] of currentBodies.slice(0, 2).entries()) {
@@ -89,7 +90,7 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 });
 
 function frozenProject(count: number, contentSha256: string) {
-	const parts = Array.from({ length: count }, (_, index) => {
+	const parts = createFixtureArray(count, (index) => {
 		const suffix = String(index);
 		const source = { frameCount: 4, channelCount: 2, sampleRate: 48_000, originalSampleRate: 48_000,
 			sampleFormat: 'float32' as const, chunkFrames: 65_536 };

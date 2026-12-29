@@ -13,6 +13,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAME_COUNT = 768;
@@ -31,14 +32,14 @@ for (const effectsActive of [true, false]) {
 			createEffect('compressor', { id: 'disabled', enabled: false }),
 			{ ...createEffect('compressor', { id: 'bypassed' }), bypassed: true },
 		] });
-		const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-${index}`,
+		const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${index}`,
 			clipIds: index === 0 ? [guide.id] : [], effects: [createEffect('compressor', { id: `guide-effect-${index}` })],
 		}));
 		const authored = createSoundscaperProject({ id: 'freeze-pdc-scope', sampleRate: SAMPLE_RATE,
 			sources: [source, referenceSource], clips: [voice, guide], tracks: [track, ...guides],
 		});
-		const voicePcm = Float32Array.from({ length: FRAME_COUNT }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 11) / 16);
-		const guidePcm = Float32Array.from({ length: FRAME_COUNT }, (_, frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
+		const voicePcm = createFixtureSamples(FRAME_COUNT, (frame) => frame === 0 ? -0 : (frame % 23 - 11) / 16);
+		const guidePcm = createFixtureSamples(FRAME_COUNT, (frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
 		await fixture.open(authored, new Map([[source.id, [voicePcm]], [referenceSource.id, [guidePcm]]]));
 		const opened = clipboardProject(controller.project);
 		const expectedLatency = effectsActive ? 288 : 0;

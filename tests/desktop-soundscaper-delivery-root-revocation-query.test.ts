@@ -12,6 +12,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('revoking a native destination reads only jobs it can still change', async context => {
 	const { service, jobs, claim, grantId, outputRoot, privateStagingRoot } = await deliveryClaimFixture(context, 0);
@@ -25,7 +26,7 @@ test('revoking a native destination reads only jobs it can still change', async 
 	const current = authority(heavy);
 	const report = {
 		...result(heavy).report,
-		items: Array.from({ length: 128 }, (_, index) => ({
+		items: createFixtureArray(128, (index) => ({
 			code: 'converted-source', severity: 'info' as const, disposition: 'converted' as const,
 			scope: { index }, data: { notes: 'Dialogue was resampled to the delivery clock before rendering the final programme.' },
 		})),

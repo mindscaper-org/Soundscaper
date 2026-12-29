@@ -11,10 +11,11 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
-const DIALOGUE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0.5);
-const BED = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0.25);
+const DIALOGUE = createFixtureSamples(96, (frame) => frame === 0 ? -0 : 0.5);
+const BED = createFixtureSamples(96, (frame) => frame === 0 ? -0 : 0.25);
 
 for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-musical-anchor', 'missing-beat-anchor',
 	'changed-tempo', 'missing-sample-clock', 'mixed-domain', 'explicit-anchor', 'bad-source-digest',

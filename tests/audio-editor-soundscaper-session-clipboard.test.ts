@@ -19,6 +19,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject as currentProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 void test('Duplicate Track keeps a saved effect identity when it contains significant spaces', async context => {
 	type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
@@ -150,7 +151,7 @@ test('preparing a live track duplicate validates the project once', () => {
 });
 
 void test('track duplication checks the source owner and fresh target during one track traversal', () => {
-	const tracks = Array.from({ length: 96 }, (_, index) => createAudioTrack({ id: `ordered-${index}` }));
+	const tracks = createFixtureArray(96, (index) => createAudioTrack({ id: `ordered-${index}` }));
 	const project = createSoundscaperProject({ tracks });
 	const request = { sourceTrackId: tracks.at(-1)!.id, targetTrackId: 'new-track', effectIds: [] };
 	const clipboard = createSoundscaperTrackDuplicateClipboardV8(project, request.sourceTrackId);
@@ -173,7 +174,7 @@ void test('track duplication checks the source owner and fresh target during one
 
 void test('duplicating an audio rack checks its allocated effect IDs without collecting all guide rack IDs', context => {
 	const guides = Array.from({ length: 24 }, (_, trackIndex) => createAudioTrack({ id: `guide-${trackIndex}`,
-		effects: Array.from({ length: 12 }, (_, effectIndex) => createEffect('highpass', { id: `guide-effect-${trackIndex}-${effectIndex}` })),
+		effects: createFixtureArray(12, (effectIndex) => createEffect('highpass', { id: `guide-effect-${trackIndex}-${effectIndex}` })),
 	}));
 	const voice = createAudioTrack({ id: 'voice', effects: [createEffect('highpass', { id: 'voice-filter' })] });
 	const project = createSoundscaperProject({ tracks: [...guides, voice] });
@@ -200,8 +201,8 @@ void test('duplicating an audio rack checks its allocated effect IDs without col
 void test('Duplicate Track uses already validated effect IDs from unrelated reopened racks', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, render, store } = fixture;
-	const selectedPcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : 0.25);
-	const guidePcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : -0.5);
+	const selectedPcm = createFixtureSamples(64, (frame) => frame === 0 ? -0 : 0.25);
+	const guidePcm = createFixtureSamples(64, (frame) => frame === 0 ? -0 : -0.5);
 	const source = createAudioSource({ id: 'speech', sampleRate: 48_000, frameCount: selectedPcm.length, channelCount: 1 });
 	const guide = createAudioSource({ id: 'guide', sampleRate: 48_000, frameCount: guidePcm.length, channelCount: 1 });
 	const clip = createAudioClip({ id: 'speech-clip', sourceId: source.id, durationFrames: selectedPcm.length });
@@ -210,7 +211,7 @@ void test('Duplicate Track uses already validated effect IDs from unrelated reop
 		effects: [createEffect('highpass', { id: 'speech-filter' })] });
 	const guides = Array.from({ length: 24 }, (_, index) => createAudioTrack({
 		id: `custody-guide-${String(index)}`, clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false,
-		effects: Array.from({ length: 12 }, (_, fx) => createEffect('highpass', { id: `custody-gfx-${String(index)}-${String(fx)}` })),
+		effects: createFixtureArray(12, (fx) => createEffect('highpass', { id: `custody-gfx-${String(index)}-${String(fx)}` })),
 	}));
 	const project = createSoundscaperProject({ id: 'duplicate-admitted-racks',
 		sources: [source, guide], clips: [clip, guideClip], tracks: [track, ...guides],

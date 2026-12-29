@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('ripple with only strip automation avoids indexing unrelated mixer routes', context => {
 	const source = createAudioSource({ id: 'voice-source', sampleRate: 48_000, frameCount: 48, channelCount: 1 });
@@ -12,7 +13,7 @@ void test('ripple with only strip automation avoids indexing unrelated mixer rou
 	const project = createSoundscaperProject({
 		id: 'strip-ripple', sources: [source], clips: [later],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: [later.id] }),
-			...Array.from({ length: 95 }, (_, index) => createAudioTrack({ id: `unrelated-${index}` }))],
+			...createFixtureArray(95, (index) => createAudioTrack({ id: `unrelated-${index}` }))],
 		automationLanes: ['voice', 'master'].map(owner => ({ id: `${owner}-gain`, timebase: 'absolute-samples',
 			address: { kind: 'strip', strip: owner === 'master' ? { kind: 'master' } : { kind: 'track', id: owner }, parameterId: 'gain' },
 			points: [{ id: `${owner}-first`, position: 0, value: 1 }, { id: `${owner}-end`, position: 96, value: 0.25 }],

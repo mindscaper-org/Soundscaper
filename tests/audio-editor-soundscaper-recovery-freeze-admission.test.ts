@@ -14,6 +14,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 64;
@@ -26,9 +27,9 @@ for (const damage of ['unrelated-metadata', 'conflicting-body'] as const) {
 		const recipient = createSoundscaperEphemeralProjectStore();
 		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), recipient);
 		context.after(async () => { playback.dispose(); try { await sender.close(); } finally { await recipient.close(); } });
-		const live = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 13) / 32);
+		const live = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 13) / 32);
 		const source = createAudioSource({ id: 'authored-dialogue', frameCount: FRAMES, sampleRate: RATE, channelCount: 1, contentSha256: digest(live) });
-		const groups = Array.from({ length: TRACKS }, (_, index) => {
+		const groups = createFixtureArray(TRACKS, (index) => {
 			const pcm = live.map(sample => sample * (index + 1) / 32);
 			const derived = createAudioSource({ id: `verified-freeze-${String(index)}`, frameCount: FRAMES, sampleRate: RATE,
 				channelCount: 1, contentSha256: digest(pcm) });

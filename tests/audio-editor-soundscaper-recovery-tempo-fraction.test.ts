@@ -12,8 +12,9 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
-const PCM = Float32Array.from({ length: 64 }, (_, index) => index === 5 ? -0 : index % 2 === 0 ? 0.5 : -0.25);
+const PCM = createFixtureSamples(64, (index) => index === 5 ? -0 : index % 2 === 0 ? 0.5 : -0.25);
 
 for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 'sample-locked-tempo', 'zero-denominator',
 	'duplicate-event', 'contradictory-sample-position', 'unexpected-fraction-field'] as const) {

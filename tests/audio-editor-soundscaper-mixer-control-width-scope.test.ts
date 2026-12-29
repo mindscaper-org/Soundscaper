@@ -8,6 +8,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -19,7 +20,7 @@ void test('a mixer gain gesture on reopened audio shares track widths across the
 	const voice = createAudioSource({ id: 'mixer-voice-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const guide = createAudioSource({ id: 'mixer-guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voice.id, durationFrames: FRAMES });
-	const guideClips = Array.from({ length: 64 }, (_, index) => createAudioClip({ id: `mixer-guide-clip-${String(index)}`,
+	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `mixer-guide-clip-${String(index)}`,
 		sourceId: guide.id, timelineStartFrame: GUIDE_START + index * FRAMES, durationFrames: FRAMES,
 	}));
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
@@ -31,7 +32,7 @@ void test('a mixer gain gesture on reopened audio shares track widths across the
 		edge.source.kind === 'track' && edge.source.id === voiceTrack.id ? { ...edge, channelMap: [1, 0] } : edge
 	)) } });
 	const voicePcm = [new Float32Array(FRAMES).fill(0.25), new Float32Array(FRAMES).fill(0.375)];
-	const guideLeft = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
+	const guideLeft = createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64);
 	const guidePcm = [guideLeft, guideLeft.map(sample => sample * -0.5)];
 	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);

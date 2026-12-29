@@ -16,6 +16,7 @@ import { createSoundscaperVideoExportStrategy } from '../src/soundscaper/video-e
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { installWebCodecsSupport } from './helpers/webcodecs-test-environment.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 4, den: 1 };
@@ -29,7 +30,7 @@ void test('controller video export reuses its sealed plan while refusing unowned
 		sourceFrameCount: FRAMES, frameRate: RATE, width: 1280, height: 720, mimeType: 'video/webm', videoCodec: 'vp9',
 		contentSha256: digestBytes(media.bytes), timingDecision: { mode: 'conform-cfr-at-ingest', rate: RATE } });
 	const sequence = { id: 'programme', rate: RATE, trackIds: ['picture-track'] };
-	const clips = Array.from({ length: FRAMES }, (_, index) => createVideoClip({
+	const clips = createFixtureArray(FRAMES, (index) => createVideoClip({
 		id: `picture-${String(index)}`, sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: index,
 		sequenceFrameCount: 1, sourceInFrame: index, sourceFrameCount: 1,
 	}, { source, sequence, projectSampleRate: SAMPLE_RATE }));

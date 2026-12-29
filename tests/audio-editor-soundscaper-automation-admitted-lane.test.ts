@@ -5,9 +5,10 @@ import test from 'node:test';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { resolveSoundscaperAutomationTarget } from '../src/soundscaper/editor-automation-controller.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('resolving an admitted automation lane retains its exact compiled curve', () => {
-	const points = Array.from({ length: 4_096 }, (_, frame) => ({
+	const points = createFixtureArray(4_096, (frame) => ({
 		id: `gain-${frame}`, position: frame, value: (frame % 2 + 1) / 4,
 	}));
 	const project = createSoundscaperProject({
@@ -15,7 +16,7 @@ void test('resolving an admitted automation lane retains its exact compiled curv
 		automationLanes: [{
 			id: 'dialogue-gain', timebase: 'absolute-samples',
 			address: { kind: 'strip', strip: { kind: 'track', id: 'dialogue' }, parameterId: 'gain' },
-			points, segments: Array.from({ length: points.length - 1 }, () => ({ kind: 'linear' })),
+			points, segments: createFixtureArray(points.length - 1, () => ({ kind: 'linear' })),
 		}],
 	});
 	const admitted = project.automationLanes[0];

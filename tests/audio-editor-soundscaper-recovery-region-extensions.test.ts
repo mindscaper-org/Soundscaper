@@ -12,13 +12,14 @@ import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 
 for (const damage of ['absent', 'explicit-invalid', 'invalid-time', 'competing-id'] as const) {
 	void test(`Recover Copy preserves authored region delivery only from an unambiguous absent extension bag after ${damage}`, async context => {
 		const { archive, controller, open, store } = await audioRenderCustody(context);
-		const pcm = Float32Array.from({ length: 128 }, (_, index) => index === 7 ? -0 : (index % 17 - 8) / 16);
+		const pcm = createFixtureSamples(128, (index) => index === 7 ? -0 : (index % 17 - 8) / 16);
 		const source = createAudioSource({ id: 'performance-body', frameCount: pcm.length, sampleRate: SAMPLE_RATE,
 			channelCount: 1, contentSha256: independentlyHashPcm([pcm]) });
 		const clip = createAudioClip({ id: 'performance', sourceId: source.id, durationFrames: pcm.length });

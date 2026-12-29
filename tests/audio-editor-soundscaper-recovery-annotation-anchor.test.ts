@@ -14,6 +14,7 @@ import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const sampleRate = 48_000;
 
@@ -26,7 +27,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		const { archive, controller, open, store } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await donor.close(); });
-		const pcm = Float32Array.from({ length: 128 }, (_, frame) => frame === 7 ? -0 : (frame % 17 - 8) / 16);
+		const pcm = createFixtureSamples(128, (frame) => frame === 7 ? -0 : (frame % 17 - 8) / 16);
 		const source = createAudioSource({ id: 'performance-body', frameCount: pcm.length, sampleRate, channelCount: 1,
 			contentSha256: independentlyHashPcm([pcm]) });
 		const clip = createAudioClip({ id: 'performance', sourceId: source.id, durationFrames: pcm.length });

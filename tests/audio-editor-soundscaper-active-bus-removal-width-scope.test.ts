@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -25,7 +26,7 @@ void test('removing an active mixer group after Scape reopen only derives widths
 		const clip = createAudioClip({ id: `${source.id}-clip`, sourceId: source.id, timelineStartFrame: index * FRAMES, durationFrames: FRAMES });
 		return { clip, track: createAudioTrack({ id: `${source.id}-track`, clipIds: [clip.id] }) };
 	});
-	const guides = Array.from({ length: 64 }, (_, index) => {
+	const guides = createFixtureArray(64, (index) => {
 		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guide.id,
 			timelineStartFrame: (2 + index) * FRAMES, durationFrames: FRAMES });
 		return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
@@ -47,7 +48,7 @@ void test('removing an active mixer group after Scape reopen only derives widths
 	)), disabled] } });
 	const stereoPcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(0.375)];
 	const monoPcm = [new Float32Array(FRAMES).fill(-0.25)];
-	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[stereo.id, stereoPcm], [mono.id, monoPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const expectedPcm = await fixture.render(FRAMES * 3);

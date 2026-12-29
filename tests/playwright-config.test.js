@@ -9,6 +9,7 @@ import { firefox as playwrightFirefox } from '@playwright/test';
 
 import { DUAL_ORIGIN_BROWSER_SITES } from '../scripts/build-dual-origin-browser-sites.mjs';
 import { extractJob } from './helpers/workflow-jobs.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -373,7 +374,7 @@ function assertEngineIsSharded(job, label, runCommand, expectedShardCount, denom
 	const axis = job.match(/^\s+shard: \[(?<legs>[^\]]+)\]$/mu);
 	assert.ok(axis, `${label} must shard Playwright across runners`);
 	const legs = axis.groups.legs.split(',').map((leg) => leg.trim());
-	assert.deepEqual(legs, Array.from({ length: expectedShardCount }, (_, index) => String(index + 1)),
+	assert.deepEqual(legs, createFixtureArray(expectedShardCount, (index) => String(index + 1)),
 		`${label} shard ids must be 1..N`);
 
 	const total = denominator;

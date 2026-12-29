@@ -15,6 +15,7 @@ import {
 	loadSoundscaperProject,
 } from '../src/soundscaper/editor-project.ts'
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts'
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-08-14T10:00:00.000Z'
 
@@ -76,7 +77,7 @@ function nestedOpaqueState(depth: number): Readonly<Record<string, unknown>> {
 }
 
 test('import uses the supplied absolute gain automation without thinning its legacy staging envelope', () => {
-	const track = createAudioTrack({ id: 'dense-staging', envelope: Array.from({ length: 4_097 }, (_, frame) => ({
+	const track = createAudioTrack({ id: 'dense-staging', envelope: createFixtureArray(4_097, (frame) => ({
 		frame, value: frame % 2,
 	})) })
 	const other = createAudioTrack({ id: 'short-staging', envelope: [{ frame: 0, value: 0.5 }] })

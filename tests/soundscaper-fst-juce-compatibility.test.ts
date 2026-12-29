@@ -8,6 +8,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const execute = promisify(execFile);
 const MODULE = resolve(import.meta.dirname,
@@ -50,7 +51,7 @@ static_assert(sizeof(MidiKeyName) >= 8 + 64);
 static_assert(sizeof(t_fstPinProperties) == 128);
 `;
 const compiler = process.platform === 'linux'
-	? ['clang++', ...Array.from({ length: 9 }, (_, index) => `clang++-${22 - index}`)]
+	? ['clang++', ...createFixtureArray(9, (index) => `clang++-${22 - index}`)]
 		.find((candidate) => spawnSync(candidate, ['--version'], { stdio: 'ignore' }).status === 0)
 	: undefined;
 

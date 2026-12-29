@@ -22,6 +22,7 @@ import { createSoundscaperEditorProjectEnvironment } from '../src/soundscaper/ed
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { MockAudioContext } from './helpers/mock-audio-context.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 test('Soundscaper desktop Clear retains saved history and playable timeline media after restart', async context => {
 	const directory = await createTestTempDirectory(context, 'soundscaper-clear-retained-media-');
@@ -29,7 +30,7 @@ test('Soundscaper desktop Clear retains saved history and playable timeline medi
 	globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext;
 	context.after(() => { globalThis.AudioContext = previousAudioContext; });
 	const indexedDB = createInstrumentedIndexedDB();
-	const samples = Float32Array.from({ length: 4096 }, (_, index) => (index % 163 - 81) / 512);
+	const samples = createFixtureSamples(4096, (index) => (index % 163 - 81) / 512);
 	const bytes = encodeWav([samples], { sampleRate: 48_000, float: true, dither: 'none' });
 	assert.ok(bytes instanceof Uint8Array);
 	const name = 'field.wav';

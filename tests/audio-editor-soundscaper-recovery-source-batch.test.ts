@@ -11,9 +11,10 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('repair admits intact sources in bulk without indexing playlist source frames when they are unused', context => {
-	const sources = Array.from({ length: 32 }, (_, index) => createAudioSource({
+	const sources = createFixtureArray(32, (index) => createAudioSource({
 		id: `source-${String(index)}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
 	}));
 	const original = createSoundscaperProject({ id: 'bulk-recovery-sources', sources });
@@ -45,7 +46,7 @@ void test('repair admits intact sources in bulk without indexing playlist source
 });
 
 void test('repair still salvages intact sources on both sides of a damaged source descriptor', () => {
-	const sources = Array.from({ length: 3 }, (_, index) => createAudioSource({
+	const sources = createFixtureArray(3, (index) => createAudioSource({
 		id: `source-${String(index)}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
 	}));
 	const original = createSoundscaperProject({ id: 'isolated-recovery-source', sources });
@@ -63,7 +64,7 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	const missingSlot = 5;
 	const repairedSlot = 61;
 	const frameCount = 4;
-	const media = Array.from({ length: count }, (_, index) => {
+	const media = createFixtureArray(count, (index) => {
 		const pcm = Float32Array.of(index / 128, -0, -0.5, 0.125);
 		const source = createAudioSource({ id: `recording-${String(index)}`, frameCount, sampleRate: 48_000,
 			channelCount: 1, contentSha256: independentlyHashPcm([pcm], frameCount) });

@@ -15,6 +15,7 @@ import { COPY, createAudioEditorController, createMemoryEngine, createProjectSto
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { routeRippleProject } from './helpers/next-route-ripple-project.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
@@ -25,14 +26,14 @@ for (const ripple of [false, true]) {
 		const archiveRuntime = createSoundscaperScapeNativeRuntime();
 		const { project: base, source: voice } = routeRippleProject();
 		const guide = createAudioSource({ id: 'guide-pcm', sampleRate: 48_000, frameCount: 128, channelCount: 1 });
-		const pcm = Float32Array.from({ length: guide.frameCount }, (_, index) => index === 0 ? -0 : (index % 29 - 14) / 32);
+		const pcm = createFixtureSamples(guide.frameCount, (index) => index === 0 ? -0 : (index % 29 - 14) / 32);
 		const voicePcm = new Float32Array(voice.frameCount).fill(0.25);
 		for (const [source, samples] of [[guide, pcm], [voice, voicePcm]] as const) {
 			const writer = await store.beginSourceWrite(source.storageKey, source);
 			await writer.write([samples]);
 			await writer.commit();
 		}
-		const guides = Array.from({ length: 64 }, (_, index) => createAudioClip({
+		const guides = createFixtureArray(64, (index) => createAudioClip({
 			id: `guide-${String(index)}`, sourceId: guide.id, anchor: 'musical',
 			musicalStartBeat: { num: index, den: 8 }, durationFrames: guide.frameCount,
 		}));

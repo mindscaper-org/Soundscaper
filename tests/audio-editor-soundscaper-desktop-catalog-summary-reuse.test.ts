@@ -18,6 +18,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('Desktop List reuses exact summary fields while checking every fresh Main reply', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-renderer-catalog-'));
@@ -43,7 +44,7 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
 		VALUES (?, 0, ?, ?, ?, ?, ?, ?)`);
 	database.exec('BEGIN IMMEDIATE');
-	const projects = Array.from({ length: count }, (_, index) => {
+	const projects = createFixtureArray(count, (index) => {
 		const projectId = `project-${String(index)}`;
 		const id = `catalog-entry-${String(index)}`;
 		const name = `Field recording ${String(index)} ${'é'.repeat(380)}`;

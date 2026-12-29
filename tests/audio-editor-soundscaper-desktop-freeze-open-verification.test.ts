@@ -20,6 +20,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const CHUNK_FRAMES = 16_384;
 const CHUNK_COUNT = 32;
@@ -55,17 +56,17 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 		},
 	}) }) });
 	context.after(restoreSoundscaperProjectLibraryDesktop);
-	const left = Float32Array.from({ length: CHUNK_FRAMES }, (_, index) => index === 0 ? -0 : (index % 101 - 50) / 128);
-	const right = Float32Array.from({ length: CHUNK_FRAMES }, (_, index) => (index % 137 - 68) / 256);
+	const left = createFixtureSamples(CHUNK_FRAMES, (index) => index === 0 ? -0 : (index % 101 - 50) / 128);
+	const right = createFixtureSamples(CHUNK_FRAMES, (index) => (index % 137 - 68) / 256);
 	const packet = Buffer.alloc(4 + left.byteLength + right.byteLength);
 	packet.writeUInt32LE(CHUNK_FRAMES);
 	for (const [index, value] of left.entries()) packet.writeFloatLE(value, 4 + index * 4);
 	for (const [index, value] of right.entries()) packet.writeFloatLE(value, 4 + left.byteLength + index * 4);
-	const framed = Buffer.concat(Array.from({ length: CHUNK_COUNT }, () => packet));
+	const framed = Buffer.concat(createFixtureArray(CHUNK_COUNT, () => packet));
 	const digest = createHash('sha256').update(framed).digest('hex');
 	const input = createAudioSource({ id: 'performance-original', frameCount: FRAMES, channelCount: 2, sampleRate: RATE, chunkFrames: CHUNK_FRAMES });
 	const frozen = createAudioSource({ ...input, id: 'frozen-cue', storageKey: 'rendered:frozen-cue', contentSha256: digest });
-	const guides = Array.from({ length: 128 }, (_, index) => createAudioSource({
+	const guides = createFixtureArray(128, (index) => createAudioSource({
 		id: `unrelated-guide-${String(index)}`, frameCount: 96, channelCount: 1, sampleRate: RATE,
 	}));
 	const guideIds = new Set(guides.map(({ id }) => id));

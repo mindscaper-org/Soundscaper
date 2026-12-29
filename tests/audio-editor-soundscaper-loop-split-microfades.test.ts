@@ -9,6 +9,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const PERIOD = 512;
@@ -33,7 +34,7 @@ for (const [microfades, reversed] of [[true, false], [true, true], [false, false
 		});
 		const loopPcm = new Float32Array(PERIOD).fill(0.25);
 		loopPcm[0] = -0;
-		const guidePcm = Float32Array.from({ length: GUIDE_FRAMES }, (_, index) => index === 0 ? -0 : (index % 23 - 9) / 64);
+		const guidePcm = createFixtureSamples(GUIDE_FRAMES, (index) => index === 0 ? -0 : (index % 23 - 9) / 64);
 		await fixture.open(project, new Map([[source.id, [loopPcm]], [guide.id, [guidePcm]]]));
 		await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: microfades } });
 		await controller.actions.timeline.setExactSelection(CUT, CUT, { trackIds: [loopTrack.id] });

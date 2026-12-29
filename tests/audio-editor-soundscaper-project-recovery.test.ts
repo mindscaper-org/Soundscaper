@@ -22,6 +22,7 @@ import { createSoundscaperEditorCore } from '../src/soundscaper/editor-core.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const NOW = '2026-10-08T12:00:00.000Z';
 
@@ -35,7 +36,7 @@ function fixture(id: string) {
 test('recovery keeps legacy model WAV identities only when stored PCM reconstructs exact reviewed audio', async context => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 	context.after(async () => { await store.close(); });
-	const enhancement = Array.from({ length: 6 }, (_, channel) => Float32Array.of(0.5 - channel / 16, -0, -0.25, 0));
+	const enhancement = createFixtureArray(6, (channel) => Float32Array.of(0.5 - channel / 16, -0, -0.25, 0));
 	const speech = [Float32Array.of(32767 / 32768, -1, 0, 0.5)];
 	const waveIdentity = (channels: Float32Array[], sampleRate: number, float: boolean) => {
 		const wav = encodeWav(channels, { sampleRate, float, bitDepth: float ? 32 : 16, dither: false });

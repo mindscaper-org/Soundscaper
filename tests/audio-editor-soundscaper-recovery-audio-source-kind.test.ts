@@ -14,11 +14,12 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const CHUNK_FRAMES = 32;
-const VOICE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0.5);
-const GUIDE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0.25);
+const VOICE = createFixtureSamples(96, (frame) => frame === 0 ? -0 : 0.5);
+const GUIDE = createFixtureSamples(96, (frame) => frame === 0 ? -0 : 0.25);
 
 for (const damage of ['unrelated-metadata', 'missing-kind', 'missing-kind-and-frame-count', 'explicit-kind',
 	'missing-digest', 'wrong-digest', 'bad-pcm', 'bad-framing', 'missing-kind-and-frame-count-with-bad-framing',

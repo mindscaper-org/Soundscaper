@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 8_192;
@@ -29,10 +30,10 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	const duck = createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: oldSelectorTrack.id },
 		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
 	const voice = createAudioTrack({ id: 'programme', clipIds: [programmeClip.id], effectsActive: true, effects: [duck] });
-	const otherRacks = Array.from({ length: 24 }, (_, index) => createAudioTrack({
+	const otherRacks = createFixtureArray(24, (index) => createAudioTrack({
 		id: `background-duck-${index}`, effectsActive: false, effects: [{ ...duck, id: `duck-${index}` }],
 	}));
-	const unrelatedTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `unrelated-${index}` }));
+	const unrelatedTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `unrelated-${index}` }));
 	const base = createSoundscaperProject({ id: 'retired-duck-selector', sampleRate: RATE,
 		sources: [programme, detector, guide], clips: [programmeClip, detectorClip, guideClip],
 		tracks: [voice, ...otherRacks, ...unrelatedTracks, oldSelectorTrack, actualKey, unaffectedGuide],
@@ -56,7 +57,7 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	});
 	const programmePcm = [new Float32Array(FRAMES).fill(0.125)];
 	const detectorPcm = [new Float32Array(FRAMES).fill(0.5)];
-	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const beforeRender = await fixture.render(FRAMES * 2);

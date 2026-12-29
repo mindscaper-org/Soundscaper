@@ -11,11 +11,12 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('Track Freeze checks an unrelated new snapshot once across render and publication', async context => {
 	const { controller, open, native, playback, store } = await audioRenderCustody(context);
 	const frameCount = 64;
-	const pieces = Array.from({ length: 20 }, (_, index) => {
+	const pieces = createFixtureArray(20, (index) => {
 		const source = createAudioSource({ id: `voice-${index}`, sampleRate: 48_000, frameCount, channelCount: 2 });
 		const clip = createAudioClip({ id: `clip-${index}`, sourceId: source.id, durationFrames: frameCount,
 			timelineStartFrame: index * frameCount });

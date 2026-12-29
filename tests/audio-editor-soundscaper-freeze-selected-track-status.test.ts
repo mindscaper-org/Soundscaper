@@ -11,6 +11,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -20,7 +21,7 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 	const { controller, store, playback, native } = fixture;
 	const voice = createAudioSource({ id: 'voice-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1 });
 	const guide = createAudioSource({ id: 'guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1 });
-	const unused = Array.from({ length: 32 }, (_, index) => createAudioSource({
+	const unused = createFixtureArray(32, (index) => createAudioSource({
 		id: `unused-freeze-source-${index}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1,
 	}));
 	const speech = createAudioClip({ id: 'dialogue', sourceId: voice.id, durationFrames: FRAMES });
@@ -31,11 +32,11 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 	const programme = createAudioTrack({ id: 'programme', clipIds: [speech.id] });
 	const other = createAudioTrack({ id: 'other', clipIds: [reference.id, ...catalogueClips.map(clip => clip.id)] });
 	const labels = createLabelTrack({ id: 'labels' });
-	const tracks = [programme, other, ...Array.from({ length: 125 }, (_, index) => createAudioTrack({ id: `peer-${String(index)}` })), labels];
+	const tracks = [programme, other, ...createFixtureArray(125, (index) => createAudioTrack({ id: `peer-${String(index)}` })), labels];
 	const project = createSoundscaperProject({ id: 'selected-freeze-status', sampleRate: RATE, sources: [voice, guide, ...unused],
 		clips: [speech, reference, ...catalogueClips], tracks });
 	const voicePcm = [new Float32Array(FRAMES).fill(0.25)];
-	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	const guidePcm = [createFixtureSamples(FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm], ...unused.map(source => [source.id, guidePcm] as const)]));
 	const mix = await fixture.render(FRAMES * 2);
 	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine });

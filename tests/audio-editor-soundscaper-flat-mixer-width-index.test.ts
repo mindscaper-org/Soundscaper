@@ -9,10 +9,11 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('flat import admits width records once while preserving their first exact match', () => {
-	const groups = Array.from({ length: 12 }, (_, index) => ({ id: `group-${String(index)}` }));
-	const sends = Array.from({ length: 12 }, (_, index) => ({ id: `send-${String(index)}` }));
+	const groups = createFixtureArray(12, (index) => ({ id: `group-${String(index)}` }));
+	const sends = createFixtureArray(12, (index) => ({ id: `send-${String(index)}` }));
 	const decoded = createAudioEditorProjectV17({
 		tracks: [createAudioTrack({ id: 'voice' })],
 		mixer: { groups, sends, routes: { voice: { groupId: 'group-0', sends: { 'send-11': 0.3 } } } },
@@ -40,9 +41,9 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	const source = createAudioSource({ id: 'legacy-dialogue', frameCount: frames, channelCount: 2 });
 	const clip = createAudioClip({ id: 'legacy-clip', sourceId: source.id, durationFrames: frames });
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
-	const otherTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `legacy-independent-${index}` }));
-	const groups = Array.from({ length: 24 }, (_, index) => ({ id: `group-${String(index)}`, gain: 0.5 }));
-	const sends = Array.from({ length: 24 }, (_, index) => ({ id: `send-${String(index)}` }));
+	const otherTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `legacy-independent-${index}` }));
+	const groups = createFixtureArray(24, (index) => ({ id: `group-${String(index)}`, gain: 0.5 }));
+	const sends = createFixtureArray(24, (index) => ({ id: `send-${String(index)}` }));
 	const decoded = createAudioEditorProjectV17({ sources: [source], clips: [clip], tracks: [track, ...otherTracks],
 		mixer: { groups, sends, routes: { [track.id]: { groupId: 'group-0', sends: {} } } } });
 	const freeze = Object.freeze;
@@ -91,8 +92,8 @@ void test('legacy foldered import discovers shared mixer ancestors once', async 
 	const referenceClip = createAudioClip({ id: 'guide-edit', sourceId: reference.id, durationFrames: frames, timelineStartFrame: frames });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [dialogueClip.id] });
 	const guide = createAudioTrack({ id: 'guide', clipIds: [referenceClip.id] });
-	const peers = Array.from({ length: 63 }, (_, index) => createAudioTrack({ id: `nested-peer-${String(index)}` }));
-	const chain = Array.from({ length: 12 }, (_, index) => `mix-folder-${String(index)}`);
+	const peers = createFixtureArray(63, (index) => createAudioTrack({ id: `nested-peer-${String(index)}` }));
+	const chain = createFixtureArray(12, (index) => `mix-folder-${String(index)}`);
 	const branching = 'reference-folder';
 	const empty = 'empty-folder';
 	const known = new Set([...chain, branching]);

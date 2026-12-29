@@ -5,9 +5,10 @@ import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('reopened Play and delivery reuse the admitted empty feature manifest', context => {
-	const sources = Array.from({ length: 128 }, (_, index) => createAudioSource({
+	const sources = createFixtureArray(128, (index) => createAudioSource({
 		id: `source-${index}`, sampleRate: 48_000, frameCount: 48, channelCount: 1,
 	}));
 	const clip = createAudioClip({ id: 'published-clip', sourceId: sources.at(-1)!.id, durationFrames: 48 });

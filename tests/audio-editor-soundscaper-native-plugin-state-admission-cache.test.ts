@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeSoundscaperNativePluginStates } from '../src/soundscaper/editor-native-plugin-state.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('native plug-in state already admitted by the project keeps its detached descriptor list', () => {
 	const sha256 = 'a'.repeat(64);
 	const body = { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: 4, sha256 };
-	const input = Array.from({ length: 64 }, (_, index) => ({
+	const input = createFixtureArray(64, (index) => ({
 		instanceId: `channel-insert-${String(index)}`, format: 'clap', stablePluginId: 'org.example.dynamics',
 		binarySha256: 'b'.repeat(64), stateBody: body, enabled: true, bypassed: false, continuity: 'live', latencySamples: index,
 	}));

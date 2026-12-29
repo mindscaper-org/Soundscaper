@@ -14,6 +14,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 'unrelated-corrupt-pcm-and-missing-source-digest',
 	'explicit-wrong-source-digest', 'conflicting-script-digest',
@@ -54,7 +55,7 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		}));
 		const scripts = entries.flatMap(({ script }) => script ? [script] : []);
 		const target = entries[0]!, targetScript = scripts[0]!, preserved = scripts[1]!;
-		const binSources = damage === 'missing-referenced-source-digest' ? Array.from({ length: 64 }, (_, index) =>
+		const binSources = damage === 'missing-referenced-source-digest' ? createFixtureArray(64, (index) =>
 			createAudioSource({ id: `independent-bin-${index}`, sampleRate, name: `Bin Take ${index}`, channelCount: 1, frameCount: 4 })) : [];
 		const binPcm = Float32Array.of(-0, 0.125, -0.5, 0.25);
 		for (const source of binSources) {

@@ -22,6 +22,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { installWebCodecsSupport } from './helpers/webcodecs-test-environment.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 4, den: 1 };
@@ -86,7 +87,7 @@ for (const multiplePictures of [false, true]) void test(`keyed selection export 
 	const overlay = overlayCamera ? pictureClip('a-overlay-picture', overlayCamera, 4) : null;
 	const activeClipIds = overlay ? [picture.id, overlay.id] : [picture.id];
 	const activeSourceIds = overlayCamera ? [camera.id, overlayCamera.id] : [camera.id];
-	const guides = Array.from({ length: 32 }, (_, index) => {
+	const guides = createFixtureArray(32, (index) => {
 		const source = createAudioSource({ id: `guide-source-${String(index)}`, sampleRate: SAMPLE_RATE, channelCount: 1, frameCount: 32 });
 		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: source.id, durationFrames: 32,
 			timelineStartFrame: SAMPLE_RATE + 32 * index });
@@ -106,7 +107,7 @@ for (const multiplePictures of [false, true]) void test(`keyed selection export 
 	const store = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { try { await store.close(); } finally { await sender.close(); } });
 	for (const source of pictureBodies) await sender.writeMediaAsset(source.storageKey, new Blob([original], { type: 'video/webm' }));
-	const pcm = Float32Array.from({ length: 32 }, (_, frame) => frame === 5 ? -0 : (frame % 9 - 4) / 16);
+	const pcm = createFixtureSamples(32, (frame) => frame === 5 ? -0 : (frame % 9 - 4) / 16);
 	for (const { source } of guides) {
 		const writer = await sender.beginSourceWrite(source.storageKey, source);
 		await writer.write([pcm]); await writer.commit();

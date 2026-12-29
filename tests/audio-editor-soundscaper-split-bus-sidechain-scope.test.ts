@@ -10,6 +10,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -39,7 +40,7 @@ void test('splitting a reopened clip checks only mixer bus racks used as sidecha
 	const gates = [-12, -40].map((threshold, index) => createEffect('gate', { id: `addressed-bus-gate-${String(index)}`,
 		params: { threshold, attack: 0, hold: 0.1, release: 0.01, rangeDb: -80 } }));
 	const target = bus('dialogue-bus', gates);
-	const unrelated = Array.from({ length: UNRELATED_BUSES }, (_, index) => bus(`guide-bus-${String(index)}`,
+	const unrelated = createFixtureArray(UNRELATED_BUSES, (index) => bus(`guide-bus-${String(index)}`,
 		[createEffect('highpass', { id: `unaddressed-bus-filter-${String(index)}` })]));
 	const guideBus = unrelated[0];
 	assert.ok(guideBus);
@@ -58,7 +59,7 @@ void test('splitting a reopened clip checks only mixer bus racks used as sidecha
 	});
 	const programmePcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(-0.0625)];
 	const keyPcm = [new Float32Array(FRAMES).fill(0.25)];
-	const guideLeft = Float32Array.from({ length: FRAMES }, (_, frame) => frame === 5 ? -0 : (frame % 23 - 9) / 64);
+	const guideLeft = createFixtureSamples(FRAMES, (frame) => frame === 5 ? -0 : (frame % 23 - 9) / 64);
 	const guidePcm = [guideLeft, guideLeft.map(sample => sample * -0.5)];
 	await fixture.open(structuredClone(project), new Map([[programme.id, programmePcm], [key.id, keyPcm], [guide.id, guidePcm]]));
 	await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: false } });

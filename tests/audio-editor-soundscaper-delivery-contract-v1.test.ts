@@ -12,6 +12,7 @@ import {
 	validateSoundscaperDeliveryDescriptionV1,
 	validateSoundscaperDeliveryResultV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 const PROJECT = Object.freeze({
 	projectId: 'album-project',
@@ -221,7 +222,7 @@ test('report validation preflights depth, nodes and string bytes before serializ
 	let deep: unknown = null;
 	for (let depth = 0; depth < 50; depth += 1) deep = { nested: deep };
 	for (const [data, message] of [
-		[{ values: Array.from({ length: 9_000 }, () => null) }, /structural node budget/iu],
+		[{ values: createFixtureArray(9_000, () => null) }, /structural node budget/iu],
 		[deep, /structural depth budget/iu],
 		[{ value: 'é'.repeat(33_000) }, /structural string-byte budget/iu],
 	] as const) {

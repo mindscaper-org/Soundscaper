@@ -23,9 +23,10 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
-const PCM = Float32Array.from({ length: 12_000 }, (_, index) => index === 0 ? -0 : (index % 23 - 11) / 32);
+const PCM = createFixtureSamples(12_000, (index) => index === 0 ? -0 : (index % 23 - 11) / 32);
 
 for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-sequence', 'competing-track', 'competing-sequence',
 	'damaged-clock', 'invalid-picture-extent', 'bad-original-digest', 'external-descriptor-only', 'missing-kind', 'explicit-other-kind',
@@ -83,7 +84,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			durationFrames: 12_000, avLinkId: 'alternate-sync' });
 		const audio = createAudioTrack({ id: 'dialogue-track', clipIds: [dialogue.id], laneGroupId: 'alternate-av' });
 		const guide = createAudioSource({ id: 'unrelated-guide', sampleRate: SAMPLE_RATE, frameCount: PCM.length, channelCount: 1 });
-		const guides = Array.from({ length: scaled ? 96 : Number(mixed) }, (_, index) => {
+		const guides = createFixtureArray(scaled ? 96 : Number(mixed), (index) => {
 			const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guide.id, durationFrames: PCM.length });
 			return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
 		});

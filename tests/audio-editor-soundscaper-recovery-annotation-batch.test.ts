@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('recovery admits intact timeline markers together when another section is damaged', context => {
 	const original = markerProject(32);
@@ -90,7 +91,7 @@ function observeAnnotationDrafts(context: TestContext, projectId: string) {
 
 function markerProject(count: number) {
 	const base = createSoundscaperProject({ id: 'annotation-repair-batch' });
-	const timelineAnnotations = Array.from({ length: count }, (_, index) => ({
+	const timelineAnnotations = createFixtureArray(count, (index) => ({
 		id: `marker-${String(index)}`, kind: 'marker', anchor: 'sample', sequenceId: base.primarySequenceId,
 		name: `Field note ${String(index)}`, color: 'blue', positionFrame: index * 64, batchId: null, opaqueExtensions: {},
 	}));

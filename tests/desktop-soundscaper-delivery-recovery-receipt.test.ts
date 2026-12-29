@@ -16,6 +16,7 @@ import { deferred, settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('startup requeues a delivery interrupted before linking without loading its unused receipt', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-unlinked-receipt-'));
@@ -40,7 +41,7 @@ test('startup requeues a delivery interrupted before linking without loading its
 		const expected = result(request, 4, undefined, 'preflight.wav');
 		const report = {
 			...expected.report,
-			items: Array.from({ length: 192 }, (_, clip) => ({
+			items: createFixtureArray(192, (clip) => ({
 				code: 'verified-source', severity: 'info' as const, disposition: 'preserved' as const,
 				scope: { clip }, data: { details: 'The prepared delivery checked this source before the interrupted link.' },
 			})),
@@ -375,7 +376,7 @@ test('reauthorizing the same directory settles an already linked delivery withou
 			...expectedResult,
 			report: {
 				...expectedResult.report,
-				items: Array.from({ length: 192 }, (_, clip) => ({
+				items: createFixtureArray(192, (clip) => ({
 					code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
 					scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
 				})),

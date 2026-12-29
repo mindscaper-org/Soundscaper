@@ -21,6 +21,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 test('one desktop publication streams all admitted Freeze bodies from its existing source index', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-publication-index-'));
@@ -226,7 +227,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 });
 
 function frozenProject() {
-	const pcm = Float32Array.from({ length: 4_096 }, (_, index) => index === 0 ? -0 : (index % 127 - 63) / 128);
+	const pcm = createFixtureSamples(4_096, (index) => index === 0 ? -0 : (index % 127 - 63) / 128);
 	const bytes = new Uint8Array(4 + pcm.byteLength);
 	const encoded = new DataView(bytes.buffer);
 	encoded.setUint32(0, pcm.length, true);
@@ -237,7 +238,7 @@ function frozenProject() {
 		chunkFrames: pcm.length, mimeType: 'audio/wav', sampleFormat: 'float32', contentSha256: sha256,
 	});
 	const live = source('live-input');
-	const freezes = Array.from({ length: 24 }, (_, index) => {
+	const freezes = createFixtureArray(24, (index) => {
 		const frozen = source(`frozen-${String(index)}`, `derived:frozen-${String(index)}`);
 		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: live.id, durationFrames: pcm.length });
 		const track = createAudioTrack({
@@ -249,7 +250,7 @@ function frozenProject() {
 		});
 		return { frozen, track, clip };
 	});
-	const binSources = Array.from({ length: 768 }, (_, index) => source(`bin-source-${String(index)}`));
+	const binSources = createFixtureArray(768, (index) => source(`bin-source-${String(index)}`));
 	const project = createSoundscaperProject({
 		id: 'native-frozen-publication-index', title: 'Many rendered tracks',
 		sources: [live, ...freezes.map(({ frozen }) => frozen), ...binSources],

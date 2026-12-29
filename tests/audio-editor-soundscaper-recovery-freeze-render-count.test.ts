@@ -15,6 +15,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-render-count', 'missing-capture-position', 'missing-both-fields',
 	'missing-render-origin', 'missing-all-musical-metadata', 'missing-origin-with-changed-musical-anchor',
@@ -29,7 +30,7 @@ for (const damage of ['unrelated-metadata', 'missing-render-count', 'missing-cap
 		context.after(async () => { playback.dispose(); await sender.close(); await recipient.close(); });
 		const sampleRate = 48_000;
 		const frames = 64;
-		const live = Float32Array.from({ length: frames }, (_, index) => ((index * 17) % 97 - 48) / 64);
+		const live = createFixtureSamples(frames, (index) => ((index * 17) % 97 - 48) / 64);
 		live[0] = -0;
 		const render = Float32Array.from(live, value => value / 4);
 		const music = new Float32Array(frames).fill(-0.25);

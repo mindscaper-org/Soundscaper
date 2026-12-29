@@ -14,9 +14,10 @@ import { PROJECT_FEATURE_CAPABILITY_IDS } from '../src/common/editor/project-fea
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native playback and export reuse admitted instance identities while checking live attachment', async context => {
-	const instanceIds = Array.from({ length: 32 }, (_, index) => `desktop-projection-instance-${String(index)}`);
+	const instanceIds = createFixtureArray(32, (index) => `desktop-projection-instance-${String(index)}`);
 	const sha256 = 'c'.repeat(64);
 	const stateBody = { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: 4 };
 	const nativePluginStates = instanceIds.map(instanceId => ({

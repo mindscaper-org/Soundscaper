@@ -12,6 +12,7 @@ import {
 	reconcileSoundscaperProjectFeatureRequirements, soundscaperAudioTrackFreezeRequirementId, validateSoundscaperProjectFeatureRequirements,
 } from '../src/soundscaper/editor-project-feature-requirements.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('Freeze projection checks clips and automation once per operation', context => {
 	const source = createAudioSource({ id: 'selection-original', sampleRate: 48_000, frameCount: 128,
@@ -21,7 +22,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 		address: { kind: 'effect', strip: { kind: 'track', id: 'freeze-track-0' }, effectId: 'freeze-filter', parameterId: 'frequency' } } as const;
 	const unrelatedLane = { id: 'unrelated-lane', timebase: 'absolute-samples', points: [{ id: 'outside-point', position: 0, value: 1 }], segments: [],
 		address: { kind: 'strip', strip: { kind: 'track', id: 'unrelated-track' }, parameterId: 'gain' } } as const;
-	const entries = Array.from({ length: 12 }, (_, index) => {
+	const entries = createFixtureArray(12, (index) => {
 		const clips = [128, 0].map((timelineStartFrame, clipIndex) => createAudioClip({
 			id: `freeze-${String(index)}-clip-${String(clipIndex)}`, sourceId: source.id, timelineStartFrame, durationFrames: 128,
 		}));
@@ -39,7 +40,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 			renderStartFrame: 0, renderFrameCount: 256, capturePosition: 'post-insert-pre-strip' };
 		return { clips, track: createAudioTrack({ ...track, audioFreeze: freeze }), freeze, derivedSource };
 	});
-	const unrelated = Array.from({ length: 32 }, (_, index) => createAudioClip({ id: `unrelated-${String(index)}`,
+	const unrelated = createFixtureArray(32, (index) => createAudioClip({ id: `unrelated-${String(index)}`,
 		sourceId: source.id, timelineStartFrame: index * 128, durationFrames: 128 }));
 	const project = createSoundscaperProject({ id: 'freeze-clip-selection', sources: [source, ...entries.map(entry => entry.derivedSource)],
 		automationLanes: [rackLane, unrelatedLane],

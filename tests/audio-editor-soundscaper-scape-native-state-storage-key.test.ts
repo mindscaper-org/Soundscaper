@@ -21,6 +21,7 @@ import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore }
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 for (const variant of ['ordinary-keys', 'video-only-shared-key', 'both-owners-shared-key', 'changed-native-body',
 	'video-only-shared-source-id', 'both-owners-shared-source-id'] as const) {
@@ -185,7 +186,7 @@ void test('Scape Inspect and Open omit native alias indexing for an archive with
 	const recipient = openStore(context);
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
-	const sources = Array.from({ length: 128 }, (_, index) => createAudioSource({ id: `plain-audio-${String(index)}`,
+	const sources = createFixtureArray(128, (index) => createAudioSource({ id: `plain-audio-${String(index)}`,
 		sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 }));
 	for (const source of sources) {
 		const writer = await sender.local.beginSourceWrite(source.storageKey, source);
@@ -225,7 +226,7 @@ void test('Scape native state indexes only media aliases that can claim its arch
 	const nativeBytes = Uint8Array.of(0, 0x80, 0xfe, 0xff);
 	const stateBody = sender.bodies.put(nativeBytes);
 	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
-	const sources = Array.from({ length: 129 }, (_, index) => createAudioSource({
+	const sources = createFixtureArray(129, (index) => createAudioSource({
 		id: index === 0 ? stateBody.bodyId : `guide-source-${String(index)}`,
 		storageKey: index === 0 ? stateBody.bodyId : `guide-storage-${String(index)}`,
 		sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,

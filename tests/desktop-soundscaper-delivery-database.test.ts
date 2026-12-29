@@ -25,6 +25,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 const LEASE_ASSERTION = /SELECT active, lease_id, fencing_token, expires_at_ms/u;
 
@@ -148,7 +149,7 @@ test('ordinary delivery PCM writes and progress reuse the live writer lease stat
 	const fileName = 'master.wav';
 	const packets = 32;
 	const packetBytes = 32 * 1_024;
-	const audio = Uint8Array.from({ length: packets * packetBytes }, (_, index) => index % 251);
+	const audio = createFixtureBytes(packets * packetBytes, (index) => index % 251);
 	const patched = new Uint8Array(32).fill(42);
 	const { writeId } = await fixture.service.beginWrite({ claimId: claim.claimId, fileName, size: audio.byteLength, finalPrefixByteLength: 32 });
 	let liveChecks = 0;

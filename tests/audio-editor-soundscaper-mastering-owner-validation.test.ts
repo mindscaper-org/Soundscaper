@@ -9,6 +9,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
+import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 
 const SAMPLE_RATE = 48_000;
 const REGION_FRAMES = 32;
@@ -16,20 +17,20 @@ const ORDER_ENTRIES = 64;
 
 void test('repeated WAV delivery keeps the mastering order without indexing unrelated timeline owners', async context => {
 	const { controller, open, store } = await audioRenderCustody(context);
-	const pcm = Float32Array.from({ length: REGION_FRAMES * 2 }, (_, index) => index % REGION_FRAMES === 0
+	const pcm = createFixtureSamples(REGION_FRAMES * 2, (index) => index % REGION_FRAMES === 0
 		? -0 : index < REGION_FRAMES ? 0.25 : -0.5);
 	const source = createAudioSource({ id: 'mastered-programme', sampleRate: SAMPLE_RATE, frameCount: pcm.length,
 		channelCount: 1, contentSha256: independentlyHashPcm([pcm]) });
 	const clip = createAudioClip({ id: 'album-source', sourceId: source.id, durationFrames: pcm.length });
 	const track = createAudioTrack({ id: 'programme', clipIds: [clip.id] });
 	const sequenceId = 'original-clock';
-	const alternateTimelines = Array.from({ length: 128 }, (_, index) => ({ id: `alternate-timeline-${String(index)}`, trackIds: [] }));
+	const alternateTimelines = createFixtureArray(128, (index) => ({ id: `alternate-timeline-${String(index)}`, trackIds: [] }));
 	const unrelatedTimelineIds = new Set(alternateTimelines.map(({ id }) => id));
 	const timelineAnnotations = ['part-a', 'part-b'].map((id, index) => ({
 		id, kind: 'region', anchor: 'sample', sequenceId, name: id, color: 'auto', batchId: null, opaqueExtensions: {},
 		startFrame: index * REGION_FRAMES, endFrame: (index + 1) * REGION_FRAMES,
 	}));
-	const entries = Array.from({ length: ORDER_ENTRIES }, (_, index) => ({
+	const entries = createFixtureArray(ORDER_ENTRIES, (index) => ({
 		id: `track-${String(index)}`, annotationId: index % 2 === 0 ? 'part-b' : 'part-a',
 		title: `Master ${String(index + 1)}`, gapBeforeFrames: 2,
 		metadata: { recordingCode: `SOUND-${String(index + 1)}`, producer: 'Programme' },
