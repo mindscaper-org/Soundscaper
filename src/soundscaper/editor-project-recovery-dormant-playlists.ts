@@ -36,7 +36,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	const accepted = new Map<number, unknown>([[active, recoveredActive]]);
 	const candidates = playlists.flatMap((playlist, index) => {
 		if (index === active) return [];
-		const slot = `${path}.playlists[${String(index)}]`;
+		const slot = `${path}.playlists[${index}]`;
 		const dormant = record(playlist);
 		const ownsPlaylist = dormant !== null && byId?.get(dormant.id) === dormant;
 		const named = ownsPlaylist && record(dormant.state) ? repairRecoveryPlaylistName(dormant) : playlist;
@@ -81,7 +81,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 	savedClips.forEach((value, index) => {
 		const clip = records[index];
 		const sourceId = clip?.sourceId;
-		const clipPath = `${path}.state.clips[${String(index)}]`;
+		const clipPath = `${path}.state.clips[${index}]`;
 		const sourceFrames = typeof sourceId === 'string' ? availableSources.get(sourceId) : undefined;
 		const ownsClip = clip?.kind === 'audio' && typeof clip.id === 'string' && clip.id.length > 0 && clipById.get(clip.id) === clip;
 		if (sourceFrames === undefined && (typeof sourceId === 'string' || ownsClip)) {
@@ -137,7 +137,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 	if (groupSlots) for (const [index, value] of takeGroups.entries()) {
 		const group = record(value);
 		if (!group) continue;
-		const groupPath = `${takePath}[${String(groupSlots[index])}]`;
+		const groupPath = `${takePath}[${groupSlots[index]}]`;
 		const laneOrder = inferMissingRecoveryTakeLaneOrder(group);
 		if (laneOrder) {
 			takeGroups[index] = { ...group, laneOrder };

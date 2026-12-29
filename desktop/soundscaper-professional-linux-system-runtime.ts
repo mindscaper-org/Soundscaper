@@ -192,7 +192,7 @@ export function parseSoundscaperProfessionalLinuxLoaderList(
 		if (!isSoundscaperProfessionalLinuxRuntimeLibrary(name, target) || path === undefined
 			|| !isAbsolute(path)
 			|| resolve(path) !== path || path.includes('\0')) {
-			throw new Error(`The ELF loader admitted an unreviewed system dependency ${String(name)}.`);
+			throw new Error(`The ELF loader admitted an unreviewed system dependency ${name}.`);
 		}
 		rows.push(Object.freeze({ name, path }));
 	}
@@ -419,7 +419,7 @@ function rowBindings(
 function uniqueArtifacts(values: readonly ArtifactDescriptor[]): ArtifactDescriptor[] {
 	const output = new Map<string, ArtifactDescriptor>();
 	for (const value of values) {
-		const key = `${String(value.identity.dev)}:${String(value.identity.ino)}`;
+		const key = `${value.identity.dev}:${value.identity.ino}`;
 		const previous = output.get(key);
 		if (previous !== undefined && !sameArtifact(previous, value)) {
 			throw new Error('Two ELF runtime paths resolve to conflicting file identities.');

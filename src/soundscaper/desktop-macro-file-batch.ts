@@ -49,7 +49,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 				try {
 					if (providedResolver) return await inputResolver(key, sampleRate, inputSignal);
 					inputSignal.throwIfAborted();
-					const cacheKey = `${key}:${String(sampleRate)}`;
+					const cacheKey = `${key}:${sampleRate}`;
 					const cached = recent.get(cacheKey);
 					if (cached) {
 						recent.delete(cacheKey);

@@ -185,7 +185,7 @@ function intentRows(
 	for (let index = 0; index < value.length; index += 1) {
 		const item = Object.getOwnPropertyDescriptor(value, String(index));
 		if (!item?.enumerable || !Object.hasOwn(item, 'value')) {
-			throw new TypeError(`Desktop delete intent row ${String(index)} must be an own data property.`);
+			throw new TypeError(`Desktop delete intent row ${index} must be an own data property.`);
 		}
 		const row = item.value;
 		const rowKeys = row && typeof row === 'object' && !Array.isArray(row)
@@ -194,7 +194,7 @@ function intentRows(
 			|| (Object.getPrototypeOf(row) !== Object.prototype && Object.getPrototypeOf(row) !== null)
 			|| rowKeys.length < 2 || rowKeys.length > 3
 			|| rowKeys.some((field) => field !== 'key' && field !== 'projectId' && field !== 'value')) {
-			throw new TypeError(`Desktop delete intent row ${String(index)} must be a closed record.`);
+			throw new TypeError(`Desktop delete intent row ${index} must be a closed record.`);
 		}
 		const keyDescriptor = Object.getOwnPropertyDescriptor(row, 'key');
 		const projectIdDescriptor = Object.getOwnPropertyDescriptor(row, 'projectId');
@@ -205,7 +205,7 @@ function intentRows(
 			|| projectIdDescriptor !== undefined && (!projectIdDescriptor.enumerable
 				|| !Object.hasOwn(projectIdDescriptor, 'value')
 				|| typeof projectIdDescriptor.value !== 'string')) {
-			throw new TypeError(`Desktop delete intent row ${String(index)} fields must be own data properties.`);
+			throw new TypeError(`Desktop delete intent row ${index} fields must be own data properties.`);
 		}
 		rows.push(Object.freeze({ key: keyDescriptor.value, value: valueDescriptor.value }));
 	}

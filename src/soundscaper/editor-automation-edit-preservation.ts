@@ -454,7 +454,7 @@ function clipEnd(clip: DataRecord): number {
 
 function recordArray(value: unknown, name: string): DataRecord[] {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
-	return value.map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`));
+	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
 function dataRecord(value: unknown, name: string): DataRecord {

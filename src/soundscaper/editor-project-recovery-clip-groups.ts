@@ -122,7 +122,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 		if (consumed.has(index)) continue;
 		if (!entry) {
 			flushIndependentClips();
-			note(`clips[${String(index)}]`, ambiguousOwners.has(record(savedClips[position])?.id)
+			note(`clips[${index}]`, ambiguousOwners.has(record(savedClips[position])?.id)
 				? 'Removed a clip whose owning track is ambiguous.' : 'Removed a clip without a valid owning track.');
 			continue;
 		}
@@ -159,7 +159,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 
 	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
-		const accepted = attempt(`clips[${String(block[0]!.index)}]`, draft => {
+		const accepted = attempt(`clips[${block[0]!.index}]`, draft => {
 			const additions = block.map(({ clip }) => detach ? { ...clip, avLinkId: null } : clip);
 			draft.clips = [...values(draft.clips), ...additions];
 			const additionsByTrack = new Map<unknown, unknown[]>();
@@ -179,18 +179,18 @@ export function restoreSoundscaperRecoveryClipGroups(
 		}, true, reportFailure);
 		if (accepted) for (const { clip, index, restoredAudioKind, restoredLinearFadeIn, restoredLinearFadeOut, restoredSourceStart, restoredTimelineBinMarker,
 			restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
-			if (restoredAudioKind) note(`clips[${String(index)}].kind`, 'Restored the missing audio clip kind from its verified source and saved track.');
-			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
-			if (restoredLinearFadeOut) note(`clips[${String(index)}].fadeOutShape`, 'Restored the linear outgoing fade after finding an invalid shape.');
-			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
-			if (restoredTimelineBinMarker) note(`clips[${String(index)}].binItemId`, 'Restored the missing Project Bin field to its timeline value.');
-			if (restoredAnchor) note(`clips[${String(index)}].anchor`, 'Restored the missing audio clip anchor from its saved timing coordinates.');
-			if (restoredTitle) note(`clips[${String(index)}].title`,
+			if (restoredAudioKind) note(`clips[${index}].kind`, 'Restored the missing audio clip kind from its verified source and saved track.');
+			if (restoredLinearFadeIn) note(`clips[${index}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
+			if (restoredLinearFadeOut) note(`clips[${index}].fadeOutShape`, 'Restored the linear outgoing fade after finding an invalid shape.');
+			if (restoredSourceStart) note(`clips[${index}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
+			if (restoredTimelineBinMarker) note(`clips[${index}].binItemId`, 'Restored the missing Project Bin field to its timeline value.');
+			if (restoredAnchor) note(`clips[${index}].anchor`, 'Restored the missing audio clip anchor from its saved timing coordinates.');
+			if (restoredTitle) note(`clips[${index}].title`,
 				`Restored the missing ${clip.kind === 'video' ? 'picture' : 'audio'} clip title from its verified source name.`);
 			if (omittedEnvelopeTail) {
 				const { firstSlot, lastSlot } = omittedEnvelopeTail;
-				const slots = firstSlot === lastSlot ? String(firstSlot) : `${String(firstSlot)}..${String(lastSlot)}`;
-				note(`clips[${String(index)}].envelope[${slots}]`, 'Removed envelope data outside the saved clip extent.');
+				const slots = firstSlot === lastSlot ? String(firstSlot) : `${firstSlot}..${lastSlot}`;
+				note(`clips[${index}].envelope[${slots}]`, 'Removed envelope data outside the saved clip extent.');
 			}
 		}
 		return accepted;

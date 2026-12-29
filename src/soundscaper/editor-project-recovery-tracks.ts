@@ -151,7 +151,7 @@ export function restoreSoundscaperRecoveryTracks(
 	function restoreTrack(index: number): void {
 		const track = tracks[index];
 		const candidate = candidates[index];
-		const path = `tracks[${String(index)}]`;
+		const path = `tracks[${index}]`;
 		if (!track || !candidate) { note(path, 'Removed an invalid track.', 'track-removed'); return; }
 		const addTrack = (value: unknown, reportFailure = true): boolean =>
 			attempt(path, draft => { appendTracks(draft, [value]); }, true, reportFailure);
@@ -205,7 +205,7 @@ function restoreTrackLabels(saved: readonly unknown[], trackId: string, trackPat
 	restore(saved, 0);
 
 	function restore(labels: readonly unknown[], start: number): void {
-		const path = `${trackPath}.labels[${String(start)}]`;
+		const path = `${trackPath}.labels[${start}]`;
 		const append = (additions: readonly unknown[], reportFailure: boolean): boolean => attempt(path, draft => {
 			draft.tracks = values(draft.tracks).map(value => {
 				const current = record(value)!;

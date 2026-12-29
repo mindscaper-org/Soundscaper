@@ -479,7 +479,7 @@ function productionDuplicate(value: unknown): Readonly<{
 	const sourceIds = new Set<string>();
 	const targetIds = new Set<string>();
 	const effectIds = record.effectIds.map((value, index) => {
-		const entry = dataRecord(value, `production duplicate effectIds[${String(index)}]`);
+		const entry = dataRecord(value, `production duplicate effectIds[${index}]`);
 		if (Reflect.ownKeys(entry).some((key) => key !== 'sourceId' && key !== 'targetId')) {
 			throw new TypeError('Production duplicate effect mapping contains an unsupported field.');
 		}
@@ -531,7 +531,7 @@ export function stampSoundscaperProjectEdit(draft: Record<string, unknown>, prev
 
 function recordArray(value: unknown, name: string): Record<string, unknown>[] {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
-	return value.map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`));
+	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
 function dataRecord(value: unknown, name: string): Record<string, unknown> {

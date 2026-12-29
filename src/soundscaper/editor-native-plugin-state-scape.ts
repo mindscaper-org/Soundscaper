@@ -77,7 +77,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 				// The shared export loop reads by key. Give native bodies their own read keys when a media alias also claims one.
 				let storageKey = body.bodyId
 				while (mediaKeys?.has(storageKey)) {
-					storageKey = `${NATIVE_STATE_KEY_PREFIX}archive:${String(nextAlias)}`
+					storageKey = `${NATIVE_STATE_KEY_PREFIX}archive:${nextAlias}`
 					nextAlias += 1
 				}
 				reads?.set(storageKey, body.bodyId)
@@ -139,10 +139,10 @@ export function adaptSoundscaperScapeNativePluginStateStore<Store extends object
 function nativeArchiveSourceId(bodyId: string, occupied: ReadonlySet<string>): string {
 	if (!occupied.has(bodyId)) return bodyId
 	let index = 0
-	let alias = `${bodyId}:archive:${String(index)}`
+	let alias = `${bodyId}:archive:${index}`
 	while (occupied.has(alias)) {
 		index += 1
-		alias = `${bodyId}:archive:${String(index)}`
+		alias = `${bodyId}:archive:${index}`
 	}
 	return alias
 }

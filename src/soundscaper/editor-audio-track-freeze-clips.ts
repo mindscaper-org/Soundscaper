@@ -44,7 +44,7 @@ function indexFreezeClips(timeline: readonly ClosedDomainRecord[]): ReadonlyMap<
 	const clips = readClosedDomainArray(timeline, 'audio track freeze clips', 1, MAXIMUM_FREEZE_CLIPS);
 	const index = new Map<string, ClosedDomainRecord>();
 	for (const [position, value] of clips.entries()) {
-		const label = `audio track freeze clips[${String(position)}]`;
+		const label = `audio track freeze clips[${position}]`;
 		if (typeof value !== 'object' || value === null) throw new TypeError(`${label} must be a plain record.`);
 		const prototype: unknown = Object.getPrototypeOf(value);
 		if (Array.isArray(value) || (prototype !== Object.prototype && prototype !== null)) {

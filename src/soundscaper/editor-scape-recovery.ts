@@ -262,7 +262,7 @@ export async function recoverSoundscaperScape<Result>(
 		}
 		for (const [index, source] of repaired.project.sources.entries()) {
 			if (restoredOfflineBodies.has(source.id)) sourceChanges.push(Object.freeze({
-				path: `sources[${String(index)}]`, reasonCode: 'data-reset',
+				path: `sources[${index}]`, reasonCode: 'data-reset',
 				reason: 'Restored the missing offline audio reference from verified project geometry.',
 			}));
 		}
@@ -454,7 +454,7 @@ function validateRepairedSources(original: Readonly<Record<string, unknown>>, so
 		const repair = repairs.get(source.id);
 		admitted.push(repair?.source ?? source);
 		if (repair) changesBySource.set(source.id, repair.changes.map(({ field, reason }) => Object.freeze({
-			path: `sources[${String(index)}].${field}`, reasonCode: 'data-reset', reason,
+			path: `sources[${index}].${field}`, reasonCode: 'data-reset', reason,
 		})));
 	}
 	const project = { ...original, sources: admitted };

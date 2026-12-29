@@ -151,7 +151,7 @@ function validateTrackFieldInventories(tracks: readonly Readonly<Record<string, 
 		if (!allowed) continue
 		for (const key of Object.keys(track)) {
 			if (!allowed.has(key)) {
-				throw new TypeError(`project.tracks[${String(index)}] has an unsupported field: ${key}`)
+				throw new TypeError(`project.tracks[${index}] has an unsupported field: ${key}`)
 			}
 		}
 	}
@@ -166,7 +166,7 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>, trac
 		if (track.type !== 'audio') throw new RangeError('Only an audio track may own audioFreeze')
 		const freezeDescriptor = Object.getOwnPropertyDescriptor(track, 'audioFreeze')
 		if (!freezeDescriptor?.enumerable || !Object.hasOwn(freezeDescriptor, 'value')) {
-			throw new TypeError(`project.tracks[${String(index)}].audioFreeze must be an own data field`)
+			throw new TypeError(`project.tracks[${index}].audioFreeze must be an own data field`)
 		}
 		const freeze = normalizeAudioTrackFreezeV1(freezeDescriptor.value)
 		if (derivedSourceIds.has(freeze.derivedSourceId)) {
@@ -212,7 +212,7 @@ function assertNoDocumentMediaBody(value: unknown, name: string): void {
 			throw new TypeError(`${path} cannot contain PCM or binary media bodies`)
 		}
 		if (Array.isArray(candidate)) {
-			for (const [index, item] of candidate.entries()) pending.push([item, `${path}[${String(index)}]`])
+			for (const [index, item] of candidate.entries()) pending.push([item, `${path}[${index}]`])
 			continue
 		}
 		if (!candidate || typeof candidate !== 'object') continue

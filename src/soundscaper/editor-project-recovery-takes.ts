@@ -58,7 +58,7 @@ export function repairSoundscaperRecoveryTakeMedia(
 			if (!take || !unavailable(take)) return true;
 			if (typeof take.id === 'string') removedIds.add(take.id);
 			if (typeof take.laneId === 'string') removedLanes.add(take.laneId);
-			note(`${path}[${String(groupIndex)}].takes[${String(index)}]`, 'Removed a take whose media is unavailable.', 'take-media-unavailable');
+			note(`${path}[${groupIndex}].takes[${index}]`, 'Removed a take whose media is unavailable.', 'take-media-unavailable');
 			return false;
 		});
 		if (takes.length === originalTakes.length) return keep(value, groupIndex);
@@ -119,7 +119,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	const admitted: number[] = [];
 	const ordinary: SavedGroupSlot[] = [];
 	const pending: DeferredGroup[] = [];
-	const insert = (slot: number, position: number, group: unknown, report: boolean, witness?: DataRecord): boolean => attempt(`takeGroups[${String(slot)}]`, draft => {
+	const insert = (slot: number, position: number, group: unknown, report: boolean, witness?: DataRecord): boolean => attempt(`takeGroups[${slot}]`, draft => {
 		const current = values(draft.takeGroups);
 		current.splice(position, 0, witness ?? group);
 		if (witness) {
@@ -192,7 +192,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		// Keep the admitted groups and test the restored row at its original relative position.
 		while (position < admitted.length && admitted[position]! < slot) position += 1;
 		if (byId.get(group.id) === group) {
-			const path = `takeGroups[${String(slot)}]`;
+			const path = `takeGroups[${slot}]`;
 			if ('laneOrder' in candidate) {
 				if (insert(slot, position, { ...group, laneOrder: candidate.laneOrder }, false)) {
 					admitted.splice(position, 0, slot);
@@ -216,7 +216,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				}, false, false)) {
 					admitted.splice(position, 0, slot);
 					for (const index of sourceStartSlots) {
-						note(`${path}.takes[${String(index)}].sourceStartSample`, 'Restored the missing start of a take that spans its verified audio source.');
+						note(`${path}.takes[${index}].sourceStartSample`, 'Restored the missing start of a take that spans its verified audio source.');
 					}
 					continue;
 				}
@@ -235,7 +235,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 						draft.takeGroups = current;
 					}, false, false)) {
 					admitted.splice(position, 0, slot);
-					note(`${path}.takes[${String(index)}].laneId`, 'Restored the missing take lane from its sole saved lane.');
+					note(`${path}.takes[${index}].laneId`, 'Restored the missing take lane from its sole saved lane.');
 					continue;
 				}
 			} else if ('regionTake' in candidate) {
@@ -254,7 +254,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 						draft.takeGroups = current;
 					}, false, false)) {
 					admitted.splice(position, 0, slot);
-					note(`${path}.compRegions[${String(index)}].takeId`, 'Restored the missing comp take from the only saved take covering the region.');
+					note(`${path}.compRegions[${index}].takeId`, 'Restored the missing comp take from the only saved take covering the region.');
 					continue;
 				}
 			} else if ('reorderTakes' in candidate) {
@@ -275,7 +275,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				admitted.splice(position, 0, slot);
 				const { collection, omitted, reason } = candidate.omission;
 				for (const index of omitted) {
-					note(`${path}.${collection}[${String(index)}]`, reason);
+					note(`${path}.${collection}[${index}]`, reason);
 				}
 				continue;
 			}

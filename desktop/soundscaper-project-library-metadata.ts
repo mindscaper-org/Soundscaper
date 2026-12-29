@@ -150,7 +150,7 @@ function validateProject(value: unknown): Readonly<SoundscaperDesktopLibraryProj
 	const projectRevision = nonNegativeSafeInteger(record.projectRevision, 'project revision');
 	const sha256 = digest(record.sha256, 'project');
 	const byteLength = positiveSafeInteger(record.byteLength, 'project byte length');
-	const metadataFile = `${id}/${String(projectRevision)}-${sha256}.json`;
+	const metadataFile = `${id}/${projectRevision}-${sha256}.json`;
 	if (record.metadataFile !== metadataFile) {
 		throw new TypeError('Soundscaper desktop baseline project metadataFile does not match its descriptor');
 	}

@@ -49,12 +49,12 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 			if (ixml.restoredSyncPoints) note(`${path}.syncPoints`, 'Restored the iXML sync point inventory from the saved recorder XML.');
 			if (ixml.restoredTracks) note(`${path}.tracks`, 'Restored the iXML track inventory from the saved recorder XML.');
 			for (const { index, missing } of ixml.trackRepairs) {
-				const track = `${path}.tracks[${String(index)}]`;
+				const track = `${path}.tracks[${index}]`;
 				if (missing) note(track, 'Restored a missing iXML track from the saved recorder XML.');
 				else note(`${track}.channelIndex`, 'Restored an invalid iXML track channel index from the saved recorder XML.');
 			}
 			for (const { index, missing } of ixml.repairs) {
-				const point = `${path}.syncPoints[${String(index)}]`;
+				const point = `${path}.syncPoints[${index}]`;
 				if (missing) note(point, 'Restored a missing iXML sync point from the saved recorder XML.');
 				else note(`${point}.sampleCount`, 'Restored an invalid iXML sync point count from the saved recorder XML.');
 			}
@@ -63,7 +63,7 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 		const cart = section === 'metadata' && key === 'cart' ? repairCartPostTimers(field) : null;
 		if (cart && attempt(path, draft => { restore(draft, cart.value); }, false, false)) {
 			if (cart.cleared) note(`${path}.postTimers`, 'Cleared an unreadable CART post timer inventory.');
-			for (const index of cart.omitted) note(`${path}.postTimers[${String(index)}]`, 'Omitted an invalid CART post timer.');
+			for (const index of cart.omitted) note(`${path}.postTimers[${index}]`, 'Omitted an invalid CART post timer.');
 			continue;
 		}
 		attempt(path, draft => { restore(draft, field); });
@@ -164,10 +164,10 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionA
 				const property = field === 'tempoMap' ? 'bpm' : repaired.omittedNumerators?.has(slot) ? 'numerator' : 'denominator';
 				const reason = field === 'tempoMap' ? 'Omitted a tempo event with an invalid BPM and held the previous tempo.'
 					: `Omitted a trailing signature event with an invalid ${property} and held the previous meter.`;
-				note(`${field}.events[${String(slot)}].${property}`, reason);
+				note(`${field}.events[${slot}].${property}`, reason);
 			}
 			for (const slot of repaired.normalized ?? []) {
-				note(`tempoMap.events[${String(slot)}].bpm`, 'Reduced an equivalent tempo fraction without changing its BPM.');
+				note(`tempoMap.events[${slot}].bpm`, 'Reduced an equivalent tempo fraction without changing its BPM.');
 			}
 			if (repaired.orderRepairReason) note(`${field}.events`, repaired.orderRepairReason);
 			continue;
@@ -190,7 +190,7 @@ export function restoreRecoveryCollection(
 		if (field === 'metadata.sessionSnapshots') draft.metadata = { ...metadata, sessionSnapshots: combined };
 		else draft[field] = combined;
 	};
-	const admit = (start: number, end: number, reportFailure: false | RecoveryNote): boolean => attempt(`${field}[${String(start)}]`, draft => {
+	const admit = (start: number, end: number, reportFailure: false | RecoveryNote): boolean => attempt(`${field}[${start}]`, draft => {
 		append(draft, start === 0 && end === items.length ? items : items.slice(start, end));
 	}, false, reportFailure);
 	if (items.length === 1) { restoreItem(0); return; }
@@ -200,7 +200,7 @@ export function restoreRecoveryCollection(
 	function restoreItem(index: number): void {
 		let failure: string | undefined;
 		if (admit(index, index + 1, (_, reason) => { failure = reason; })) return;
-		const path = `${field}[${String(index)}]`;
+		const path = `${field}[${index}]`;
 		if (repairItem?.(items[index], path, candidate => attempt(path, draft => {
 			append(draft, [candidate]);
 		}, false, false))) return;
@@ -234,7 +234,7 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 	};
 	const admittedSlots: number[] = [];
 	const admitRange = (start: number, end: number, reportFailure: boolean): boolean => {
-		if (!attempt(`projectBin.clips[${String(slots[start])}]`, draft => { append(draft, clips.slice(start, end)); }, false, reportFailure)) return false;
+		if (!attempt(`projectBin.clips[${slots[start]}]`, draft => { append(draft, clips.slice(start, end)); }, false, reportFailure)) return false;
 		if (repairs.size) for (let index = start; index < end; index += 1) admittedSlots.push(slots[index]!);
 		return true;
 	};
@@ -251,12 +251,12 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 		restoreRange(runStart, position, true);
 		runStart = position + 1;
 		if (handled.has(slot)) continue;
-		const path = `projectBin.clips[${String(slot)}]`;
+		const path = `projectBin.clips[${slot}]`;
 		if (item && attempt(path, draft => { append(draft, item.map(member => member.clip)); }, false, false)) {
 			for (const { index, restoredLink } of item) {
 				handled.add(index);
 				admittedSlots.push(index);
-				if (restoredLink) note(`projectBin.clips[${String(index)}].avLinkId`,
+				if (restoredLink) note(`projectBin.clips[${index}].avLinkId`,
 					`Restored the empty timeline link field for a verified Project Bin ${item.length === 2 ? 'pair' : 'clip'}.`);
 			}
 			continue;
@@ -382,8 +382,8 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, project: Sou
 		}
 		for (const index of resetTitles) repaired[index] = { ...record(repaired[index]), title: canonical.entries[index]!.title };
 		if (!admit({ ...sequence, entries: repaired })) return false;
-		for (const index of resetGaps) note(`${path}.entries[${String(index)}].gapBeforeFrames`, 'Reset an invalid mastering gap to its default.');
-		for (const index of resetTitles) note(`${path}.entries[${String(index)}].title`, 'Cleared an invalid mastering cue title so it uses the region name.');
+		for (const index of resetGaps) note(`${path}.entries[${index}].gapBeforeFrames`, 'Reset an invalid mastering gap to its default.');
+		for (const index of resetTitles) note(`${path}.entries[${index}].title`, 'Cleared an invalid mastering cue title so it uses the region name.');
 		return true;
 	});
 }
@@ -421,7 +421,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 		const playlistOwners = key === 'trackPlaylists'
 			? exactRecordIdIndex(entries.map(entry => ({ id: record(entry)?.trackId, entry }))) : null;
 		for (const [index, entry] of entries.entries()) {
-			const entryPath = `${path}[${String(index)}]`;
+			const entryPath = `${path}[${index}]`;
 			const append = (draft: DataRecord, entry: unknown): void => {
 				const current = record(draft.metadata)?.[key];
 				install(draft, [...(Array.isArray(current) ? current : []), entry]);
@@ -446,10 +446,10 @@ export function restoreSoundscaperRecoveryAlternatives(
 				note(`${entryPath}.activeId`, 'Restored the active playlist ID from its live timeline marker.', 'data-reset');
 			}
 			if (namedActive !== activePlaylist) {
-				note(`${entryPath}.playlists[${String(active)}].name`, 'Reset an invalid active playlist name.', 'data-reset');
+				note(`${entryPath}.playlists[${active}].name`, 'Reset an invalid active playlist name.', 'data-reset');
 			}
 			if (!Object.hasOwn(activePlaylist, 'state')) {
-				note(`${entryPath}.playlists[${String(active)}].state`, 'Restored the live timeline marker for the active playlist.', 'data-reset');
+				note(`${entryPath}.playlists[${active}].state`, 'Restored the live timeline marker for the active playlist.', 'data-reset');
 			}
 			if (playlists.length === 1) continue;
 			if (!availableSources) {
@@ -528,7 +528,7 @@ export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Re
 		if (!restored || id === raw.primarySequenceId) draft.primarySequenceId = id;
 	};
 	for (const [index, item] of empty.entries()) {
-		const path = `sequences[${String(index)}]`;
+		const path = `sequences[${index}]`;
 		const sequence = record(item);
 		const rate = record(sequence?.rate);
 		if (typeof sequence?.id === 'string' && !Object.hasOwn(sequence, 'dropFrame') && typeof rate?.num === 'number'

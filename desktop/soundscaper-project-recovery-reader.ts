@@ -163,7 +163,7 @@ function recoverySummaryVersion(database: DatabaseSync, statements: RecoveryStat
 	const temporarySchema = (statements.summaryTemporarySchema ??= database.prepare('PRAGMA temp.schema_version')).get()?.schema_version;
 	if (typeof row?.localChanges !== 'bigint' || typeof row.externalVersion !== 'bigint'
 		|| typeof row.schemaVersion !== 'bigint' || typeof temporarySchema !== 'number') return null;
-	return `${String(row.localChanges)}/${String(row.externalVersion)}/${String(row.schemaVersion)}/${String(temporarySchema)}`;
+	return `${row.localChanges}/${row.externalVersion}/${row.schemaVersion}/${temporarySchema}`;
 }
 
 function readRecoverySummaries(database: DatabaseSync, statements: RecoveryStatements): readonly ProjectRecoverySummary[] {

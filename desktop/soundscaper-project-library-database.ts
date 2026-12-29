@@ -159,8 +159,8 @@ export function initializeSoundscaperDesktopProjectLibraryDatabase(
 		(singleton, active, fencing_token, took_over) VALUES (1, 0, 0, 0)
 		`).run();
 		database.exec(`
-		PRAGMA application_id = ${String(DESKTOP_PROJECT_LIBRARY_APPLICATION_ID)};
-		PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION)};
+		PRAGMA application_id = ${DESKTOP_PROJECT_LIBRARY_APPLICATION_ID};
+		PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION};
 		COMMIT;
 		`);
 	} catch (error) {

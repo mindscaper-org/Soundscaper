@@ -37,10 +37,10 @@ export async function createForeignScapeCustodyFixture(sourceBytes, variant) {
 	if (!projectBytes || !manifestBytes) throw new Error('The Scape archive omitted bound project metadata.');
 	const sourceProject = JSON.parse(decoder.decode(projectBytes));
 	const manifest = JSON.parse(decoder.decode(manifestBytes));
-	const projectId = `soak-foreign-${String(variant >>> 0)}`;
+	const projectId = `soak-foreign-${variant >>> 0}`;
 	const project = createFramescaperProjectAssistance(
 		FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE,
-		{ ...sourceProject, id: projectId, title: `Foreign custody ${String(variant >>> 0)}` },
+		{ ...sourceProject, id: projectId, title: `Foreign custody ${variant >>> 0}` },
 	);
 	const foreignProjectBytes = encoder.encode(JSON.stringify(project));
 	manifest.project.schemaFamily = 'framescaper';

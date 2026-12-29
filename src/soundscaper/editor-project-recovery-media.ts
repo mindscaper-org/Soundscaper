@@ -85,7 +85,7 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 
 	function restoreSource(index: number): void {
 		const source = sources[index];
-		const path = `sources[${String(slots[index])}]`;
+		const path = `sources[${slots[index]}]`;
 		const candidate = record(source);
 		// Library reads and archive import use the source ID for verified audio without a saved key.
 		if (candidate?.kind === 'audio' && typeof candidate.id === 'string' && !Object.hasOwn(candidate, 'storageKey')

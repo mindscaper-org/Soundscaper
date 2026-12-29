@@ -313,7 +313,7 @@ async function openSession(
 			const completion = await launch.completion;
 			const forcedExit = terminated && completion.signal === 'SIGKILL';
 			if (completion.exitCode !== 0 && !forcedExit) failures.push(vampPeerChildCrash(
-				`The Vamp analyzer peer exited ${String(completion.exitCode)} (${completion.signal ?? 'no signal'}).`,
+				`The Vamp analyzer peer exited ${completion.exitCode} (${completion.signal ?? 'no signal'}).`,
 			));
 		} catch (error) {
 			failures.push(vampPeerChildCrash('The isolated Vamp peer completion failed.', error));

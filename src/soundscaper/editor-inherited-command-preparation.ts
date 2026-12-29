@@ -63,7 +63,7 @@ export function stripAudioFreezeRequirements(project: Data): void {
 	const requirements: readonly unknown[] = manifest.requirements;
 	let retained: unknown[] | undefined;
 	for (const [index, entry] of requirements.entries()) {
-		const requirement = dataRecord(entry, `project.featureRequirements.requirements[${String(index)}]`);
+		const requirement = dataRecord(entry, `project.featureRequirements.requirements[${index}]`);
 		if (requirement.featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze) retained ??= requirements.slice(0, index);
 		else retained?.push(requirement);
 	}

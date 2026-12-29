@@ -367,7 +367,7 @@ function projectVerifiedFreezes(
 		}
 		const baseId = `${soundscaperAudioTrackFreezeRequirementId(trackId)}clip`;
 		let clipId = baseId;
-		for (let index = 2; reservedClipIds.has(clipId); index += 1) clipId = `${baseId}-${String(index)}`;
+		for (let index = 2; reservedClipIds.has(clipId); index += 1) clipId = `${baseId}-${index}`;
 		reservedClipIds.add(clipId);
 		renderedClips.push(renderedFreezeClip(clipId, admission.freeze));
 		const projected: Record<string, unknown> = {
@@ -445,7 +445,7 @@ function createCurrentFreezeCheck(project: DataRecord, multiple: boolean) {
 function indexFreezeAdmissionSources(value: unknown, admission: FreezeAdmission): SourceIndex {
 	const selected: DataRecord[] = [];
 	for (const [index, entry] of arrayValue(value, 'project.sources').entries()) {
-		const source = dataRecord(entry, `project.sources[${String(index)}]`);
+		const source = dataRecord(entry, `project.sources[${index}]`);
 		if (typeof source.id === 'string' && admission.sourceBindings.has(source.id)) selected.push(source);
 	}
 	return exactRecordIdIndex(selected);
@@ -513,14 +513,14 @@ function exactRecordById(values: ReadonlyMap<unknown, DataRecord | null>, id: st
 function collectFrozenTracks(value: unknown): readonly DataRecord[] {
 	const tracks: DataRecord[] = [];
 	arrayValue(value, 'project.tracks').forEach((candidate, index) => {
-		const track = dataRecord(candidate, `project.tracks[${String(index)}]`);
+		const track = dataRecord(candidate, `project.tracks[${index}]`);
 		if (Object.hasOwn(track, 'audioFreeze')) tracks.push(track);
 	});
 	return tracks;
 }
 
 function dataArray(value: unknown, name: string): readonly DataRecord[] {
-	return arrayValue(value, name).map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`));
+	return arrayValue(value, name).map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
 function arrayValue(value: unknown, name: string): readonly unknown[] {

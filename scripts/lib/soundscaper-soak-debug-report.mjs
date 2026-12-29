@@ -13,7 +13,7 @@ export async function readSoundscaperSoakJournal(path) {
 	const events = [];
 	let truncatedFinalLine = false;
 	for (const [index, line] of lines.entries()) {
-		if (!line) throw new TypeError(`Soak-debug journal line ${String(index + 1)} is empty.`);
+		if (!line) throw new TypeError(`Soak-debug journal line ${index + 1} is empty.`);
 		try {
 			const event = JSON.parse(line);
 			validateJournalEvent(event, index + 1);

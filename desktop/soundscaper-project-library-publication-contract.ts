@@ -207,7 +207,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		!sameSoundscaperDesktopProjectLibraryTransferBody(descriptor, expectedBodies[index]!)
 	))) throw new Error('Soundscaper desktop baseline publication requires content-addressed freeze bodies');
 	const entryId = current?.id ?? newEntryId;
-	const projectRelativeFile = `${entryId}/${String(project.revision)}-${projectSha256}.json`;
+	const projectRelativeFile = `${entryId}/${project.revision}-${projectSha256}.json`;
 	const projectRow = {
 		id: entryId,
 		projectId,

@@ -61,9 +61,9 @@ function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresse
 		envelopeCount += 1;
 		const address = { kind: 'strip', strip, parameterId: 'gain' } as const;
 		if (suppliedAddresses.has(canonicalParameterAddressKey(address))) return;
-		const id = `imported-volume:${String(envelopeCount)}`;
+		const id = `imported-volume:${envelopeCount}`;
 		const points = owner.envelope.map((point, index) => ({
-			id: `${id}:${String(index + 1)}`, position: point.frame, value: owner.gain * point.value,
+			id: `${id}:${index + 1}`, position: point.frame, value: owner.gain * point.value,
 		}));
 		// A legacy envelope ramps from unity when its first point is after zero.
 		if (points[0]!.position > 0) points.unshift({ id: `${id}:start`, position: 0, value: owner.gain });

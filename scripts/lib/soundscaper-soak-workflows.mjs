@@ -237,7 +237,7 @@ async function foreignProjectCustody(page, target, outputDirectory, variant, res
 	const source = await exportProject(page, editor, target, outputDirectory);
 	const foreign = await createForeignScapeCustodyFixture(source, variant);
 	await editor.locator('[data-aup4-input]').setInputFiles({
-		name: `framescaper-custody-${String(variant >>> 0)}.fscape`,
+		name: `framescaper-custody-${variant >>> 0}.fscape`,
 		mimeType: 'application/vnd.soundscaper.scape+zip', buffer: foreign.archive,
 	});
 	await page.locator('[data-audio-editor][data-project-id^="opaque-project-"]').waitFor({ timeout: 30_000 });
@@ -300,7 +300,7 @@ async function persistentDeliveryRecovery(page, target, outputDirectory, variant
 	await chooseMenu(page, editor, 'File', 'Save project');
 	await waitForOutput(outputDirectory, previousOutputs, '.sscape', 60_000);
 	await waitForSaved(editor);
-	const presetName = `Soak WAV ${String(variant >>> 0)}`;
+	const presetName = `Soak WAV ${variant >>> 0}`;
 	await chooseMenu(page, editor, 'File', 'Export audio');
 	const exportDialog = page.getByRole('dialog', { name: 'Export audio', exact: true });
 	await exportDialog.waitFor({ state: 'visible' });

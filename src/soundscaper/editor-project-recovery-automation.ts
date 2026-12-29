@@ -76,7 +76,7 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 		}
 		if (byId.get(lane.id) !== lane || !byAddress.get(addressKey) || !admit({ ...lane, segments: repaired })) return false;
 		if (missingSegments) note(`${path}.segments`, 'Restored the missing segment list from the saved points and parameter.');
-		for (const index of reset) note(`${path}.segments[${String(index)}]`, 'Reset an invalid automation segment to its parameter default.');
+		for (const index of reset) note(`${path}.segments[${index}]`, 'Reset an invalid automation segment to its parameter default.');
 		return true;
 	};
 }

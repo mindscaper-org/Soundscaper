@@ -4,7 +4,7 @@ import { deterministicAvMedia } from '../../tests/browser/fixtures/deterministic
 
 export function createShortSoakTone(variant) {
 	return toneWav({
-		name: `soak-tone-${String(variant >>> 0)}.wav`,
+		name: `soak-tone-${variant >>> 0}.wav`,
 		frequency: 220 + (variant % 440), frameCount: 12_000, channelCount: 1,
 	});
 }
@@ -12,7 +12,7 @@ export function createShortSoakTone(variant) {
 /** Decodes beyond the editor's 32 MiB resident-source ceiling. */
 export function createStreamedSoakTone(variant) {
 	return toneWav({
-		name: `soak-stream-${String(variant >>> 0)}.wav`,
+		name: `soak-stream-${variant >>> 0}.wav`,
 		frequency: 330 + (variant % 220), frameCount: 90 * 48_000, channelCount: 2,
 	});
 }

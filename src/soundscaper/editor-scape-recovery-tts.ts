@@ -79,7 +79,7 @@ export function createTtsSourceDigestRecovery(original: DataRecord) {
 				if (typeof source?.id !== 'string' || !available.has(source.id)) return value;
 				const digest = verifiedScripts.get(source.id);
 				if (!digest || digest !== verifiedAudioDigest(source.id)) return value;
-				const change = Object.freeze({ path: `sources[${String(index)}].contentSha256`, reasonCode: 'data-reset' as const,
+				const change = Object.freeze({ path: `sources[${index}].contentSha256`, reasonCode: 'data-reset' as const,
 					reason: 'Restored the missing audio fingerprint from the verified PCM and its saved speech script.' });
 				restorations.set(source.id, { digest, change });
 				return { ...source, contentSha256: digest };

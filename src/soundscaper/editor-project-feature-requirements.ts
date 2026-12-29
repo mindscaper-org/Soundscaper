@@ -83,7 +83,7 @@ function reconcileFreezeRequirements(
 	for (const [index, candidate] of manifest.requirements.entries()) {
 		const requirement = dataRecord(
 			candidate,
-			`project feature requirement ${String(index)}`,
+			`project feature requirement ${index}`,
 		) as unknown as ProjectFeatureRequirement;
 		const owned = typeof requirement.id === 'string'
 			&& requirement.id.startsWith(SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX);
@@ -229,7 +229,7 @@ function expectedFreezeRequirements(project: DataRecord): readonly ProjectFeatur
 	const requirements: ProjectFeatureRequirement[] = [];
 	const derivedSourceIds = new Set<string>();
 	for (const [index, candidate] of tracks.entries()) {
-		const track = dataRecord(candidate, `project.tracks[${String(index)}]`);
+		const track = dataRecord(candidate, `project.tracks[${index}]`);
 		if (!Object.hasOwn(track, 'audioFreeze')) continue;
 		if (track.type !== 'audio') throw new RangeError('Only an audio track may own audioFreeze.');
 		const trackId = stableId(track.id, 'frozen audio track');
@@ -352,7 +352,7 @@ function sameRequirement(left: ProjectFeatureRequirement, right: ProjectFeatureR
 
 function dataArray(value: unknown, name: string): readonly DataRecord[] {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
-	return value.map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`));
+	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
 function dataRecord(value: unknown, name: string): DataRecord {

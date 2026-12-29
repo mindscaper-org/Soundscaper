@@ -414,7 +414,7 @@ function projectRow(
 	const projectRevision = nonNegative(row.projectRevision, 'project revision');
 	const sha256Value = digest(row.sha256, 'project');
 	const byteLength = positive(row.byteLength, 'project byte length');
-	if (row.metadataFile !== `${id}/${String(projectRevision)}-${sha256Value}.json`) {
+	if (row.metadataFile !== `${id}/${projectRevision}-${sha256Value}.json`) {
 		throw new Error('The Soundscaper desktop  project row has invalid document geometry.');
 	}
 	if (typeof row.name !== 'string' || !row.name.trim()) throw new TypeError('The project name is invalid.');

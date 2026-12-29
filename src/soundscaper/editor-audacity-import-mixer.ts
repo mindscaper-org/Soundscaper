@@ -85,7 +85,7 @@ function applyImportedBusRoutes(mixer: MixerGraphV21, routes: readonly Dawprojec
 		if (routed.has(source.id)) normalizeMixerGraphV21({ ...mixer, edges });
 		routed.add(source.id);
 		if (edges.length + route.sends.length > MIXER_GRAPH_V21_MAX_ITEMS) {
-			throw new RangeError(`mixerGraphV21.edges requires 0 through ${String(MIXER_GRAPH_V21_MAX_ITEMS)} entries.`);
+			throw new RangeError(`mixerGraphV21.edges requires 0 through ${MIXER_GRAPH_V21_MAX_ITEMS} entries.`);
 		}
 		const destination = route.groupId === null ? { kind: 'master' as const }
 			: { kind: 'mixer-node' as const, id: route.groupId };
@@ -95,7 +95,7 @@ function applyImportedBusRoutes(mixer: MixerGraphV21, routes: readonly Dawprojec
 		}
 		for (const [index, send] of route.sends.entries()) {
 			edges.push({
-				id: `imported-bus-send:${source.id}:${String(index)}`, kind: 'send',
+				id: `imported-bus-send:${source.id}:${index}`, kind: 'send',
 				source: { kind: 'mixer-node', id: source.id },
 				destination: { kind: 'mixer-node', id: send.sendId },
 				position: send.position, level: send.level, enabled: true,
@@ -127,7 +127,7 @@ function applyImportedTrackSendTaps(mixer: MixerGraphV21, taps: readonly TrackSe
 		for (const { index, level, position } of matching) {
 			if (level === undefined) continue;
 			// Automation addresses the original tap ordinal, including positional taps.
-			authored[index] = { ...edge, id: `imported-track-send:${String(index)}`, level, position };
+			authored[index] = { ...edge, id: `imported-track-send:${index}`, level, position };
 			replaced = true;
 		}
 		return replaced ? [] : [{ ...edge, position: matching[0]!.position }];

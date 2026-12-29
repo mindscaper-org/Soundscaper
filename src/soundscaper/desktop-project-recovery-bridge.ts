@@ -13,7 +13,7 @@ export interface SoundscaperDesktopProjectRecoveryBridge {
 }
 
 export function soundscaperDesktopRecoveryCandidateKey(projectId: string, revision: number): string {
-	return `desktop:${projectId}:${String(revision)}`;
+	return `desktop:${projectId}:${revision}`;
 }
 
 /** The separate read-only capability does not weaken normal project bundle admission. */

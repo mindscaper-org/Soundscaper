@@ -152,7 +152,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 			catch (error) { closeFailed = true; closeError = error; }
 			if (operationFailed && closeFailed) throw new AggregateError(
 				[operationError, closeError],
-				`The isolated professional scan and shutdown both failed; scan-completed=${String(scanCompleted)}.`,
+				`The isolated professional scan and shutdown both failed; scan-completed=${scanCompleted}.`,
 				{ cause: operationError },
 			);
 			if (operationFailed) throw operationError;
@@ -376,8 +376,8 @@ async function openSession(
 		try {
 			const completion = await launch.completion;
 			if (completion.exitCode !== 0) failures.push(new Error(
-				`The isolated professional peer exited ${String(completion.exitCode)}; `
-				+ `signal=${completion.signal ?? 'none'}; close-acknowledged=${String(closeAcknowledged)}.`,
+				`The isolated professional peer exited ${completion.exitCode}; `
+				+ `signal=${completion.signal ?? 'none'}; close-acknowledged=${closeAcknowledged}.`,
 			));
 		} catch (error) { failures.push(error); }
 		try { await snapshot.dispose(); }
@@ -385,7 +385,7 @@ async function openSession(
 		if (failures.length === 1) throw failures[0];
 		if (failures.length > 1) throw new AggregateError(
 			failures,
-			`The isolated professional peer close phases failed; close-acknowledged=${String(closeAcknowledged)}.`,
+			`The isolated professional peer close phases failed; close-acknowledged=${closeAcknowledged}.`,
 			{ cause: failures[0] },
 		);
 	};

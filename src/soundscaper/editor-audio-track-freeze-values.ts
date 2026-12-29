@@ -4,7 +4,7 @@ export type DataRecord = Readonly<Record<string, unknown>>;
 
 export function exactRecordById(values: readonly unknown[], id: string, name: string): DataRecord {
 	const matches = dataArray(values, name).filter((value, index) => (
-		stableId(ownData(value, 'id', `${name}[${String(index)}]`), `${name}[${String(index)}]`) === id
+		stableId(ownData(value, 'id', `${name}[${index}]`), `${name}[${index}]`) === id
 	));
 	if (matches.length !== 1) throw new ReferenceError(`${name} ${id} must exist exactly once.`);
 	return matches[0]!;
@@ -12,7 +12,7 @@ export function exactRecordById(values: readonly unknown[], id: string, name: st
 
 export function dataArray(value: unknown, name: string): readonly DataRecord[] {
 	return Object.freeze(denseArraySnapshot(value, name)
-		.map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`)));
+		.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`)));
 }
 
 export function arrayValue(value: unknown, name: string): readonly unknown[] {
@@ -84,10 +84,10 @@ function denseArraySnapshot(value: unknown, name: string): readonly unknown[] {
 		try {
 			descriptor = Object.getOwnPropertyDescriptor(value, String(index));
 		} catch {
-			throw new TypeError(`${name}[${String(index)}] must be an own data property.`);
+			throw new TypeError(`${name}[${index}] must be an own data property.`);
 		}
 		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
-			throw new TypeError(`${name}[${String(index)}] must be an own data property.`);
+			throw new TypeError(`${name}[${index}] must be an own data property.`);
 		}
 		result.push(descriptor.value);
 	}

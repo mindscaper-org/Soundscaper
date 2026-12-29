@@ -86,7 +86,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	raw.sources = sources.filter((source, index) => {
 		const candidate = record(source);
 		const sourceId = candidate?.id;
-		const path = `sources[${String(index)}]`;
+		const path = `sources[${index}]`;
 		if (candidate && typeof sourceId === 'string' && availableSourceIds.has(sourceId)) {
 			// Clips name only an ID. Proof of one conflicting body cannot identify the intended source.
 			if (ambiguousIds.has(sourceId)) {
@@ -133,7 +133,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		if (!track) return value;
 		const result = { ...track };
 		if (Object.hasOwn(result, 'clipIds')) result.clipIds = references(result.clipIds, clipIds);
-		if (Object.hasOwn(result, 'effects')) result.effects = repairEffects(result.effects, `tracks[${String(index)}].effects`, note);
+		if (Object.hasOwn(result, 'effects')) result.effects = repairEffects(result.effects, `tracks[${index}].effects`, note);
 		return result;
 	});
 	const master = record(raw.master);
@@ -146,7 +146,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
 	const noteRepairedSequenceNames = (slots: readonly number[]): void => {
-		for (const index of slots) note(`sequences[${String(index)}].name`, 'Restored a missing sequence name from its stable ID.');
+		for (const index of slots) note(`sequences[${index}].name`, 'Restored a missing sequence name from its stable ID.');
 	};
 	const repairedSequenceNames = repairSoundscaperRecoverySequenceNames(original, available);
 	if (repairedSequenceNames) {
@@ -157,18 +157,18 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const freezeMetadataRepairs = inferSoundscaperRecoveryFreezeMetadata(original, hasVerifiedAudio);
 	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, freezeMetadataRepairs);
 	if (repairedFreeze) {
-		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
+		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${index}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
 	}
 	const trackTypeInference = createSoundscaperRecoveryTrackTypeInference(original, hasVerifiedAudio, mediaEvidence?.verifiedVideoOriginals);
 	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, trackTypeInference);
 	if (repairedTrackTypes) {
-		for (const { index, reason } of repairedTrackTypes.edits) note(`tracks[${String(index)}].type`, reason);
+		for (const { index, reason } of repairedTrackTypes.edits) note(`tracks[${index}].type`, reason);
 		return report(original, repairedTrackTypes.project, changes);
 	}
 	const repairedLanes = repairSoundscaperRecoveryMediaLanes(original, raw.sources, hasVerifiedAudio);
 	if (repairedLanes) {
-		for (const index of repairedLanes.slots) note(`tracks[${String(index)}].laneGroupId`, 'Restored the missing media lane group from its verified linked clips.');
+		for (const index of repairedLanes.slots) note(`tracks[${index}].laneGroupId`, 'Restored the missing media lane group from its verified linked clips.');
 		return report(original, repairedLanes.project, changes);
 	}
 	const repairedVideoClips = mediaEvidence?.verifiedVideoOriginals.size
@@ -177,7 +177,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const noteRepairedVideoOwnership = (repairs: readonly SoundscaperRecoveryVideoClipRepair[], accepted?: ReadonlySet<string>): void => {
 		for (const { index, clip, fields } of repairs) {
 			if (accepted && !accepted.has(clip.id)) continue;
-			for (const field of fields) note(`clips[${String(index)}].${field}`, field === 'kind'
+			for (const field of fields) note(`clips[${index}].${field}`, field === 'kind'
 				? 'Restored the missing picture kind from its verified original and saved video track.'
 				: 'Restored the missing picture sequence from its saved track ownership.');
 		}
@@ -196,7 +196,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const completePictureProject = completeVideoRepair ?? jointPictureRepair?.project;
 	if (completePictureProject) {
 		noteRepairedVideoOwnership(repairedVideoClips);
-		for (const { index, reason } of jointPictureRepair?.edits ?? []) note(`tracks[${String(index)}].type`, reason);
+		for (const { index, reason } of jointPictureRepair?.edits ?? []) note(`tracks[${index}].type`, reason);
 		return report(original, completePictureProject, changes);
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
@@ -269,7 +269,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			? createNativeBodyKindRepair(items, mediaEvidence) : null;
 		let byId: ReadonlyMap<unknown, RecordValue | null> | undefined;
 		for (const [index, item] of items.entries()) {
-			const path = `${field}[${String(index)}]`;
+			const path = `${field}[${index}]`;
 			const append = (value: unknown, reportFailure = true): boolean => attempt(path, draft => {
 				draft[field] = [...values(draft[field]), value];
 			}, false, reportFailure);
@@ -328,7 +328,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		const repairedFolders = repairSoundscaperRecoveryFolderPresentation(raw.trackFolders);
 		if (repairedFolders && admitHierarchy(repairedFolders.folders)) {
 			admittedHierarchy = true;
-			for (const { index, field, reason } of repairedFolders.resets) note(`trackFolders[${String(index)}].${field}`, reason);
+			for (const { index, field, reason } of repairedFolders.resets) note(`trackFolders[${index}].${field}`, reason);
 		}
 	}
 	if (!admittedHierarchy) {
@@ -341,7 +341,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		const repairedMixer = repairedLevels?.mixer ?? repairedRacks?.mixer;
 		if (repairedMixer && attempt('mixer', draft => { draft.mixer = repairedMixer; }, false, false)) {
 			for (const { path, reason } of repairedRacks?.omissions ?? []) note(path, reason, 'effect-removed');
-			for (const index of repairedLevels?.resetLevels ?? []) note(`mixer.edges[${String(index)}].level`, 'Reset an invalid route level to its default.');
+			for (const index of repairedLevels?.resetLevels ?? []) note(`mixer.edges[${index}].level`, 'Reset an invalid route level to its default.');
 		} else {
 			attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
 		}
@@ -405,7 +405,7 @@ function repairMixerRacks(value: unknown, schemaVersion: MixerGraphV21['schemaVe
 					normalizeMixerGraphV21({ ...envelope, [field]: [{ ...emptyStrip, effects: [effect] }] });
 					return true;
 				} catch (error) {
-					const path = `mixer.${field}[${String(index)}].effects[${String(effectIndex)}]`;
+					const path = `mixer.${field}[${index}].effects[${effectIndex}]`;
 					const message = error instanceof Error ? error.message.replace(`mixerGraphV21.${field}[0].effects[0]`, path) : String(error);
 					omissions.push({ path, reason: `Removed an invalid effect: ${message}` });
 					return false;
@@ -495,7 +495,7 @@ function repairEffects(value: unknown, path: string, note: (path: string, reason
 	const result: unknown[] = [];
 	const ids = new Set<string>();
 	for (const [index, effect] of values(value).entries()) {
-		const slot = `${path}[${String(index)}]`;
+		const slot = `${path}[${index}]`;
 		const id = record(effect)?.id;
 		if (typeof id === 'string' && ids.has(id)) {
 			note(slot, `Removed an invalid effect: ${path} cannot contain duplicate IDs: ${id}.`, 'effect-removed');
@@ -516,7 +516,7 @@ function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', availab
 	note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
 	return values(value).filter((value, index) => {
 		const clip = record(value);
-		const item = `${path}[${String(index)}]`;
+		const item = `${path}[${index}]`;
 		if (typeof clip?.sourceId !== 'string' || !available.has(clip.sourceId)) {
 			note(item, 'Removed a clip whose media is unavailable.', path === 'clips' ? 'clip-media-unavailable' : 'bin-media-unavailable');
 			return false;

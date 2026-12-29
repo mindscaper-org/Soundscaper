@@ -178,7 +178,7 @@ function normalizeRequest(value: unknown): Readonly<ControllerTrackDuplicateRequ
 		const mapping = plainExactRecord(
 			entry,
 			EFFECT_MAPPING_FIELDS,
-			`track duplicate effect mapping ${String(index)}`,
+			`track duplicate effect mapping ${index}`,
 		)
 		return Object.freeze({
 			sourceId: storedId(mapping.sourceId, 'track duplicate source effect ID'),
@@ -246,7 +246,7 @@ function denseArray(value: unknown, name: string): readonly unknown[] {
 		const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
 		if (!descriptor) throw new TypeError(`${name} must be dense.`)
 		if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
-			throw new TypeError(`${name}[${String(index)}] must be an own enumerable data property.`)
+			throw new TypeError(`${name}[${index}] must be an own enumerable data property.`)
 		}
 	}
 	if (Reflect.ownKeys(value).some((key) => {
@@ -288,11 +288,11 @@ function trackEffectIds(track: Readonly<Record<string, unknown>>, name: string):
 	const effects = denseArray(track.effects, `${name}.effects`)
 	return effects.map((value, index) => {
 		if (!value || typeof value !== 'object' || Array.isArray(value)) {
-			throw new TypeError(`${name}.effects[${String(index)}] must be a record.`)
+			throw new TypeError(`${name}.effects[${index}] must be a record.`)
 		}
 		return storedId(
 			(value as Readonly<Record<string, unknown>>).id,
-			`${name}.effects[${String(index)}].id`,
+			`${name}.effects[${index}].id`,
 		)
 	})
 }

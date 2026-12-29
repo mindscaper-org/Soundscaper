@@ -205,7 +205,7 @@ async function launchDesktopRuntimeImplementation({
 		`--soundscaper-soak-debug-app-data=${join(profile, 'application-data')}`,
 		`${SOAK_DEBUG_OUTPUT_DIRECTORY_PREFIX}${resolve(outputDirectory)}`,
 		'--remote-debugging-address=127.0.0.1',
-		`--remote-debugging-port=${String(port)}`,
+		`--remote-debugging-port=${port}`,
 		SOAK_DEBUG_FLAG,
 	], { env: launch.environment, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 	let output = '';

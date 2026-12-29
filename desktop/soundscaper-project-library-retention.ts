@@ -446,7 +446,7 @@ function reclamationPath(
 }
 
 function revisionKey(projectId: string, revision: number): string {
-	return `${projectId}\0${String(revision)}`;
+	return `${projectId}\0${revision}`;
 }
 
 function transaction<Result>(database: DatabaseSync, operation: () => Result): Result {

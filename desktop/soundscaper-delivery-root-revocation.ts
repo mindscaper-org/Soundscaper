@@ -21,7 +21,7 @@ export class SoundscaperDeliveryRootRevocation {
 	async revoke(grantId: string): Promise<boolean> {
 		const root = this.#runtime.roots.read(grantId);
 		if (!root) return false;
-		const authorization = `${root.grantId}:${String(root.authorizedAtMs)}`;
+		const authorization = `${root.grantId}:${root.authorizedAtMs}`;
 		const pending = this.#pending.get(authorization);
 		if (pending) {
 			await pending;
