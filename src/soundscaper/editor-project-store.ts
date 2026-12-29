@@ -6,7 +6,6 @@ import { LinkedOriginalProjectReachabilityRepository } from '../common/editor/st
 import { LinkedOriginalStartupReconciliationRepository } from '../common/editor/storage/linked-original-startup-reconciliation-repository.ts'
 import {
 	createStorageRepositories,
-	type StorageRepositories,
 	type StorageRepositoryFactory,
 } from '../common/editor/storage/repositories.ts'
 import type { StorageRepositoryPort } from '../common/editor/storage/repository-port.ts'
@@ -85,7 +84,7 @@ function soundscaperRepositoryFactory(
 			linkedOriginalStartupReconciliation: new LinkedOriginalStartupReconciliationRepository(port, {
 				validateProject: validateSoundscaperProject,
 			}),
-		}) as StorageRepositories
+		})
 	}
 }
 
@@ -109,5 +108,5 @@ function copyCreationOptions(value: unknown): AudioEditorProjectStoreOptions {
 		}
 		output[key] = descriptor.value
 	}
-	return output as AudioEditorProjectStoreOptions
+	return output
 }

@@ -451,5 +451,5 @@ function snapshotPresentation(value: unknown): SoundscaperAudioEditorControllerP
 	if (output.confirmFileSizeWarning !== undefined && typeof output.confirmFileSizeWarning !== 'function') {
 		throw new TypeError('Soundscaper file size confirmation must be a function.');
 	}
-	return output as SoundscaperAudioEditorControllerPresentation;
+	return output;
 }

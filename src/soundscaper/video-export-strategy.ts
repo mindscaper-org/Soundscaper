@@ -57,7 +57,7 @@ interface ExportAuthority {
 
 const DEFAULT_DEPENDENCIES: SoundscaperVideoExportStrategyDependencies = Object.freeze({
 	encodeOffline: encodeVideoKeyframeOfflineVideo,
-	encodeOfflineToSink: encodeVideoKeyframeOfflineVideoToSink as OfflineSinkEncoder,
+	encodeOfflineToSink: encodeVideoKeyframeOfflineVideoToSink,
 });
 
 /** Retained desktop-only factory for older controller compositions. */
@@ -153,7 +153,7 @@ export function createSoundscaperVideoExportStrategy(
 				}, plan, EXPORT_ERRORS);
 			}
 			const result = await dependencies.encodeOfflineToSink(
-				offlineRequest(request, plan), sink as FfmpegOutputSink<unknown>,
+				offlineRequest(request, plan), sink,
 			);
 			return projectVideoExportSinkResult(result, plan, EXPORT_ERRORS) as ProductVideoExportSinkOutput<Output>;
 		},

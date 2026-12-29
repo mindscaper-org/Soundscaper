@@ -54,7 +54,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			requiredVideoSourceIds: Object.freeze(
 				features.videoRenderedFallback ? [features.videoRenderedFallback.sourceId] : [],
 			),
-		}) as PlaybackProjectProjection<Project>
+		})
 	}
 
 	// Playback and export are the same render: delivery reapplies the exact

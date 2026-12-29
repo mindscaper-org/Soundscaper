@@ -236,7 +236,7 @@ function createExtensionNode(
 		attribute('instance-count', 'int', states.length),
 		attribute('body-count', 'int', bodies.length),
 		attribute('total-body-bytes', 'long-long', totalBytes),
-	], content) as AudacityNode
+	], content)
 }
 
 function parseExtensionNode(node: AudacityNode): Readonly<{

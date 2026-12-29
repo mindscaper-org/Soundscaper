@@ -76,7 +76,7 @@ function buildSoundscaperVideoKeyframeExportPlan(
 		runtimeProject = selected !== runtimeProject && isRuntimeProjectProjection(runtimeProject)
 			? brandRuntimeProjectProjection(selected as RuntimeClipProject) : selected;
 	}
-	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project') as never);
+	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project'));
 	const inventory = createVideoKeyframeExportInventory({
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,
 	}, { allowEmptyPicture: true });
@@ -115,10 +115,10 @@ function resolveSoundscaperCanvas(
 		if (canvas.referenceClipId === null || canvas.referenceSourceId === null) {
 			throw new RangeError('Video keyframe export range has no visible video clip.');
 		}
-		return { ...canvas, referenceClipId: null, referenceSourceId: null } as ExactCanvas;
+		return { ...canvas, referenceClipId: null, referenceSourceId: null };
 	}
 	const canvasProject = activePictureCanvasProject(project, inventory, options);
-	return resolveExactVideoExportCanvas(canvasProject, options) as ExactCanvas;
+	return resolveExactVideoExportCanvas(canvasProject, options);
 }
 
 function activePictureCanvasProject(

@@ -228,7 +228,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			requiredAudioSourceIds: Object.freeze([
 				...new Set([...result.requiredAudioSourceIds, ...projection.sourceIds]),
 			]),
-		}) as Result;
+		});
 	}
 
 	function admitVerifiedFreeze(request: VerifiedSoundscaperAudioTrackFreeze): () => void {

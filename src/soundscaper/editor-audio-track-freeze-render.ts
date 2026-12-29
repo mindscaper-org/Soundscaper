@@ -10,7 +10,7 @@ import { prepareAutomationLaneForSchedulingV21 } from '../common/editor/automati
 import { clipNeedsTimePitchRender } from '../common/editor/clip-time-pitch-cache.js';
 import { createStoredChunkProvider, SOURCE_CHUNK_FRAMES } from '../common/editor/controller/source/source-audio.ts';
 import { soundscaperFreezeTailFrames } from './editor-audio-track-freeze-tail.ts';
-import { audioBufferChannels, type PlanarPcm } from '../common/editor/engine/buffer-math.ts';
+import { audioBufferChannels } from '../common/editor/engine/buffer-math.ts';
 import { compileProjectPathPdcPlanV21 } from '../common/editor/engine/project-path-pdc-plan-v21.ts';
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import type { EngineSourceResolver } from '../common/editor/engine/types.ts';
@@ -167,14 +167,14 @@ export async function renderFreezeBody(
 		}
 		for (const clip of clips) {
 			if (clip.warpMap != null || !clipNeedsTimePitchRender(clip)) continue;
-			const resolved = options.sourceResolver?.(clip as never, {
-				project: renderProject as never, sources: new Map(), defaultBuffer: null,
+			const resolved = options.sourceResolver?.(clip, {
+				project: renderProject, sources: new Map(), defaultBuffer: null,
 			});
 			if (!resolved) {
 				throw new Error(`The time/pitch render for clip ${String(clip.id)} is unavailable for freeze.`);
 			}
 		}
-		engine.loadProject(renderProject as never, new Map(), { chunkSources: providers });
+		engine.loadProject(renderProject, new Map(), { chunkSources: providers });
 		const rendered = await engine.renderTrack(request.trackId, {
 			startFrame: request.renderStartFrame,
 			endFrame: laneEndFrame,
@@ -188,7 +188,7 @@ export async function renderFreezeBody(
 		});
 		throwIfAborted(request.signal);
 		assertCurrentSoundscaperFreezeProject(controller, ticket);
-		const output = audioBufferChannels(rendered as AudioBuffer | PlanarPcm);
+		const output = audioBufferChannels(rendered);
 		if (output.length !== renderProject.masterChannels || output.some(channel => channel.length !== request.renderFrameCount)
 			|| ('sampleRate' in rendered && rendered.sampleRate !== request.sampleRate)) {
 			throw new RangeError('The offline freeze renderer returned unexpected PCM geometry.');
@@ -214,8 +214,8 @@ function assertFreezeRackWidth(project: DataRecord, track: DataRecord, clips: re
 	const trackId = String(track.id);
 	const masterChannels = Number(project.masterChannels);
 	const selected = { ...project, tracks: [track], clips, sources };
-	const declared = resolveTerminalChannelWidths(selected as never, masterChannels).tracks.get(trackId);
-	if (declared !== undefined && rackEffectChannelCount(selected as never, 'track', trackId) !== declared) {
+	const declared = resolveTerminalChannelWidths(selected, masterChannels).tracks.get(trackId);
+	if (declared !== undefined && rackEffectChannelCount(selected, 'track', trackId) !== declared) {
 		throw new RangeError('Freeze requires matching track and effect channel widths. Render to a matching-width track first.');
 	}
 	return declared ?? masterChannels;

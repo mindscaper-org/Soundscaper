@@ -41,7 +41,7 @@ export async function createSoundscaperEditorProjectEnvironment(
 ): Promise<Readonly<SoundscaperEditorProjectEnvironment>> {
 	const options = snapshotOptions(optionsValue);
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const store = runtime.createProjectStore(options.storeOptions ?? {}) as AudioEditorProjectStore;
+	const store = runtime.createProjectStore(options.storeOptions ?? {});
 	try {
 		await store.ready();
 		if (!store.getStatus?.()?.persistent) {

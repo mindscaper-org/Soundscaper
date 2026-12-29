@@ -168,7 +168,7 @@ function enumValue<const Values extends readonly string[]>(
 	if (typeof value !== 'string' || !(values as readonly string[]).includes(value)) {
 		throw new TypeError(`A native ${label} is unsupported.`)
 	}
-	return value as Values[number]
+	return value
 }
 
 function opaqueId(value: unknown, label: string): string {

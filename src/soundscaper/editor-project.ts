@@ -192,7 +192,7 @@ function createFolderAwareDefaultMixerGraph(project: Record<string, unknown>): M
 	const tracks = recordArray(project.tracks, 'project.tracks')
 		.filter((track) => track.type === 'audio')
 	const masterChannels = Number(project.masterChannels)
-	const trackWidths = resolveTerminalChannelWidths(project as never, masterChannels).tracks
+	const trackWidths = resolveTerminalChannelWidths(project, masterChannels).tracks
 	const base = createDefaultMixerGraphV21(tracks.map((track) => ({
 		id: String(track.id),
 		channelCount: trackWidths.get(String(track.id)) ?? masterChannels,

@@ -355,7 +355,7 @@ function applyMasteringSequenceTree(draft: Record<string, unknown>, command: Aud
 	if (typeof handler !== 'function') {
 		throw new RangeError(`Unknown mastering-sequence command ${command.type}.`);
 	}
-	handler(draft as never, command as never);
+	handler(draft, command as never);
 }
 
 function applyInheritedCommand(

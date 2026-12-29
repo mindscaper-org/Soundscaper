@@ -55,7 +55,7 @@ export function snapshotSoundscaperProjectFoundationCommand(command: AudioEditor
 	return snapshotInertEditorCommand(
 		command,
 		'Soundscaper command',
-	) as AudioEditorCommand;
+	);
 }
 /**
  * Apply one baseline transaction. Shared editorial commands use the common
@@ -184,7 +184,7 @@ export function soundscaperProjectForFoundationCommandConsumers(
 	validateSoundscaperProject(projectValue);
 	return projectForCommandConsumers(
 		projectValue as SoundscaperProject & Record<string, unknown>,
-	) as Record<string, unknown>;
+	);
 }
 
 function elevateInheritedCommandResult(
@@ -273,10 +273,10 @@ function reconcileGraphAfterInheritedCommand(
 	const outputs = previous.outputs.map((output) => output.role === 'main'
 		? { ...output, channelCount: masterChannels }
 		: output);
-	const trackWidths = resolveTerminalChannelWidths(project as never, masterChannels).tracks;
+	const trackWidths = resolveTerminalChannelWidths(project, masterChannels).tracks;
 	const previousMasterChannels = Number(previousProject.masterChannels);
 	const previousTrackWidths = retainsTrackWidths ? trackWidths : resolveTerminalChannelWidths(
-		previousProject as never,
+		previousProject,
 		previousMasterChannels,
 	).tracks;
 	// A group the removed folder owned goes with it. The graph is rebuilt from the

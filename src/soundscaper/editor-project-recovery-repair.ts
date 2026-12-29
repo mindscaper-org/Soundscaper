@@ -334,7 +334,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	if (!admittedHierarchy) {
 		attempt('trackFolders, sequences', (draft) => {
 			restoreHierarchy(draft);
-			draft.mixer = createSoundscaperProject({ ...draft, mixer: undefined, tracks: values(draft.tracks) as RecordValue[] }).mixer;
+			draft.mixer = createSoundscaperProject({ ...draft, mixer: undefined, tracks: values(draft.tracks) }).mixer;
 		});
 		const repairedRacks = repairMixerRacks(raw.mixer, project.mixer.schemaVersion);
 		const repairedLevels = repairMixerRouteLevels(repairedRacks?.mixer ?? raw.mixer, project.mixer);
@@ -479,7 +479,7 @@ function rebuildRelations(draft: RecordValue): void {
 	draft.sequences = sequences;
 	const factory = createSoundscaperProject({
 		id: String(draft.id), sampleRate: Number(draft.sampleRate), masterChannels: Number(draft.masterChannels),
-		tracks, sources: values(draft.sources) as RecordValue[], clips: values(draft.clips) as RecordValue[],
+		tracks, sources: values(draft.sources), clips: values(draft.clips),
 		sequences, primarySequenceId: primaryId,
 		tempo: record(draft.tempo) ?? {}, tempoMap: draft.tempoMap, signatureMap: draft.signatureMap,
 	});

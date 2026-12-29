@@ -130,8 +130,7 @@ export function createSoundscaperDesktopProjectStoreAdapter<Store extends Sounds
 	return new Proxy(localStore, proxyHandler(
 		profileValue, localStore, renderer,
 		lifecycle as SoundscaperDesktopProjectStoreLocal['linkedOriginalStoreService'],
-	)) as
-		SoundscaperDesktopProjectStoreAdapter<Store>;
+	));
 }
 
 function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
@@ -404,7 +403,7 @@ function loadOptions(value: unknown): Readonly<{ revision?: number; signal?: Abo
 	}
 	return Object.freeze({
 		...(raw.revision === undefined ? {} : { revision: Number(raw.revision) }),
-		...(raw.signal === undefined ? {} : { signal: raw.signal as AbortSignal }),
+		...(raw.signal === undefined ? {} : { signal: raw.signal }),
 	});
 }
 
