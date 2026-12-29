@@ -19,7 +19,7 @@ import {
 } from '../src/soundscaper/desktop-native-plugin-state-transport-v1.ts'
 
 test('desktop baseline exposes pathless native-state body persistence only after handshake', async () => {
-	const bytes = Uint8Array.from([0, 1, 2, 255])
+	const bytes = Uint8Array.of(0, 1, 2, 255)
 	const sha256 = createHash('sha256').update(bytes).digest('hex')
 	const bodyId = `native-plugin-state:${sha256}`
 	const calls: Readonly<{ channel: string; value: unknown }>[] = []
@@ -49,14 +49,14 @@ test('desktop baseline exposes pathless native-state body persistence only after
 })
 
 test('desktop native-state transport rejects digest drift and shared bytes', () => {
-	const bytes = Uint8Array.from([1, 2, 3])
+	const bytes = Uint8Array.of(1, 2, 3)
 	const sha256 = createHash('sha256').update(bytes).digest('hex')
 	assert.throws(() => validateSoundscaperNativePluginStateBodyRecordV1({
 		kind: 'native-plugin-state',
 		bodyId: `native-plugin-state:${sha256}`,
 		byteLength: bytes.byteLength,
 		sha256,
-		bytes: Uint8Array.from([9, 9, 9]),
+		bytes: Uint8Array.of(9, 9, 9),
 	}), /digest/iu)
 	assert.throws(() => validateSoundscaperNativePluginStateBodyRecordV1({
 		kind: 'native-plugin-state',
@@ -68,8 +68,8 @@ test('desktop native-state transport rejects digest drift and shared bytes', () 
 })
 
 test('desktop baseline rejects a persisted descriptor for different bytes', async () => {
-	const bytes = Uint8Array.from([1, 2, 3])
-	const otherBytes = Uint8Array.from([4, 5, 6])
+	const bytes = Uint8Array.of(1, 2, 3)
+	const otherBytes = Uint8Array.of(4, 5, 6)
 	const otherSha256 = createHash('sha256').update(otherBytes).digest('hex')
 	const bridge = createSoundscaperDesktopProjectLibraryMainPreloadBridge({
 		invoke: async (channel: string, value?: unknown) => {

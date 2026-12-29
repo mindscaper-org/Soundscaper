@@ -70,7 +70,7 @@ test('offline graph aliases a fresh helper, restores its state, and releases onl
 	const unregister = registerNativePluginOfflineRuntimeProvider(async () => {
 		registerNativePluginRuntimeIdentity('offline-1', 'clap');
 		return Object.freeze({
-			runtimeInstanceId: 'offline-1', stateBytes: new Uint8Array([1, 2, 3]),
+			runtimeInstanceId: 'offline-1', stateBytes: Uint8Array.of(1, 2, 3),
 			dispose: async () => { disposed += 1; },
 		});
 	});
@@ -117,7 +117,7 @@ test('an offline native helper fault reaches its owning render session', async (
 	const unregister = registerNativePluginOfflineRuntimeProvider(async () => {
 		registerNativePluginRuntimeIdentity('offline-fault-1', 'clap');
 		return Object.freeze({
-			runtimeInstanceId: 'offline-fault-1', stateBytes: new Uint8Array([1, 2, 3]),
+			runtimeInstanceId: 'offline-fault-1', stateBytes: Uint8Array.of(1, 2, 3),
 			dispose: async () => undefined,
 		});
 	});
@@ -171,7 +171,7 @@ test('native render status rejects a missed processor fault before accepting cap
 	const unregister = registerNativePluginOfflineRuntimeProvider(async () => {
 		registerNativePluginRuntimeIdentity('offline-status-1', 'clap');
 		return Object.freeze({
-			runtimeInstanceId: 'offline-status-1', stateBytes: new Uint8Array([1, 2, 3]),
+			runtimeInstanceId: 'offline-status-1', stateBytes: Uint8Array.of(1, 2, 3),
 			dispose: async () => undefined,
 		});
 	});
@@ -209,8 +209,8 @@ test('ordinary renderMix sends an active native rack through bounded realtime PC
 		async renderMixRealtime(options: Readonly<Record<string, unknown>>) {
 			calls.push(options);
 			const write = options.onChunk as (channels: readonly Float32Array[], metadata: Record<string, unknown>) => void;
-			write([new Float32Array([1, 2]), new Float32Array([3, 4])], { frameOffset: 0, sampleRate: 48_000 });
-			write([new Float32Array([5, 6]), new Float32Array([7, 8])], { frameOffset: 2, sampleRate: 48_000 });
+			write([Float32Array.of(1, 2), Float32Array.of(3, 4)], { frameOffset: 0, sampleRate: 48_000 });
+			write([Float32Array.of(5, 6), Float32Array.of(7, 8)], { frameOffset: 2, sampleRate: 48_000 });
 			return { sampleRate: 48_000, channelCount: 2, frameCount: 4, chunkCount: 2 };
 		},
 	};

@@ -23,7 +23,7 @@ import {
 } from '../scripts/lib/desktop-soundscaper-delivery-restart-smoke.mjs';
 
 const TOKEN = '7a'.repeat(16);
-const BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]);
+const BYTES = Uint8Array.of(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4);
 const SHA256 = createHash('sha256').update(BYTES).digest('hex');
 
 test('the restart smoke plan is a closed, Soundscaper-only two-stage protocol', () => {

@@ -39,7 +39,7 @@ test('a V1 delivery survives service restart and publishes through a pathless cl
 	const opened = await service.beginWrite({
 		claimId: claim!.claimId, fileName: 'master.wav', size: 4,
 	});
-	await service.writeChunk({ writeId: opened.writeId, offset: 0, bytes: new Uint8Array([1, 2]) });
+	await service.writeChunk({ writeId: opened.writeId, offset: 0, bytes: Uint8Array.of(1, 2) });
 	await service.close();
 
 	service = await fixture.start();
@@ -52,7 +52,7 @@ test('a V1 delivery survives service restart and publishes through a pathless cl
 		claimId: second!.claimId, fileName: 'master.wav', size: 4,
 	});
 	await service.writeChunk({
-		writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]),
+		writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4),
 	});
 	assert.deepEqual(await service.finishWrite(writer.writeId), { byteLength: 4 });
 	const completed = await service.complete({
@@ -78,14 +78,14 @@ test('restart cleanup is job-owned and publication never replaces an existing fi
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	let claim = await service.claimNext(authority(queuedDescription));
 	let writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'master.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1) });
 	await service.close();
 	assert.equal(await readFile(join(fixture.outputRoot, 'unrelated.txt'), 'utf8'), 'keep');
 
 	service = await fixture.start();
 	claim = await service.claimNext(authority(queuedDescription));
 	writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'master.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await writeFile(join(fixture.outputRoot, 'master.wav'), 'someone else');
 	await assert.rejects(
@@ -159,7 +159,7 @@ test('pause, order, batch authority, events, cancellation, retry and report rema
 	service.retry(claim!.jobId);
 	claim = await service.claimNext(authority(second));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'second.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await service.complete({
 		claimId: claim!.claimId,
@@ -196,7 +196,7 @@ test('waiting is nonterminal, while final project or plan drift is permanently s
 	assert.equal(service.list({ currentProjectIdentity: anotherProject.projectIdentity }).entries[0]?.state, 'waiting-for-project');
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'master.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId,
@@ -220,7 +220,7 @@ test('publication re-reads project identity and refuses a revision changed durin
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'master.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	persistedIdentity = Object.freeze({
 		...persistedIdentity, projectRevision: 18, projectSha256: 'b'.repeat(64),
@@ -248,7 +248,7 @@ test('publication revalidates project authority at the authenticated link bounda
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'boundary.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId, report: result(claim!.description, 4, undefined, 'boundary.wav').report,
@@ -279,7 +279,7 @@ test('publication preserves stale-plan at the final authenticated authority boun
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'plan-boundary.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId,
@@ -303,11 +303,11 @@ test('publication refuses sealed-byte tampering and a byte-identical foreign fin
 		const claim = await service.claimNext(authority(queuedDescription));
 		const fileName = `master-${String(index)}.wav`;
 		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName, size: 4 });
-		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 		await service.finishWrite(writer.writeId);
 		const staging = (await readdir(fixture.privateStagingRoot))[0]!;
-		if (foreignFinal) await writeFile(join(fixture.outputRoot, fileName), new Uint8Array([1, 2, 3, 4]));
-		else await writeFile(join(fixture.privateStagingRoot, staging), new Uint8Array([9, 9, 9, 9]));
+		if (foreignFinal) await writeFile(join(fixture.outputRoot, fileName), Uint8Array.of(1, 2, 3, 4));
+		else await writeFile(join(fixture.privateStagingRoot, staging), Uint8Array.of(9, 9, 9, 9));
 		await assert.rejects(service.complete({
 			claimId: claim!.claimId, report: result(claim!.description, 4, undefined, fileName).report,
 			currentAuthority: authority(queuedDescription), revalidateAuthority: () => authority(queuedDescription),
@@ -345,7 +345,7 @@ test('publication authenticates the linked inode and recovers a crash after link
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'linked.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId, report: result(claim!.description, 4, undefined, 'linked.wav').report,
@@ -370,7 +370,7 @@ test('tampering after the final staging inspection cannot publish changed bytes'
 	const service = await fixture.start({
 		readProjectIdentity: async () => description().projectIdentity,
 		beforeFileFence(operation) {
-			if (operation === 'publication-ready') writeFileSync(stagingPath, new Uint8Array([9, 9, 9, 9]));
+			if (operation === 'publication-ready') writeFileSync(stagingPath, Uint8Array.of(9, 9, 9, 9));
 		},
 	});
 	const grant = await service.authorizeRoot(fixture.outputRoot);
@@ -378,7 +378,7 @@ test('tampering after the final staging inspection cannot publish changed bytes'
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'race.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	stagingPath = join(fixture.privateStagingRoot, (await readdir(fixture.privateStagingRoot))[0]!);
 	await assert.rejects(service.complete({
@@ -399,7 +399,7 @@ test('cancel, fail, and reauthorization retire only their exact native sessions'
 		const queued = await service.enqueue(queuedDescription, null, admission(queuedDescription));
 		const claim = await service.claimNext(authority(queuedDescription));
 		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: `owned-${String(index)}.wav`, size: 4 });
-		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 		await service.finishWrite(writer.writeId);
 		assert.equal((await readdir(fixture.privateStagingRoot)).length, 1);
 		assert.deepEqual(await readdir(fixture.outputRoot), []);
@@ -434,7 +434,7 @@ test('native staging never appears in the user destination before publication', 
 	const queued = await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'cleanup-race.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	assert.deepEqual(await readdir(fixture.outputRoot), []);
 	assert.equal((await readdir(fixture.privateStagingRoot)).length, 1);
@@ -469,7 +469,7 @@ test('lease loss during an active write leaves successor recovery intact and clo
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'active.wav', size: 4 });
 	await assert.rejects(service.writeChunk({
-		writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2]),
+		writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2),
 	}), /fenced|taken over/u);
 	const partial = (await readdir(fixture.privateStagingRoot))[0]!;
 	await service.close();

@@ -68,7 +68,7 @@ test('publication durably syncs the destination directory before advancing its j
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'durable.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	const report = {
 		...result(claim!.description, 4, undefined, 'durable.wav').report,
@@ -233,7 +233,7 @@ test('final file inspection sizes its read buffer to the artifact', async contex
 
 test('a fence failure immediately after open does not leak delivery file handles', async (context) => {
 	const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-fd-');
-	await writeFile(join(rootPath, 'master.wav'), new Uint8Array([1, 2, 3, 4]));
+	await writeFile(join(rootPath, 'master.wav'), Uint8Array.of(1, 2, 3, 4));
 	const observed = await observeSoundscaperDeliveryRoot(rootPath);
 	const root = Object.freeze({
 		grantId: '1'.repeat(48), rootPath: observed.canonicalPath,

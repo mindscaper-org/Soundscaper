@@ -331,7 +331,7 @@ test('validated success and failure reports survive service restart independentl
 	const write = await service.beginWrite({
 		claimId: completedClaim!.claimId, fileName: 'completed.wav', size: 4,
 	});
-	await service.writeChunk({ writeId: write.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: write.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(write.writeId);
 	service.updateProgress(completedClaim!.claimId, 0.98);
 	const completedReport = result(completedDescription, 4, undefined, 'completed.wav').report;
@@ -374,10 +374,10 @@ test('validated success and failure reports survive service restart independentl
 		claimId: conflictClaim!.claimId, fileName: 'conflict.wav', size: 4,
 	});
 	await service.writeChunk({
-		writeId: conflictWrite.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]),
+		writeId: conflictWrite.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4),
 	});
 	await service.finishWrite(conflictWrite.writeId);
-	await writeFile(join(outputRoot, 'conflict.wav'), new Uint8Array([9, 9, 9, 9]));
+	await writeFile(join(outputRoot, 'conflict.wav'), Uint8Array.of(9, 9, 9, 9));
 	const conflictReport = result(conflictDescription, 4, undefined, 'conflict.wav').report;
 	await assert.rejects(service.complete({
 		claimId: conflictClaim!.claimId, report: conflictReport,

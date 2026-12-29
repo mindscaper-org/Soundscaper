@@ -32,7 +32,7 @@ export function description() {
 export function result(
 	expected: SoundscaperDeliveryDescriptionV1,
 	byteLength = 4,
-	sha256 = createHash('sha256').update(new Uint8Array([1, 2, 3, 4])).digest('hex'),
+	sha256 = createHash('sha256').update(Uint8Array.of(1, 2, 3, 4)).digest('hex'),
 	fileName = 'master.wav',
 	reportSampleRate = 48_000,
 ): SoundscaperDeliveryResultV1 {
@@ -76,7 +76,7 @@ export function successfulHost(
 		open: async ({ destination, signal }) => {
 			await destination.write({
 				signal,
-				chunk: createBoundedByteChunk(new Uint8Array([1, 2, 3, 4]), {
+				chunk: createBoundedByteChunk(Uint8Array.of(1, 2, 3, 4), {
 					sequence: 0, maximumByteLength: 4, final,
 				}),
 			});

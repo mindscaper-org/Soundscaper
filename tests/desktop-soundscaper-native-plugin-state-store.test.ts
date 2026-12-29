@@ -103,9 +103,9 @@ test('native plug-in state reclamation preserves every retained project revision
 	context.after(() => { database.close() })
 	initializeSoundscaperDesktopProjectLibraryDatabase(database)
 	const store = new SoundscaperNativePluginStateStore(database)
-	const historical = store.put(Uint8Array.from([1]))
-	const current = store.put(Uint8Array.from([2]))
-	const orphan = store.put(Uint8Array.from([3]))
+	const historical = store.put(Uint8Array.of(1))
+	const current = store.put(Uint8Array.of(2))
+	const orphan = store.put(Uint8Array.of(3))
 	insertRevision(database, project('plugin-project', 0, historical))
 	insertRevision(database, project('plugin-project', 1, current))
 
@@ -123,7 +123,7 @@ test('native plug-in state reclamation preserves every retained project revision
 		'a state body becomes collectible only after its last durable revision retires')
 	assert.equal(store.has(current.bodyId), true)
 
-	const failSafe = store.put(Uint8Array.from([5]))
+	const failSafe = store.put(Uint8Array.of(5))
 	database.prepare(`
 		UPDATE project_revisions SET document_json = '{' WHERE project_revision = 1
 	`).run()
@@ -137,12 +137,12 @@ test('saving an existing native plug-in state rejects changed persisted bytes', 
 	context.after(() => { database.close() })
 	initializeSoundscaperDesktopProjectLibraryDatabase(database)
 	const store = new SoundscaperNativePluginStateStore(database)
-	const bytes = Uint8Array.from([1, 2, 3])
+	const bytes = Uint8Array.of(1, 2, 3)
 	const body = store.put(bytes)
 	assert.deepEqual(store.put(bytes), body, 'unchanged content remains idempotent')
 
 	database.prepare('UPDATE native_plugin_state_bodies SET bytes = ? WHERE body_id = ?')
-		.run(Uint8Array.from([9, 8, 7]), body.bodyId)
+		.run(Uint8Array.of(9, 8, 7), body.bodyId)
 	assert.throws(() => store.put(bytes), /collides with different persisted bytes/iu)
 	assert.throws(() => store.read(body.bodyId), /failed its content digest/iu,
 		'saving must not silently replace the damaged body')
@@ -312,7 +312,7 @@ test('Soundscaper desktop startup reclaims state left outside durable projects',
 	await mkdir(paths.libraryRoot, { recursive: true })
 	const database = new DatabaseSync(paths.databasePath)
 	initializeSoundscaperDesktopProjectLibraryDatabase(database)
-	const body = new SoundscaperNativePluginStateStore(database).put(Uint8Array.from([4]))
+	const body = new SoundscaperNativePluginStateStore(database).put(Uint8Array.of(4))
 	database.close()
 
 	const main = SoundscaperDesktopProjectLibraryMain.start({

@@ -155,12 +155,12 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	await service.close();
 	database.exec('UPDATE delivery_writer_lease SET active = 0, expires_at_ms = 0 WHERE singleton = 1');
 	database.close();
-	await writeFile(join(root, 'foreign-target.wav'), new Uint8Array([8, 8, 8, 8]));
+	await writeFile(join(root, 'foreign-target.wav'), Uint8Array.of(8, 8, 8, 8));
 	await symlink(join(root, 'foreign-target.wav'), join(outputRoot, prepared[0]!.finalName));
 	await mkdir(join(outputRoot, prepared[1]!.finalName));
 	const foreignStagePath = join(privateRoot, `${prepared[2]!.recoveryToken}.stage`);
 	const identityBeforeTamper = await stat(foreignStagePath, { bigint: true });
-	await writeFile(foreignStagePath, new Uint8Array([9, 9, 9, 9]));
+	await writeFile(foreignStagePath, Uint8Array.of(9, 9, 9, 9));
 	const identityAfterTamper = await stat(foreignStagePath, { bigint: true });
 	assert.equal(identityAfterTamper.ino, identityBeforeTamper.ino,
 		'the adversary changes sealed bytes in place without changing inode identity');

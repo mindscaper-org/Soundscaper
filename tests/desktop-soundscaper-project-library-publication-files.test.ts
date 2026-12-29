@@ -209,7 +209,7 @@ test('a refused publication preserves every stage it did not create', async (con
 		const existingName = `${fixture.transactionId}-${String(index).padStart(4, '0')}.stage`;
 		const directory = join(fixture.paths.libraryRoot, 'stage');
 		const path = join(directory, existingName);
-		const existing = new Uint8Array([5, 6, 7]);
+		const existing = Uint8Array.of(5, 6, 7);
 		await mkdir(directory, { recursive: true });
 		await writeFile(path, existing);
 
@@ -481,7 +481,7 @@ test('native upload rejects a same-length PCM digest mismatch and accepts an exa
 async function publicationFixture(context: { after(callback: () => Promise<void>): void }) {
 	const root = await createTestTempDirectory(context, 'soundscaper-no-hardlink-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
-	const bodyBytes = Uint8Array.from([1, 2, 3, 4]);
+	const bodyBytes = Uint8Array.of(1, 2, 3, 4);
 	const bodySha256 = digest(bodyBytes);
 	const binding = createSoundscaperDesktopLibraryFreezeMediaBinding('freeze-source', 'freeze-store',
 		bodyBytes.byteLength, bodySha256);

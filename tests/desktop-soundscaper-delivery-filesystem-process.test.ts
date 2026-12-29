@@ -214,7 +214,7 @@ test('SDF1 kills a helper that stops acknowledging a data request', async () => 
 		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
 	});
 
-	await assert.rejects(session.write(0, new Uint8Array([1])), /timed out/iu);
+	await assert.rejects(session.write(0, Uint8Array.of(1)), /timed out/iu);
 	assert.equal(helper.killed, true);
 	await session.abandon();
 });
@@ -230,7 +230,7 @@ test('SDF1 detects a helper stdout close before the request deadline', async () 
 		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav',
 		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
 	});
-	const pending = session.write(0, new Uint8Array([1]));
+	const pending = session.write(0, Uint8Array.of(1));
 	helper.output.destroy();
 	await assert.rejects(pending, /closed unexpectedly/u);
 	assert.equal(helper.killed, true);
@@ -270,7 +270,7 @@ test('SDF1 reports helper stdin errors as request failures', async () => {
 		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav',
 		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
 	});
-	const pending = session.write(0, new Uint8Array([1]));
+	const pending = session.write(0, Uint8Array.of(1));
 	helper.input.destroy(new Error('helper pipe write failed'));
 	await assert.rejects(pending, /helper pipe write failed/u);
 	assert.equal(helper.killed, true);
@@ -286,13 +286,13 @@ test('SDF1 refuses an overlapping request without losing the active byte stream'
 		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav',
 		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
 	});
-	const first = session.write(0, new Uint8Array([1]));
-	const overlapping = session.write(0, new Uint8Array([2]));
+	const first = session.write(0, Uint8Array.of(1));
+	const overlapping = session.write(0, Uint8Array.of(2));
 	await Promise.all([
 		assert.rejects(overlapping, /already has a request in flight/u),
 		assert.doesNotReject(first),
 	]);
-	assert.equal(await session.write(1, new Uint8Array([3])), 1);
+	assert.equal(await session.write(1, Uint8Array.of(3)), 1);
 	assert.deepEqual([...helper.data], [1, 3]);
 	await session.abort();
 });
@@ -327,9 +327,9 @@ test('SDF1 retires a helper whose acknowledgement has the wrong request id', asy
 		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
 	});
 	helper.responseRequestIdOffset = 1;
-	await assert.rejects(session.write(0, new Uint8Array([1])), /lost synchronization/u);
+	await assert.rejects(session.write(0, Uint8Array.of(1)), /lost synchronization/u);
 	assert.equal(helper.killed, true);
-	await assert.rejects(session.write(0, new Uint8Array([1])), /helper has failed/u);
+	await assert.rejects(session.write(0, Uint8Array.of(1)), /helper has failed/u);
 	assert.deepEqual(helper.opcodes, [0x01, 0x02], 'no second write reaches the desynchronized helper');
 	await session.abandon();
 });

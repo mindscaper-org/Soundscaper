@@ -85,14 +85,14 @@ test('batch admission closes, bounds, and exactly compares every member field to
 test('authenticated native cleanup never interprets or unlinks a foreign destination leaf', async (context) => {
 	const fixture = await createFixture(context);
 	const foreignPath = join(fixture.outputRoot, '.soundscaper-foreign.partial');
-	await writeFile(foreignPath, new Uint8Array([9, 9, 9, 9]));
+	await writeFile(foreignPath, Uint8Array.of(9, 9, 9, 9));
 	const service = await fixture.start();
 	const grant = await service.authorizeRoot(fixture.outputRoot);
 	const queuedDescription = descriptionFor(grant.grantId);
 	const queued = await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'late-race.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	await service.cancel(queued.jobId);
 	assert.deepEqual([...await readFile(foreignPath)], [9, 9, 9, 9]);
@@ -119,7 +119,7 @@ test('transient project-authority read failure is never recorded as permanent st
 	await service.enqueue(queuedDescription, null, admission(queuedDescription));
 	const claim = await service.claimNext(authority(queuedDescription));
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'transient.wav', size: 4 });
-	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
+	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
 	failNextRead = true;
 	await assert.rejects(service.complete({
@@ -154,7 +154,7 @@ test('fresh owner authority is required inside the final publication fence', asy
 		claimId: claim!.claimId, fileName: 'owner-switch.wav', size: 4,
 	});
 	await service.writeChunk({
-		writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]),
+		writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4),
 	});
 	await service.finishWrite(writer.writeId);
 	await assert.rejects(service.complete({

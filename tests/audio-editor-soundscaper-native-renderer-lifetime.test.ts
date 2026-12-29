@@ -279,7 +279,7 @@ class FakeAudioWorkletNode {
 				if (message.type === 'native-plugin-save-state') queueMicrotask(() => this.port.onmessage?.({
 					data: {
 						type: 'native-plugin-state', requestId: message.requestId,
-						bytes: new Uint8Array([1]), authentication: { status: 'authenticated' },
+						bytes: Uint8Array.of(1), authentication: { status: 'authenticated' },
 					},
 				}));
 				if (message.type === 'native-plugin-load-state') queueMicrotask(() => this.port.onmessage?.({
@@ -427,7 +427,7 @@ function rendererFixture(options: Readonly<{
 			outcome: { status: 'persisted' }, projectState: projectState(instanceId),
 		}),
 		restoreNativePluginState: async ({ instanceId }: Readonly<{ instanceId: string }>) => ({
-			projectState: projectState(instanceId), bytes: new Uint8Array([1]),
+			projectState: projectState(instanceId), bytes: Uint8Array.of(1),
 		}),
 		openNativePluginVendorUi: async () => ({ status: 'refused', code: 'unavailable' }),
 		closeNativePluginVendorUi: async () => false,

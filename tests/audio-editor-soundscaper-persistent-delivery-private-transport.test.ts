@@ -71,7 +71,7 @@ test('renderer serializes bounded private port writes without requesting an Arra
 	const opened = capability.beginWrite({ fileName: 'master.wav', size: 4 });
 	await progress;
 	assert.deepEqual(await opened, { writeId: WRITE, chunkSize: 4 * 1024 * 1024 });
-	const input = new Uint8Array([1, 2, 3, 4]);
+	const input = Uint8Array.of(1, 2, 3, 4);
 	await capability.writeChunk({ writeId: WRITE, offset: 0, bytes: input });
 	input[0] = 99;
 	assert.deepEqual(

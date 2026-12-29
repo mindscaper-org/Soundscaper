@@ -439,5 +439,5 @@ function insertCompletedJournal(
 async function writeManagedFile(root: string, relativeFile: string): Promise<void> {
 	const path = join(root, ...relativeFile.split('/'));
 	await mkdir(dirname(path), { recursive: true });
-	await writeFile(path, new Uint8Array([1]));
+	await writeFile(path, Uint8Array.of(1));
 }

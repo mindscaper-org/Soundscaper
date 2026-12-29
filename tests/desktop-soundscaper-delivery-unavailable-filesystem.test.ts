@@ -71,7 +71,7 @@ test('preview fallback permits fresh startup and contains interrupted journal re
 	const claim = await service.claimNext(authority(queuedDescription));
 	const write = await service.beginWrite({ claimId: claim!.claimId, fileName: 'interrupted.wav', size: 4 });
 	await service.writeChunk({
-		writeId: write.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]),
+		writeId: write.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4),
 	});
 	await service.finishWrite(write.writeId);
 	const database = new DatabaseSync(databasePath);

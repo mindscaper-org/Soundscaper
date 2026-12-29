@@ -82,7 +82,7 @@ test('one authenticated owner-scoped worker port carries bounded backpressured m
 	assert.deepEqual(await request(channel.port2, 1, 'write-begin', {
 		fileName: 'master.wav', size: 4,
 	}), { writeId: WRITE, chunkSize: 4 * 1024 * 1024 });
-	const input = new Uint8Array([1, 2, 3, 4]);
+	const input = Uint8Array.of(1, 2, 3, 4);
 	assert.deepEqual(await request(channel.port2, 2, 'write-chunk', {
 		writeId: WRITE, offset: 0, bytes: input,
 	}, [input.buffer]), { nextOffset: 4 });

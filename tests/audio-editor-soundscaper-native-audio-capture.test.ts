@@ -134,7 +134,7 @@ test('bound native input is pulled silently and records exact channels through t
 	]);
 	recorder.port.onmessage?.({ data: {
 		type: 'audio-chunk', frameStart: 0, frames: 2,
-		channels: [new Float32Array([0.25, 0.5]), new Float32Array([-0.25, -0.5])],
+		channels: [Float32Array.of(0.25, 0.5), Float32Array.of(-0.25, -0.5)],
 	} });
 	callbacks.reportDeviceLoss?.();
 	await Promise.resolve();

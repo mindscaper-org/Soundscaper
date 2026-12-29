@@ -33,7 +33,7 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-p
 
 const SOURCE_ID = 'frozen-track-source';
 const STORAGE_KEY = 'derived:frozen-track-source';
-const SAMPLES = new Float32Array([0.25, -0.5]);
+const SAMPLES = Float32Array.of(0.25, -0.5);
 const PCM = canonicalPcm(SAMPLES);
 const DIGEST = createHash('sha256').update(PCM).digest('hex');
 
@@ -58,10 +58,10 @@ test('desktop freeze publication streams the exact canonical PCM bytes and final
 test('desktop freeze publication rejects changed local PCM after the exact body was planned', async () => {
 	const { project, body } = freezeFixture();
 	await assert.rejects(streamSoundscaperDesktopFreezeBody(project, body, {
-		async *readSourceChunks() { yield [new Float32Array([0.25, 0.5])]; },
+		async *readSourceChunks() { yield [Float32Array.of(0.25, 0.5)]; },
 	}, () => undefined), /changed before desktop publication/u);
 	await assert.rejects(streamSoundscaperDesktopFreezeBody(project, body, {
-		async *readSourceChunks() { yield [new Float32Array([0.25])]; },
+		async *readSourceChunks() { yield [Float32Array.of(0.25)]; },
 	}, () => undefined), /noncanonical PCM chunk geometry/u);
 });
 
@@ -204,7 +204,7 @@ test('desktop freeze receipt verifies an existing local body before trusting it'
 				id: STORAGE_KEY, frameCount: 2, channelCount: 1,
 				chunkFrames: 2, sampleRate: 48_000,
 			}),
-			readSourceChunks: async function* () { yield [new Float32Array([0.25, 0.5])]; },
+			readSourceChunks: async function* () { yield [Float32Array.of(0.25, 0.5)]; },
 		}),
 	), /changed canonical PCM bytes/u);
 	assert.equal(remoteReads, 0);
