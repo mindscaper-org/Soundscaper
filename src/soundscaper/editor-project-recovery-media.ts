@@ -188,8 +188,8 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 			}
 			available.add(source.id);
 			if (missingAudioKind || missingFrameCount) audioSourceRepairs?.set(source.id, {
-				...(missingAudioKind ? { kind: 'audio' } : {}),
-				...(missingFrameCount ? { frameCount } : {}),
+				...(!!missingAudioKind && { kind: 'audio' }),
+				...(!!missingFrameCount && { frameCount }),
 			});
 		} catch (error) {
 			const unavailable = unavailableReadFailure(error);

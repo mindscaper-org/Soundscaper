@@ -96,7 +96,7 @@ function buildSoundscaperVideoKeyframeExportPlan(
 		activeSourceIds: inventory.activeSourceIds,
 		sources: inventory.project.sources,
 		includeAudio: request.includeAudio,
-		...(request.bundledAudioCodec ? { bundledAudioCodec: request.bundledAudioCodec } : {}),
+		...(!!request.bundledAudioCodec && { bundledAudioCodec: request.bundledAudioCodec }),
 		...(request.quality !== undefined && { quality: request.quality as VideoDeliveryQuality }),
 		...(request.audioLayout !== undefined && {
 			audioLayout: request.audioLayout as VideoDeliveryAudioLayout,

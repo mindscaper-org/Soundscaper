@@ -59,7 +59,7 @@ for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'outgoing-fad
 		assert.equal(expectedRender.slice(start + 48, start + 64).some((sample, index) => sample !== originalRender[start + 48 + index]), resetOut);
 		const broken = { ...dialogue,
 			...(damage !== 'outgoing-fade-shape' && { fadeInShape: 0 }),
-			...(resetOut ? { fadeOutShape: 'unknown-curve' } : {}),
+			...(!!resetOut && { fadeOutShape: 'unknown-curve' }),
 			...(damage === 'missing-source' && { sourceId: 'missing' }),
 			...(damage === 'invalid-duration' && { durationFrames: -1 }) };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }

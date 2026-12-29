@@ -151,7 +151,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 		repairedTakeGraph = true;
 	}
 	if (!changes.length || (!clips.length && !takeGroups.length)) return null;
-	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes, ...(repairedTakeGraph ? { takeGraph: takeGroups } : {}) };
+	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes, ...(!!repairedTakeGraph && { takeGraph: takeGroups }) };
 }
 
 function assertDormantBeatExtent(value: unknown, path: string): void {

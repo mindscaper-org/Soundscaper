@@ -235,7 +235,7 @@ function repairSavedLabel(label: DataRecord): LabelRepair | null {
 	if (anchor !== 'sample' && anchor !== 'musical') return null;
 	const restoredColor = !Object.hasOwn(label, 'color');
 	if (!inferredAnchor && !restoredColor) return null;
-	const value = { ...label, anchor, ...(restoredColor ? { color: 'auto' } : {}) };
+	const value = { ...label, anchor, ...(!!restoredColor && { color: 'auto' }) };
 	return { anchor, value, restoredAnchor: inferredAnchor !== null, restoredColor };
 }
 

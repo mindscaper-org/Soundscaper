@@ -42,7 +42,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const timed = damage !== 'picture codec on an untimed source';
 		const source = createVideoSource({ id: 'local-camera', mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
 			sampleFrameCount: 4_800, sourceFrameCount: 3, frameRate: CAMERA_RATE, contentSha256: digest,
-			...(timed ? { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } } : {}),
+			...(!!timed && { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } }),
 			characteristics: { videoCodec: 'avc' } });
 		const sequence = { id: 'programme', rate: CAMERA_RATE, trackIds: ['picture-track'] };
 		const clip = createVideoClip({ id: 'local-clip', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 3,

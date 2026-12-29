@@ -136,7 +136,7 @@ function validatedOptions(raw: Record<string, unknown>): Readonly<Omit<FileSizeW
 		}
 	}
 	const signal = raw.signal == null ? undefined : abortSignal(raw.signal);
-	return Object.freeze({ ...(signal ? { signal } : {}),
+	return Object.freeze({ ...(!!signal && { signal }),
 		...(raw.confirmFileSizeWarning !== undefined && { confirmFileSizeWarning: raw.confirmFileSizeWarning as FileSizeWarningOptions['confirmFileSizeWarning'] }),
 		...(raw.assertCurrent !== undefined && { assertCurrent: raw.assertCurrent as () => void }) });
 }

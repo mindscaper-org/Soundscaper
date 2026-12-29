@@ -41,7 +41,7 @@ void test('an already cancelled desktop Freeze open skips the body inventory and
 	const signal = AbortSignal.abort(reason);
 	for (const viaOptions of [false, true]) {
 		await assert.rejects(acquireSoundscaperDesktopFreezeBodies({ ...fixture, project }, bridge, store,
-			viaOptions ? undefined : signal, { ...(viaOptions ? { signal } : {}),
+			viaOptions ? undefined : signal, { ...(!!viaOptions && { signal }),
 				confirmFileSizeWarning: async () => { prompts += 1; return true; } }),
 		error => error === reason);
 	}

@@ -211,8 +211,8 @@ export async function verifySoundscaperProfessionalNativeCandidate(evidence, { s
 		...roots,
 		buildSelfTests,
 		toolchainIdentity: soundscaperProfessionalNativeToolchainIdentity(evidence.toolchainReceipt),
-		...(options.inspectDependencies ? { inspectDependencies: options.inspectDependencies } : {}),
-		...(options.runInstalledSelfTest ? { runSelfTest: options.runInstalledSelfTest } : {}),
+		...(!!options.inspectDependencies && { inspectDependencies: options.inspectDependencies }),
+		...(!!options.runInstalledSelfTest && { runSelfTest: options.runInstalledSelfTest }),
 	});
 }
 

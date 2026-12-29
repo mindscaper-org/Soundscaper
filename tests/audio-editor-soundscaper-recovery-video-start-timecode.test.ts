@@ -93,7 +93,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 				colour: { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'smpte170m', range: 'limited' },
 				startTimecode: { negative: false, hours: 2, minutes: 0, seconds: 1, frames: 3, dropFrame: false },
 				audioStreams: exact ? null : audioStreams },
-			...(exact ? { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate } } : {}),
+			...(!!exact && { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate } }),
 		});
 		const main = makeSource('camera-a', true);
 		const sibling = makeSource('camera-b', false);

@@ -138,7 +138,7 @@ export function projectNativePluginPlayback<Project extends object>(
 	})
 	return Object.freeze({
 		...record,
-		...(clips ? { clips } : {}),
+		...(!!clips && { clips }),
 		tracks,
 		mixer: projectedMixer,
 		master: bypassRack(dataRecord(record.master) ?? {}),

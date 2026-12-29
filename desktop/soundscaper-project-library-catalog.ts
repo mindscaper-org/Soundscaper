@@ -106,9 +106,9 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		const catalog = new SoundscaperDesktopProjectLibraryCatalog({
 			database: record.database,
 			owner: validateSoundscaperDesktopProjectLibraryOwner(record.owner),
-			...(record.checkpoint ? { checkpoint: record.checkpoint as CreateOptions['checkpoint'] } : {}),
-			...(record.now ? { now: record.now as CreateOptions['now'] } : {}),
-			...(record.randomId ? { randomId: record.randomId as CreateOptions['randomId'] } : {}),
+			...(!!record.checkpoint && { checkpoint: record.checkpoint as CreateOptions['checkpoint'] }),
+			...(!!record.now && { now: record.now as CreateOptions['now'] }),
+			...(!!record.randomId && { randomId: record.randomId as CreateOptions['randomId'] }),
 		});
 		Object.freeze(catalog);
 		return catalog;

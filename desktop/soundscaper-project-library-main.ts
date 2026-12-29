@@ -191,7 +191,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 			catalog = SoundscaperDesktopProjectLibraryCatalog.create({
 				database,
 				owner: options.owner,
-				...(options.testControl?.checkpoint ? { checkpoint: options.testControl.checkpoint } : {}),
+				...(!!options.testControl?.checkpoint && { checkpoint: options.testControl.checkpoint }),
 			});
 			catalog.acceptHandshake(options.handshake);
 			const readyCatalog = catalog;
@@ -201,7 +201,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 				confirmFileSizeWarning: options.confirmFileSizeWarning,
 				settleCommittedMetadata: (writer: SoundscaperDesktopProjectLibraryLease, revision: number) =>
 					readyCatalog.settleCommittedMetadataForPublication(writer, revision),
-				...(options.testControl?.checkpoint ? { checkpoint: options.testControl.checkpoint } : {}),
+				...(!!options.testControl?.checkpoint && { checkpoint: options.testControl.checkpoint }),
 			});
 			host.acceptHandshake(options.handshake);
 			// A crashed owner leaves its lease unexpired, so wait it out rather than

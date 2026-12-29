@@ -57,7 +57,7 @@ test('publication durably syncs the destination directory before advancing its j
 	const start = (beforeFileFence?: (operation: string) => void) => SoundscaperDeliveryService.start({
 		databasePath, filesystem,
 		readProjectIdentity: async () => description().projectIdentity,
-		...(beforeFileFence ? { beforeFileFence } : {}),
+		...(!!beforeFileFence && { beforeFileFence }),
 	});
 	const service = await start((operation) => {
 		if (operation !== 'directory-sync') return;

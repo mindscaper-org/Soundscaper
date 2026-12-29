@@ -234,7 +234,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 		for (let offset = 0; offset < body.byteLength; offset += MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES) {
 			throwIfAborted(signal);
 			const length = Math.min(MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES, body.byteLength - offset);
-			yield await this.#host.readBodyChunk(body, { offset, length, ...(signal ? { signal } : {}) });
+			yield await this.#host.readBodyChunk(body, { offset, length, ...(!!signal && { signal }) });
 		}
 	}
 }

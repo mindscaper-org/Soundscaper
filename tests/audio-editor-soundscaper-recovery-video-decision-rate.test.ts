@@ -40,7 +40,7 @@ for (const damage of ['missing picture rate', 'missing decision rate', 'missing 
 			sampleRate, sampleFrameCount: Number(probe.timing.endTicks) * sampleRate / probe.timing.timescale,
 			sourceFrameCount: probe.timing.frameCount, frameRate: probe.nominalRate, videoCodec: probe.characteristics.videoCodec,
 			contentSha256: fixture.sourceSha256,
-			...(timed ? { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate } } : {}),
+			...(!!timed && { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate } }),
 			characteristics: probe.characteristics });
 		const sequence = { id: 'programme', rate: { num: 80, den: 3 }, trackIds: ['picture-track'] };
 		const clip = createVideoClip({ id: 'picture', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 16,

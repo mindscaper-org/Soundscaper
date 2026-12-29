@@ -116,7 +116,7 @@ export function createSoundscaperAudioEditorController(
 			return embedSoundscaperNativePluginStatesInAup4(current, nativePluginStateStore);
 		},
 		scapeProjectRuntime,
-		...(productVideoExportStrategy ? { productVideoExportStrategy } : {}),
+		...(!!productVideoExportStrategy && { productVideoExportStrategy }),
 		...presentation,
 	});
 	if (persistentDeliveryExportRuntime === null) {

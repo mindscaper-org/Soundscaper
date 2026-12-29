@@ -196,7 +196,7 @@ async function createFixture(context: test.TestContext) {
 			databasePath: join(root, 'delivery.sqlite'),
 			filesystem,
 			readProjectIdentity: options.readProjectIdentity ?? (async () => description().projectIdentity),
-			...(options.beforeFileFence ? { beforeFileFence: options.beforeFileFence } : {}),
+			...(!!options.beforeFileFence && { beforeFileFence: options.beforeFileFence }),
 		}),
 	};
 }

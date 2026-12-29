@@ -83,7 +83,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 			project: { importFiles() {} }, timeline: { selectTrack() {}, setSelection() {} },
 			macros: { library: { save() {} }, cancel: host.cancelMacroScript,
 				runScript({ name, resolveAudioInput }: { name: string; resolveAudioInput?: MacroAudioInputResolver }) {
-					return host.runMacroScript({ name, ...(resolveAudioInput ? { resolveAudioInput } : {}), async run(dispatch) {
+					return host.runMacroScript({ name, ...(!!resolveAudioInput && { resolveAudioInput }), async run(dispatch) {
 						for (const key of name === 'Find lead and room' ? ['lead', 'room'] : ['lead']) {
 							await dispatch('input.audio', [key]);
 							await dispatch('analyze.repeatedSound', [{ referenceInput: key }]);

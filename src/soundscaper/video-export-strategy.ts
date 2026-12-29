@@ -115,7 +115,7 @@ export function createSoundscaperVideoExportStrategy(
 				format: request.format, range: request.range, includeAudio: request.includeAudio,
 				canvas: request.canvas,
 				...(request.quality !== undefined && { quality: request.quality }),
-				...(request.bundledAudioCodec ? { bundledAudioCodec: request.bundledAudioCodec } : {}),
+				...(!!request.bundledAudioCodec && { bundledAudioCodec: request.bundledAudioCodec }),
 				...(request.audioLayout !== undefined && { audioLayout: request.audioLayout }),
 				...(request.captions !== undefined && { captions: request.captions }),
 			}, canonicalProjection);

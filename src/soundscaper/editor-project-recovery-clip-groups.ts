@@ -94,12 +94,12 @@ export function restoreSoundscaperRecoveryClipGroups(
 				if (restoreTimelineBinMarker) repaired.binItemId = null;
 				if (anchor) repaired.anchor = anchor;
 				if (title !== null) repaired.title = title;
-				return { clip: repaired, index, ...(restoreAudioKind ? { restoredAudioKind: true } : {}),
-					...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
-					...(restoreLinearFadeOut ? { restoredLinearFadeOut: true } : {}),
-					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}),
+				return { clip: repaired, index, ...(!!restoreAudioKind && { restoredAudioKind: true }),
+					...(!!restoreLinearFadeIn && { restoredLinearFadeIn: true }),
+					...(!!restoreLinearFadeOut && { restoredLinearFadeOut: true }),
+					...(!!envelope && { omittedEnvelopeTail: envelope.omittedTail }),
 					...(sourceStart !== null && { restoredSourceStart: true }),
-					...(restoreTimelineBinMarker ? { restoredTimelineBinMarker: true } : {}), ...(anchor ? { restoredAnchor: true } : {}),
+					...(!!restoreTimelineBinMarker && { restoredTimelineBinMarker: true }), ...(!!anchor && { restoredAnchor: true }),
 					...(title !== null && { restoredTitle: true }) };
 			}
 		}

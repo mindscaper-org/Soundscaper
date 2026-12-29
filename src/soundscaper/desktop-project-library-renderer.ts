@@ -385,9 +385,9 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				expectedProject: request.expectedProject,
 				project: request.project,
 				bodies,
-				...(request.writeFence ? {
+				...(!!request.writeFence && {
 					writeFence: request.writeFence, expectedDocument: request.expectedDocument,
-				} : {}),
+				}),
 			}), request.signal), bodies.length)
 			mediaOptions.assertCurrentEntry(admission.projectEntryId)
 			if (admission.publicationId !== publicationId) {

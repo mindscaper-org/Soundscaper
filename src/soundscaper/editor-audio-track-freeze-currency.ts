@@ -33,8 +33,7 @@ export function captureSoundscaperFreezeProject(
 ): SoundscaperFreezeTicket {
 	return Object.freeze({
 		project, trackId, fingerprint: soundscaperFreezeRenderFingerprint(project, trackId),
-		...(controller.captureProjectGeneration && controller.assertProjectGeneration
-			? { generation: controller.captureProjectGeneration(project.id) } : {}),
+		...(!!(controller.captureProjectGeneration && controller.assertProjectGeneration) && { generation: controller.captureProjectGeneration(project.id) }),
 	});
 }
 

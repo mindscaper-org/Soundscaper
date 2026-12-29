@@ -215,7 +215,7 @@ test('ordinary native Saves reuse their SQLite statements while checking live bl
 		await session.beginPublication({
 			publicationId, expectedMetadataRevision: latest?.metadataRevision ?? 0, project: next, bodies: [],
 			expectedProject: latest ? { projectRevision: latest.project.projectRevision, projectSha256: latest.project.sha256 } : null,
-			...(latest ? { writeFence, expectedDocument: document } : {}),
+			...(!!latest && { writeFence, expectedDocument: document }),
 		});
 		latest = await session.finishPublication({ publicationId });
 		document = next;

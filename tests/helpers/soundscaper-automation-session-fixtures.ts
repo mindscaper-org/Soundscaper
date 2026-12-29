@@ -83,7 +83,7 @@ export function createFixture(
 			if (options.commitFailure !== undefined) throw options.commitFailure;
 			return command;
 		},
-		...(options.preview ? { preview: options.preview } : {}),
+		...(!!options.preview && { preview: options.preview }),
 		restoreReadback: () => {
 			restores += 1;
 			if (options.restoreFailure !== undefined) throw options.restoreFailure;

@@ -176,7 +176,7 @@ function readPublicationBeginRequest<Snapshot extends Pick<ReturnType<typeof sna
 		expectedProject,
 		project,
 		bodies: Object.freeze(bodies),
-		...(fence ? { writeFence: fence.token, expectedDocument: fence.expectedDocument.document } : {}),
+		...(!!fence && { writeFence: fence.token, expectedDocument: fence.expectedDocument.document }),
 	});
 	return Object.freeze({ request, fence, projectSnapshot });
 }

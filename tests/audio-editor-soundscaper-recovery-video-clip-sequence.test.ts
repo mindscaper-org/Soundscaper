@@ -66,7 +66,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			const sequence = sequences[index]!;
 			const clip = createVideoClip({ id: `${source.id}-clip`, sourceId: source.id, sequenceId: sequence.id,
 				sequenceStartFrame: index, sequenceFrameCount: 1, sourceInFrame: index, sourceFrameCount: 1,
-				...(damage.includes('picture-title') ? { title: fixture.file.name } : {}),
+				...(!!damage.includes('picture-title') && { title: fixture.file.name }),
 				avLinkId: index === 1 ? 'alternate-sync' : null,
 			}, { source, sequence, projectSampleRate: SAMPLE_RATE });
 			const track = createVideoTrack({ id: `${source.id}-track`, clipIds: [clip.id], laneGroupId: index === 1 ? 'alternate-av' : null });

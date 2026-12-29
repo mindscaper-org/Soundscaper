@@ -490,7 +490,7 @@ function keepTakeLanes(group: DataRecord, takes: readonly unknown[], removedLane
 	}
 	const retainsLane = (id: unknown): boolean => typeof id !== 'string' || !removedLanes.has(id);
 	return { ...group, takes, lanes: values(group.lanes).filter(lane => retainsLane(record(lane)?.id)),
-		...(Array.isArray(group.laneOrder) ? { laneOrder: values(group.laneOrder).filter(retainsLane) } : {}),
+		...(!!Array.isArray(group.laneOrder) && { laneOrder: values(group.laneOrder).filter(retainsLane) }),
 	};
 }
 

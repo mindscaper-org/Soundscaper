@@ -289,7 +289,7 @@ function profiledLockOptions(value: Record<string, unknown>): Record<string, unk
 		throw new TypeError('The baseline lock force flag must be an own boolean data property.');
 	}
 	return {
-		...(force ? { force: force.value } : {}),
+		...(!!force && { force: force.value }),
 		projectStorageProfile: SOUNDSCAPER_PROJECT_STORAGE_PROFILE,
 	};
 }

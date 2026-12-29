@@ -113,7 +113,7 @@ export async function verifySoundscaperProfessionalNativePayload({
 export function professionalNativePayloadStageSummary(release, { pluginOnly = false } = {}) {
 	assertRelease(release);
 	return Object.freeze({
-		...(pluginOnly ? { hostingScope: 'audio-plugin-host' } : {}),
+		...(!!pluginOnly && { hostingScope: 'audio-plugin-host' }),
 		target: release.target.id,
 		targetSource: release.targetSource,
 		status: release.target.status,

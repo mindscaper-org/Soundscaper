@@ -257,9 +257,7 @@ function restoreAutomationReadbackV21(
 	const current = controllerAuthority(host);
 	const value = evaluateAutomationLaneAtFrameV21(target.lane, current.positionFrame, {
 		sampleRate: current.sampleRate,
-		...(target.lane.timebase === 'musical-beats' && current.tempoMap
-			? { tempoMap: current.tempoMap }
-			: {}),
+		...(!!(target.lane.timebase === 'musical-beats' && current.tempoMap) && { tempoMap: current.tempoMap }),
 	});
 	host.engine.previewScheduledParameter(target.descriptor.address, value);
 }

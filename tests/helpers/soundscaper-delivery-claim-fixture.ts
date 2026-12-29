@@ -67,7 +67,7 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 	let recoveryRemovals = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
-		...(now ? { now } : {}),
+		...(!!now && { now }),
 		filesystem: {
 			...filesystem,
 			async removeRecovered(...args: Parameters<SoundscaperDeliveryFilesystemAuthority['removeRecovered']>) {

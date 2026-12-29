@@ -200,6 +200,6 @@ function project(id: string, revision: number, frozen = false): unknown {
 	return {
 		id,
 		revision,
-		tracks: [{ id: 'track-a', type: 'audio', ...(frozen ? { audioFreeze: { schemaVersion: 1 } } : {}) }],
+		tracks: [{ id: 'track-a', type: 'audio', ...(!!frozen && { audioFreeze: { schemaVersion: 1 } }) }],
 	};
 }

@@ -248,7 +248,7 @@ function deliveryDescription(destinationGrantId: string, label: string, programm
 	return createSoundscaperDeliveryDescriptionV1({
 		label, projectIdentity: description().projectIdentity, destinationGrantId,
 		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-			settings: { format: 'wav', sampleRate: 48_000, ...(programmeNotes ? { programmeNotes } : {}) },
+			settings: { format: 'wav', sampleRate: 48_000, ...(!!programmeNotes && { programmeNotes }) },
 			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
 		}),
 	});
