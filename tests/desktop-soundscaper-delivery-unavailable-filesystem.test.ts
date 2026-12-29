@@ -77,7 +77,7 @@ test('preview fallback permits fresh startup and contains interrupted journal re
 	const database = new DatabaseSync(databasePath);
 	const row = database.prepare('SELECT * FROM delivery_queue WHERE job_id = ?')
 		.get(queued.jobId) as Record<string, unknown>;
-	const report = result(queuedDescription, 4, String(row.staged_sha256), 'interrupted.wav').report;
+	const receipt = result(queuedDescription, 4, String(row.staged_sha256), 'interrupted.wav');
 	database.prepare(`
 		INSERT INTO delivery_publication_journal (
 			job_id, staging_name, final_name, byte_length, sha256, result_json, phase, created_at_ms
@@ -85,7 +85,7 @@ test('preview fallback permits fresh startup and contains interrupted journal re
 	`).run(
 		queued.jobId, String(row.staging_name), 'interrupted.wav', Number(row.staged_byte_length),
 		String(row.staged_sha256),
-		JSON.stringify(result(queuedDescription, 4, String(row.staged_sha256), 'interrupted.wav')), 1,
+		JSON.stringify(receipt), 1,
 	);
 	database.exec(`
 		UPDATE delivery_writer_lease SET lease_id = 'crash-takeover',
@@ -98,14 +98,19 @@ test('preview fallback permits fresh startup and contains interrupted journal re
 	database.close();
 
 	const recovered = await startUnavailable();
-	const entry = recovered.list().entries.find(({ jobId }) => jobId === queued.jobId);
-	assert.equal(entry?.state, 'failed');
-	assert.equal(entry?.lastFailureCode, 'staging-ownership-lost');
-	assert.deepEqual(entry?.report, report);
-	assert.deepEqual(entry?.reportHistory, [{
-		attempt: 1, outcome: 'failed', failureCode: 'staging-ownership-lost', report,
-	}]);
-	await recovered.close();
+	try {
+		const entry = recovered.list().entries.find(({ jobId }) => jobId === queued.jobId);
+		assert.equal(entry?.state, 'needs-authorization');
+		assert.equal(entry.lastFailureCode, 'publication-inspection-unavailable');
+		assert.deepEqual(entry.reportHistory, []);
+		using journal = new DatabaseSync(databasePath);
+		const retained = journal.prepare('SELECT phase, result_json FROM delivery_publication_journal WHERE job_id = ?')
+			.get(queued.jobId);
+		assert.equal(retained?.phase, 'prepared');
+		assert.equal(retained.result_json, JSON.stringify(receipt));
+	} finally {
+		await recovered.close();
+	}
 });
 
 function authority(value: ReturnType<typeof createSoundscaperDeliveryDescriptionV1>) {

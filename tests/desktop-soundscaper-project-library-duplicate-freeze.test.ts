@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
-import { link, mkdir, mkdtemp, open, readFile, rename, rm, unlink, writeFile, type FileHandle } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -27,7 +27,7 @@ import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { deferred } from './helpers/async-test-control.ts';
+import { holdSoundscaperLibraryReads } from './helpers/soundscaper-project-library-range-barrier.ts';
 
 void test('native Duplicate reuses the authenticated file for an exact Freeze binding', async context => {
 	const fixture = await publishedFixture(context);
@@ -260,58 +260,44 @@ for (const cancelFirst of [true, false]) {
 			assert.deepEqual(await session.readProjectBundle(request.projectId), source);
 			assert.deepEqual(await other.readProjectBundle(request.projectId), source);
 			const path = fixture.bodyPath(body.bindingId);
-			const probe = await open(path, 'r');
-			const prototype = Object.getPrototypeOf(probe) as {
-				read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
-			};
-			const read = prototype.read;
-			await probe.close();
-			const gates = Array.from({ length: 2 }, () => ({ reached: deferred<void>(), release: deferred<void>() }));
-			const releaseGates = () => { for (const gate of gates) gate.release.resolve(); };
-			context.signal.addEventListener('abort', releaseGates, { once: true });
-			let verifications = 0;
-			const reader = context.mock.method(prototype, 'read', async function (this: FileHandle,
-				buffer: Uint8Array, offset: number, length: number, position: number,
-			) {
-				if (position === 0 && buffer.byteLength === 1024 ** 2
-					&& new Error().stack?.includes('inspectSoundscaperDesktopProjectLibraryFile')) {
-					const gate = gates[verifications++];
-					if (gate) { gate.reached.resolve(); await gate.release.promise; }
-				}
-				return read.call(this, buffer, offset, length, position);
-			});
+			const reads = await holdSoundscaperLibraryReads(context, path, request.length, 4);
+			const { digest, otherRange } = reads;
 			const survivor = session.readBodyChunk({ ...request, offset: 0 });
 			try {
-				await gates[0]!.reached.promise;
+				await digest.reached.promise;
+				const secondInspection = reads.watchOtherInspection();
 				const refused = assert.rejects(other.readBodyChunk({ ...request, offset: 4 }), /session is closed/u);
-				await gates[1]!.reached.promise;
+				await secondInspection;
 				if (!cancelFirst) {
-					gates[0]!.release.resolve();
+					digest.release.resolve();
 					assert.deepEqual(Buffer.from(await survivor), bytes.subarray(0, 4));
+					await otherRange.reached.promise;
 				}
 				const closing = other.close();
-				gates[1]!.release.resolve();
+				otherRange.release.resolve();
 				await refused;
 				await closing;
 				if (cancelFirst) {
-					gates[0]!.release.resolve();
+					digest.release.resolve();
 					assert.deepEqual(Buffer.from(await survivor), bytes.subarray(0, 4));
 				}
 				assert.deepEqual(Buffer.from(await session.readBodyChunk({ ...request, offset: 8 })), bytes.subarray(8, 12));
-				assert.equal(verifications, 2);
+				assert.equal(reads.verifications, 1);
 
 				const changed = Buffer.from(bytes);
 				changed[0] = 0xff;
 				await rename(path, `${path}.saved`);
 				await writeFile(path, changed, { flag: 'wx' });
 				await assert.rejects(session.readBodyChunk({ ...request, offset: 0 }), /failed SHA-256 snapshot verification/u);
-				assert.equal(verifications, 3);
+				assert.equal(reads.verifications, 2);
 			} finally {
-				context.signal.removeEventListener('abort', releaseGates);
-				releaseGates();
-				await survivor.catch(() => undefined);
-				await other.close();
-				reader.mock.restore();
+				reads.release();
+				try {
+					await survivor.catch(() => undefined);
+					await other.close();
+				} finally {
+					reads.restore();
+				}
 			}
 		});
 }
