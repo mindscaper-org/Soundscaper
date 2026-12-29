@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import type { NativeChildIsolationArtifactDescriptor } from '../desktop/native-child-isolation-launcher.ts';
 import { createNativePluginProcessLauncher } from '../desktop/native-plugin-process-launcher.ts';
 import {
@@ -19,8 +19,7 @@ import { BinaryWriter } from '../desktop/soundscaper-professional-plugin-peer-co
 import { deferred } from './helpers/async-test-control.ts';
 
 test('the professional peer grants only its immutable snapshot file', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-peer-snapshot-grant-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-peer-snapshot-grant-');
 	const candidatePath = join(root, 'fixture.clap');
 	await writeFile(candidatePath, 'authenticated fixture');
 	const [candidate, metadata] = await Promise.all([
@@ -51,8 +50,7 @@ test('the professional peer grants only its immutable snapshot file', async (con
 });
 
 test('a professional launch failure keeps both the launch cause and snapshot cleanup failure', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-peer-snapshot-cleanup-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-peer-snapshot-cleanup-');
 	const candidatePath = join(root, 'fixture.clap');
 	await writeFile(candidatePath, 'authenticated fixture');
 	const candidate = await descriptor(candidatePath);
@@ -74,8 +72,7 @@ test('a professional launch failure keeps both the launch cause and snapshot cle
 for (const refused of [true, false]) {
 	test(refused ? 'a refused native plug-in close terminates its retained process and snapshot'
 		: 'a valid native plug-in close lets its process exit without termination', { timeout: 10_000 }, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-peer-close-'));
-		context.after(() => rm(root, { recursive: true, force: true }));
+		const root = await createTestTempDirectory(context, 'soundscaper-peer-close-');
 		const candidatePath = join(root, 'fixture.clap');
 		const profilePath = join(root, 'profile.json');
 		await writeFile(candidatePath, 'authenticated plug-in fixture');

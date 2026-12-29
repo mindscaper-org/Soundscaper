@@ -2,11 +2,9 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -14,8 +12,7 @@ import {
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 
 test('duplicate native state writes admit exact BLOBs without materializing persisted bodies', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-duplicate-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-native-state-duplicate-');
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath,
 		handshake: createSoundscaperDesktopProjectLibraryHandshake(),

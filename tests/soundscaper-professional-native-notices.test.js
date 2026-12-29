@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -93,8 +93,7 @@ test('Stable package staging installs exactly the authenticated target notice in
 });
 
 async function noticeFixture(context, target) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-professional-notices-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-professional-notices-');
 	const repositoryRoot = join(root, 'repository');
 	const sourceRoot = join(root, 'sources');
 	const outputRoot = join(root, 'output');

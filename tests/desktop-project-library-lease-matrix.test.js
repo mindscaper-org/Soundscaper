@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	awaitLeaseMatrixControlFile,
 	cleanupDesktopProjectLibraryLeaseMatrixChildren,
@@ -254,8 +254,7 @@ test('the desktop smoke probe carries the product-neutral lease test control', (
 });
 
 test('a control file that never arrives reports the child rather than only its path', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'scape-lease-matrix-control-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'scape-lease-matrix-control-');
 	const present = join(root, 'ready.json');
 	await writeFile(present, '{"action":"commit"}');
 

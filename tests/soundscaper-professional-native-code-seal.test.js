@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperProfessionalNativeMacCodeSealPlan,
 	executeSoundscaperProfessionalNativeMacCodeSealPlan,
@@ -159,8 +159,7 @@ test('mac ad-hoc sealing proves the entitlement is peer-only', async (context) =
 });
 
 async function codeSealFixture(context) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-professional-code-seal-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-professional-code-seal-');
 	const professionalInstallRoot = join(root, 'professional');
 	const isolationInstallRoot = join(root, 'isolation');
 	const osAudioCodecInstallRoot = join(root, 'codec');

@@ -1,19 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('ordinary Desktop Save avoids reindexing an empty validated feature manifest', { timeout: 15_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-empty-save-manifest-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-empty-save-manifest-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

@@ -2,10 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const SOURCE = resolve(import.meta.dirname, '../native/soundscaper-professional-host');
 
@@ -14,8 +15,7 @@ test('portable OS codec ABI request and status kernel preserves exact boundaries
 		context.skip('A C++20 compiler is unavailable.');
 		return;
 	}
-	const temporaryRoot = await mkdtemp(join(tmpdir(), 'soundscaper-os-codec-contract-'));
-	context.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+	const temporaryRoot = await createTestTempDirectory(context, 'soundscaper-os-codec-contract-');
 	const executable = join(temporaryRoot, 'contract-self-test');
 	const built = spawnSync('c++', [
 		'-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', join(SOURCE, 'src'),

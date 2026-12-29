@@ -2,10 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const HOST = join(ROOT, 'native/soundscaper-professional-host');
@@ -72,8 +73,7 @@ test('portable exact MP3 profile parser accepts only a complete 192 kbps frame c
 		context.skip('A C++20 compiler is unavailable.');
 		return;
 	}
-	const temporaryRoot = await mkdtemp(join(tmpdir(), 'soundscaper-mp3-profile-'));
-	context.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+	const temporaryRoot = await createTestTempDirectory(context, 'soundscaper-mp3-profile-');
 	const executable = join(temporaryRoot, 'profile-self-test');
 	const built = spawnSync('c++', [
 		'-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', join(HOST, 'src'),

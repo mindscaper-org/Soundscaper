@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { open, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from '../desktop/soundscaper-project-library-main-channels.ts';
 import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
@@ -110,8 +110,7 @@ test('four cold PCM ranges share one pending bundle read within the same snapsho
 
 test('native PCM ranges return their freshly read buffers while preserving range and abort checks',
 	{ timeout: 10_000 }, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-owned-range-reply-'));
-		context.after(() => rm(root, { recursive: true, force: true }));
+		const root = await createTestTempDirectory(context, 'soundscaper-owned-range-reply-');
 		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 		const main = await SoundscaperDesktopProjectLibraryMain.start({
 			appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-owned-range' },

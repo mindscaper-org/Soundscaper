@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	assertSoundscaperReleaseMetadataSynchronized,
 	createSoundscaperReleasePreparation,
@@ -149,8 +149,7 @@ const DOCUMENT_PATHS = {
 };
 
 async function fixture(context, current) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-release-prepare-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-release-prepare-');
 	for (const [name, path] of Object.entries(DOCUMENT_PATHS)) {
 		await mkdir(dirname(join(root, path)), { recursive: true });
 		await writeFile(join(root, path), `${JSON.stringify(current[name], null, '\t')}\n`);

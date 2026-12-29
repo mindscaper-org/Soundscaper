@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { migrateDesktopProjectLibraries } from '../desktop/desktop-project-library-migration.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
@@ -92,8 +93,7 @@ test('a migrated SQLite library reopens with its exact catalog, project and froz
 });
 
 test('a disconnected active temporary folder preserves its migrated SQLite catalog', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-active-disconnected-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-library-active-disconnected-');
 	const defaultRoot = join(root, 'default'), activeRoot = join(root, 'selected'), offlineRoot = join(root, 'disconnected');
 	const configuration = join(root, 'settings.json');
 	const temporaryStorage = () => new TemporaryProjectStorage(configuration, defaultRoot, 'Soundscaper');
@@ -145,8 +145,7 @@ test('a disconnected active temporary folder preserves its migrated SQLite catal
 });
 
 test('temporary library relocation refuses while another profile owns the library', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-live-relocation-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-library-live-relocation-');
 	const shared = join(root, 'shared'), selected = join(root, 'selected');
 	const settings = join(root, 'relocating-profile.json');
 	const relocatingProfile = () => new TemporaryProjectStorage(settings, shared, 'Soundscaper');
@@ -185,8 +184,7 @@ test('temporary library relocation refuses while another profile owns the librar
 test('a newly read-only temporary destination keeps the current catalog available until it becomes writable', {
 	skip: process.platform !== 'linux' || process.getuid?.() === 0,
 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-readonly-destination-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-library-readonly-destination-');
 	const active = join(root, 'current'), selected = join(root, 'selected'), settings = join(root, 'settings.json');
 	const storage = () => new TemporaryProjectStorage(settings, active, 'Soundscaper');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();

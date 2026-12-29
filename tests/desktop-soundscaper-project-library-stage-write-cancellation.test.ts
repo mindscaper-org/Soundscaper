@@ -2,12 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { createHash, Hash } from 'node:crypto';
-import { mkdtemp, open, readFile, readdir, rm, type FileHandle } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { open, readFile, readdir, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
@@ -17,8 +17,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
 test('native Save cancellation cleans up completed stage writes before hashing or syncing the retired bytes', { timeout: 15_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-stage-write-cancellation-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-stage-write-cancellation-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const main = await SoundscaperDesktopProjectLibraryMain.start({

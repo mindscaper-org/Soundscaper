@@ -2,10 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE = join(ROOT, 'native/soundscaper-professional-host/src');
@@ -13,8 +14,7 @@ const SOURCE = join(ROOT, 'native/soundscaper-professional-host/src');
 test('one POSIX staged I/O and cross-platform identity authority preserves offsets and typed errors', {
 	skip: process.platform === 'win32',
 }, async (context) => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-stage-io-'));
-	context.after(() => rm(directory, { recursive: true, force: true }));
+	const directory = await createTestTempDirectory(context, 'soundscaper-delivery-stage-io-');
 	const executable = join(directory, 'stage-io');
 	const compiler = process.platform === 'darwin' ? 'clang++' : 'g++';
 	const compilation = spawnSync(compiler, [

@@ -2,12 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperRc, nextSoundscaperRcVersion } from '../scripts/create-soundscaper-rc.mjs';
 
 const execute = promisify(execFile);
@@ -172,8 +172,7 @@ async function assertUnchangedAfterFailure(fixture, pattern) {
 }
 
 async function repositoryFixture(context) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-rc-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-rc-');
 	const git = async args => (await execute('git', args, { cwd: root })).stdout.trim();
 	await git(['init', '--quiet']);
 	for (const [key, value] of Object.entries({ 'user.name': 'RC Test', 'user.email': 'rc@example.test',

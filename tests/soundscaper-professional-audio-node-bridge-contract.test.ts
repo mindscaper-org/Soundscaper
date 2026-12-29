@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const execute = promisify(execFile);
 const nodeHeaders = '/usr/include/node';
@@ -31,8 +31,7 @@ interface AudioAddon {
 test('the professional Node audio bridge preserves exact inputs and multichannel transfer', {
 	skip: process.platform !== 'linux' || !existsSync(join(nodeHeaders, 'node_api.h')),
 }, async context => {
-	const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-audio-native-contract-'));
-	context.after(() => rm(scratch, { recursive: true, force: true }));
+	const scratch = await createTestTempDirectory(context, 'soundscaper-audio-native-contract-');
 	const binary = join(scratch, 'professional-audio-fixture.node');
 	await execute('c++', ['-std=c++20', '-shared', '-fPIC', '-DNAPI_VERSION=8', '-I', nodeHeaders,
 		'-I', join(nativeRoot, 'src'), join(nativeRoot, 'src/node_api_bridge.cpp'),

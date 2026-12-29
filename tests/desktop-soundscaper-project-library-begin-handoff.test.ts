@@ -2,13 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { constants } from 'node:fs';
-import filesystem, { mkdtemp, readdir, rm } from 'node:fs/promises';
+import filesystem, { readdir } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { registerSoundscaperDesktopProjectLibraryMainIpc } from '../desktop/soundscaper-project-library-main-ipc.ts';
 import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
@@ -18,8 +18,7 @@ import { deferred, remainsPending } from './helpers/async-test-control.ts';
 
 for (const retirement of ['abort', 'revoke'] as const) {
 	test(`native Begin refuses its completed stage after renderer ${retirement}`, { timeout: 10_000 }, async context => {
-		const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retired-begin-'));
-		context.after(() => rm(appDataPath, { recursive: true, force: true }));
+		const appDataPath = await createTestTempDirectory(context, 'soundscaper-retired-begin-');
 		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 		const main = await SoundscaperDesktopProjectLibraryMain.start({
 			appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

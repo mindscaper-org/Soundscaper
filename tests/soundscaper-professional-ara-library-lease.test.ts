@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const execute = promisify(execFile);
 const SOURCE_ROOT = resolve(import.meta.dirname, '../native/soundscaper-professional-host/src');
@@ -13,8 +14,7 @@ const SOURCE_ROOT = resolve(import.meta.dirname, '../native/soundscaper-professi
 test('the Windows ARA factory lease keeps code loaded through document teardown', {
 	skip: process.platform !== 'linux',
 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-ara-library-lease-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-ara-library-lease-');
 	await Promise.all([
 		writeFile(join(root, 'fixture.cpp'), 'extern "C" int render() { return 42; }\n'),
 		writeFile(join(root, 'windows.h'), `#pragma once

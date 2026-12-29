@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	acquireSoundscaperDeliveryWriterLease, initializeSoundscaperDeliveryDatabase,
 	releaseSoundscaperDeliveryWriterLease,
@@ -217,8 +218,7 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 });
 
 async function interruptedJobFixture(context: test.TestContext) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-lease-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-delivery-recovery-lease-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const database = new DatabaseSync(databasePath);
 	const observedRoot = { canonicalPath: join(root, 'outputs'), volumeIdentity: 'volume', directoryIdentity: 'dir' };

@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { deferred } from './helpers/async-test-control.ts';
@@ -14,8 +14,7 @@ import { admission, authority, deliveryDescription } from './helpers/soundscaper
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('native staging rechecks a destination reauthorized after an older failed observation', { timeout: 10_000 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-stage-reauthorization-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-stage-reauthorization-');
 	const output = join(root, 'output');
 	const detached = join(root, 'detached');
 	const staging = join(root, 'staging');

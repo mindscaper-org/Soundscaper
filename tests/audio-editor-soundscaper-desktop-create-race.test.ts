@@ -1,10 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import {
@@ -19,8 +17,7 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
 
 void test('fresh desktop creation grants exactly one creator for an occupied project ID', { timeout: 10_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-fresh-create-race-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-fresh-create-race-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as unknown as StorageManager,

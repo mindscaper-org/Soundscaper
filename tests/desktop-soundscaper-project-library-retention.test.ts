@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -34,8 +35,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('native Save and reopen reuse retention queries on each live connection', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-root-queries-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-retained-root-queries-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const start = () => SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,
@@ -89,8 +89,7 @@ test('native Save and reopen reuse retention queries on each live connection', a
 });
 
 test('native reclamation reads fresh ownership after reopening the same SQLite handle', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-root-reopen-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-retained-root-reopen-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	using database = new DatabaseSync(join(appDataPath, 'retained-roots.sqlite'));
 	initializeSoundscaperDesktopProjectLibraryDatabase(database);

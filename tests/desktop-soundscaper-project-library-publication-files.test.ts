@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
@@ -61,8 +62,7 @@ test('cancelling Windows project read backoff stops further attempts to open the
 });
 
 test('a project-library body can be reopened through filesystem reads shorter than requested', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-partial-read-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-library-partial-read-');
 	const path = join(root, 'project.json');
 	const bytes = new TextEncoder().encode('{"title":"Recorded session"}');
 	await writeFile(path, bytes);
@@ -446,8 +446,7 @@ async function pcmPublication(context: test.TestContext) {
 }
 
 test('native upload rejects a same-length PCM digest mismatch and accepts an exact retry', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-digest-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-freeze-digest-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-freeze-digest' },
@@ -480,8 +479,7 @@ test('native upload rejects a same-length PCM digest mismatch and accepts an exa
 });
 
 async function publicationFixture(context: { after(callback: () => Promise<void>): void }) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-no-hardlink-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-no-hardlink-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const bodyBytes = Uint8Array.from([1, 2, 3, 4]);
 	const bodySha256 = digest(bodyBytes);

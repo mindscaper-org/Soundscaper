@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createMacroBatchSaveService } from '../desktop/macro-batch-save.ts';
 import { SaveTargetStore } from '../desktop/save-targets.js';
 import { runHeadlessMacroBatch } from '../src/soundscaper/headless-macro-batch.ts';
@@ -153,8 +153,7 @@ void test('cancelling while headless macro output authorization is pending relea
 });
 
 void test('cancelling while the native macro output plan is pending retires the batch before reporting rows', async context => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-cancel-native-macro-plan-'));
-	context.after(() => rm(directory, { recursive: true, force: true }));
+	const directory = await createTestTempDirectory(context, 'soundscaper-cancel-native-macro-plan-');
 	const existingName = 'Input-processed.wav';
 	const existing = floatWave(48_000, 1, new Uint8Array(8));
 	await writeFile(join(directory, existingName), existing);

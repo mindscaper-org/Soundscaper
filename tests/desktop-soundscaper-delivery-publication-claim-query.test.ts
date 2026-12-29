@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
@@ -15,8 +15,7 @@ import { admission, authority } from './helpers/soundscaper-delivery-claim-fixtu
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('ordinary publication checks the live stage claim without loading its delivery plan', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-publication-claim-query-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-publication-claim-query-');
 	const output = join(root, 'output');
 	await mkdir(output);
 	const databasePath = join(root, 'delivery.sqlite');

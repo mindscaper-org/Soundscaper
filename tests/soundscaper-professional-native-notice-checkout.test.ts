@@ -3,20 +3,19 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import noticeRegister from '../config/soundscaper-professional-native-notices.json' with { type: 'json' };
 
 const ROOT = resolve(import.meta.dirname, '..');
 const execute = promisify(execFile);
 
 test('Windows checkout retains the authenticated repository professional notices', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-professional-notice-checkout-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-professional-notice-checkout-');
 	const notices = noticeRegister.sources.flatMap(({ notices }) =>
 		notices.filter(({ origin }) => origin === 'repository'));
 	assert.deepEqual(notices.map(({ path }) => path).sort(), ['LICENSE', 'LICENSES/GPL-3.0.txt']);

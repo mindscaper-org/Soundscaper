@@ -2,11 +2,9 @@
 
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import test from 'node:test'
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryMainPreloadBridge,
 } from '../desktop/soundscaper-project-library-main-preload.ts'
@@ -92,8 +90,7 @@ test('desktop baseline rejects a persisted descriptor for different bytes', asyn
 })
 
 test('desktop preload accepts only the native plug-in state body requested from SQLite', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-request-'))
-	context.after(() => rm(appDataPath, { recursive: true, force: true }))
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-native-state-request-')
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake: createSoundscaperDesktopProjectLibraryHandshake(),
 		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-state-request' },

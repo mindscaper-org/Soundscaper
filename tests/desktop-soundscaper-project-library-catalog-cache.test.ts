@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
@@ -59,8 +60,7 @@ test('twenty native project listings parse the same SQLite metadata row once', a
 });
 
 test('native List ranks saved timestamps numerically before formatting project summaries', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-date-order-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-catalog-date-order-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-catalog-order' },
@@ -421,8 +421,7 @@ test('native Save and the first subsequent List share one validation of the exac
 });
 
 test('native Recovery looks up the current revision without visiting unrelated catalog projects', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-recovery-index-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-catalog-recovery-index-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-recovery-catalog' },

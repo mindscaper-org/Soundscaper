@@ -1,20 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import filesystem, { mkdtemp, readFile, rm } from 'node:fs/promises';
+import filesystem, { readFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('ordinary Desktop Saves check the staging directories only for actual document staging', { timeout: 15_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-bodyless-save-io-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-bodyless-save-io-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const { libraryRoot, projectsRoot, managedMediaRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const stageRoot = join(libraryRoot, 'stage');

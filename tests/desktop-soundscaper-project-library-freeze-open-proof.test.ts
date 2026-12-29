@@ -2,12 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { createHash, Hash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { SoundscaperDesktopProjectLibraryManagedBodies } from '../desktop/soundscaper-project-library-managed-bodies.ts';
@@ -20,8 +20,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 const FREEZE_BODIES = 32;
 
 test('warm native Freeze Opens reuse the validated document with the same live ordered body descriptors', { timeout: 15_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-transfer-proof-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-freeze-transfer-proof-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

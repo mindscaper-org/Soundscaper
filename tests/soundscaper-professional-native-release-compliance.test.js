@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { lstat, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -182,8 +182,7 @@ test('the Stable desktop assembler invokes professional compliance only with its
 });
 
 async function releaseFixture(context) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-professional-release-compliance-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-professional-release-compliance-');
 	const repositoryRoot = join(root, 'repository');
 	const sourceRoot = join(root, 'sources');
 	const outputRoot = join(root, 'output');

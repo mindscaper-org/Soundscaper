@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const execute = promisify(execFile);
 const MODULE = resolve(import.meta.dirname,
@@ -40,8 +41,7 @@ int main() { return PluginHostAdapter().initialise(2, 256, 256) ? 0 : 1; }
 test('the exact Vamp build copy links the adapter without ambient-search dependencies', {
 	skip: process.platform !== 'linux',
 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-exact-vamp-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-exact-vamp-');
 	const input = join(root, 'upstream.cpp');
 	const output = join(root, 'exact.cpp');
 	const script = join(root, 'prepare.cmake');
@@ -65,8 +65,7 @@ test('the exact Vamp build copy links the adapter without ambient-search depende
 test('the Vamp build-copy transformation rejects an unexpected SDK method boundary', {
 	skip: process.platform !== 'linux',
 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-exact-vamp-boundary-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-exact-vamp-boundary-');
 	const input = join(root, 'upstream.cpp');
 	const output = join(root, 'exact.cpp');
 	const script = join(root, 'prepare.cmake');

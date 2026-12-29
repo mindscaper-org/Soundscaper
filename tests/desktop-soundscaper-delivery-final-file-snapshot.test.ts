@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn, type SpawnOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperDeliveryFilesystemProcessAuthority,
 	SoundscaperDeliveryFilesystemProcessError,
@@ -21,8 +21,7 @@ const execute = promisify(execFile);
 test('Linux native final inspection refuses a same-size edit after the bytes were read', {
 	skip: process.platform !== 'linux', timeout: 30_000,
 }, async context => {
-	const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-final-snapshot-'));
-	context.after(() => rm(temporary, { recursive: true, force: true }));
+	const temporary = await createTestTempDirectory(context, 'soundscaper-delivery-final-snapshot-');
 	const wrap = join(temporary, 'edit-during-read.cpp');
 	const executablePath = join(temporary, 'soundscaper_delivery_fs');
 	await writeFile(wrap, EDIT_DURING_READ);

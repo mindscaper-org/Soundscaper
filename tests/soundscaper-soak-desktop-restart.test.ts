@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	openSoundscaperDesktopSoakSession,
 	waitForDesktopPage,
@@ -39,8 +39,7 @@ test('packaged soak page startup remains bounded when no window opens', async (c
 });
 
 test('a failed packaged soak relaunch leaves no retired runtime for final cleanup', async (context) => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-soak-restart-test-'));
-	context.after(() => rm(directory, { recursive: true, force: true }));
+	const directory = await createTestTempDirectory(context, 'soundscaper-soak-restart-test-');
 	const desktopExecutable = join(directory, 'soundscaper');
 	await writeFile(desktopExecutable, 'test executable');
 	const runtime = fakeRuntime();

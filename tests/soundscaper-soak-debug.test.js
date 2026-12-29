@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperSoakSchedule,
 	soundscaperSoakWatchdogSeconds,
@@ -573,7 +573,6 @@ function inertSession() {
 }
 
 async function temporaryDirectory(context) {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-soak-debug-test-'));
-	context.after(() => rm(directory, { recursive: true, force: true }));
+	const directory = await createTestTempDirectory(context, 'soundscaper-soak-debug-test-');
 	return directory;
 }

@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { openAsBlob } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { registerSoundscaperDesktopProjectLibraryMainIpc } from '../desktop/soundscaper-project-library-main-ipc.ts';
 import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
@@ -24,8 +24,7 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 test('Soundscaper desktop Clear retains saved history and playable timeline media after restart', async context => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-clear-retained-media-'));
-	context.after(() => rm(directory, { recursive: true, force: true }));
+	const directory = await createTestTempDirectory(context, 'soundscaper-clear-retained-media-');
 	const previousAudioContext = globalThis.AudioContext;
 	globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext;
 	context.after(() => { globalThis.AudioContext = previousAudioContext; });

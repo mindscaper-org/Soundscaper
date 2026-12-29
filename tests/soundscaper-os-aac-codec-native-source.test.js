@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE = join(ROOT, 'native/soundscaper-professional-host');
@@ -109,8 +110,7 @@ test('portable M4A profile parser accepts AAC-LC and rejects an implicit HE-AAC 
 		createHash('sha256').update(he).digest('hex'),
 		'067e521e3f33e667840e5de1ca8b472d647e11aacce4ed052ef03137cb82a1d0',
 	);
-	const temporaryRoot = await mkdtemp(join(tmpdir(), 'soundscaper-aac-profile-'));
-	context.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+	const temporaryRoot = await createTestTempDirectory(context, 'soundscaper-aac-profile-');
 	const lcPath = join(temporaryRoot, 'lc.m4a');
 	const hePath = join(temporaryRoot, 'he.m4a');
 	const executable = join(temporaryRoot, 'profile-self-test');

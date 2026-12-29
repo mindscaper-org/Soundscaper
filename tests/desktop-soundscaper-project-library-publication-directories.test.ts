@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import filesystem, { lstat, mkdtemp, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
+import filesystem, { lstat, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -15,8 +15,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('ordinary native saves reuse existing real directories while checking live replacements', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-directories-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-publication-directories-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-save-directories' },

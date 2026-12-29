@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import {
 	inspectDeliveryFile,
@@ -24,8 +25,7 @@ import {
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('Windows recovery flushes only the authenticated published file', { skip: process.platform !== 'win32' }, async (context) => {
-	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-sync-'));
-	context.after(() => rm(rootPath, { recursive: true, force: true }));
+	const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-recovery-sync-');
 	const observed = await observeSoundscaperDeliveryRoot(rootPath);
 	const root = {
 		grantId: '1'.repeat(48), rootPath: observed.canonicalPath,
@@ -203,8 +203,7 @@ for (const retirement of ['fail', 'release', 'cancel', 'revoke', 'cancel-before-
 }
 
 test('final file inspection sizes its read buffer to the artifact', async context => {
-	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-inspection-buffer-'));
-	context.after(() => rm(rootPath, { recursive: true, force: true }));
+	const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-inspection-buffer-');
 	const observed = await observeSoundscaperDeliveryRoot(rootPath);
 	const root = {
 		grantId: '1'.repeat(48), rootPath: observed.canonicalPath,
@@ -233,8 +232,7 @@ test('final file inspection sizes its read buffer to the artifact', async contex
 });
 
 test('a fence failure immediately after open does not leak delivery file handles', async (context) => {
-	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-fd-'));
-	context.after(() => rm(rootPath, { recursive: true, force: true }));
+	const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-fd-');
 	await writeFile(join(rootPath, 'master.wav'), new Uint8Array([1, 2, 3, 4]));
 	const observed = await observeSoundscaperDeliveryRoot(rootPath);
 	const root = Object.freeze({

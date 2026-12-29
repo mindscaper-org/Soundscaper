@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	SOUNDSCAPER_DELIVERY_RESTART_CRASH_EXIT_CODE,
 	SOUNDSCAPER_DELIVERY_RESTART_SMOKE_ARGUMENT_PREFIX,
@@ -231,8 +231,7 @@ function recoveryEvidence() {
 }
 
 async function fixtureRoot(context, prefix = 'delivery-restart-test-') {
-	const root = await mkdtemp(join(tmpdir(), prefix));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, prefix);
 	return root;
 }
 

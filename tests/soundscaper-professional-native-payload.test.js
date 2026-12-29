@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
@@ -260,8 +260,7 @@ test('payload authority rejects a missing or different Vamp analyzer protocol', 
 });
 
 async function builtFixture(context) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-professional-payload-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-professional-payload-');
 	const manifest = JSON.parse(await readFile(join(ROOT, PROFESSIONAL_NATIVE_MANIFEST_PATH), 'utf8'));
 	const bytes = Buffer.from('fixture professional Node-API bridge');
 	const sha256 = createHash('sha256').update(bytes).digest('hex');

@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import filesystem, { appendFile, copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import filesystem, { appendFile, copyFile, mkdir, open, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { nativeChildFileIdentityFromStat } from '../desktop/native-child-file-identity.ts';
 import { resolveSoundscaperProfessionalLinuxSystemRuntime } from '../desktop/soundscaper-professional-linux-system-runtime.ts';
 
@@ -18,8 +18,7 @@ const execute = promisify(execFile);
 test('Linux loader resolution hashes bundled ELF effects without materializing the whole file', {
 	skip: process.platform !== 'linux' || process.arch !== 'x64',
 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-bundled-elf-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-bundled-elf-');
 	const peerPath = join(root, 'soundscaper_professional_peer');
 	const effects = join(root, 'runtime/effects');
 	const effectPath = join(effects, 'soundscaper_juce_effects.clap');

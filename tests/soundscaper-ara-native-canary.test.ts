@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { runInstalledAraNativeCanary } from '../scripts/lib/soundscaper-ara-native-canary.mjs';
 
 const RESULT = JSON.stringify({ status: 'passed', canary: 'ara-vst3-document-round-trip',
@@ -44,8 +44,7 @@ test('installed ARA canary refuses false success evidence and symbolic fixture b
 });
 
 async function fixture(context: test.TestContext): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-ara-canary-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-ara-canary-');
 	await mkdir(join(root, 'self-test/SoundscaperARAFixture.vst3/Contents/x86_64-linux'), { recursive: true });
 	await writeFile(join(root, 'self-test/soundscaper_ara_host_self_test'), 'native host canary');
 	await writeFile(join(root, 'self-test/SoundscaperARAFixture.vst3/Contents/x86_64-linux/fixture.so'), 'native fixture');

@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const execute = promisify(execFile);
 const MODULE = resolve(import.meta.dirname,
@@ -57,8 +58,7 @@ test('the FST build copy preserves the VST2 ABI on all maintained targets', {
 	skip: compiler === undefined && 'Requires Clang for target ABI syntax checks',
 }, async (context) => {
 	assert.ok(compiler);
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-fst-abi-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-fst-abi-');
 	const input = join(root, 'upstream.h');
 	const output = join(root, 'fst.h');
 	const script = join(root, 'prepare.cmake');
@@ -83,8 +83,7 @@ test('the FST build copy preserves the VST2 ABI on all maintained targets', {
 test('the FST build copy rejects an unexpected pointer-width declaration', {
 	skip: process.platform !== 'linux',
 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-fst-abi-boundary-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-fst-abi-boundary-');
 	const input = join(root, 'upstream.h');
 	const output = join(root, 'fst.h');
 	const script = join(root, 'prepare.cmake');

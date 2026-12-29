@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createNativeChildIsolationLauncher,
 	type NativeChildIsolationArtifactDescriptor,
@@ -27,8 +28,7 @@ const execFileAsync = promisify(execFile);
 test('the native Vamp runner separates vendor diagnostics from replies', {
 	skip: process.platform !== 'linux',
 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-vamp-diagnostic-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-vamp-diagnostic-');
 	const host = resolve(import.meta.dirname, '../native/soundscaper-professional-host');
 	const source = join(host, 'src');
 	const runner = join(root, 'vamp-peer');
@@ -70,8 +70,7 @@ function nativeVampFrame(body: Uint8Array): Buffer {
 test('a failed Vamp Open retires its child and preserves the refusal when Close also fails', {
 	skip: process.platform !== 'linux' || process.arch !== 'x64', timeout: 10_000,
 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-vamp-close-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-vamp-close-');
 	const nativeRoot = resolve(import.meta.dirname, '../native');
 	const isolationRoot = join(nativeRoot, 'milestone-5-native-isolation-launcher');
 	const fixture = join(nativeRoot, 'soundscaper-professional-host/tests/vamp_peer_close_fixture.c');
@@ -169,8 +168,7 @@ function assertVampOpenRefusal(error: unknown): void {
 }
 
 test('the Vamp peer snapshots one exact library and launches M5A1 on the authenticated peer artifact', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-vamp-peer-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-vamp-peer-');
 	const libraryPath = join(root, 'fixture.so');
 	await writeFile(libraryPath, 'authenticated Vamp fixture');
 	const [library, metadata] = await Promise.all([descriptor(libraryPath), stat(libraryPath)]);

@@ -1,12 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
@@ -19,8 +17,7 @@ const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 const owner = { product: 'soundscaper' as const, processId: process.pid, instanceId: 'native-lease-observer' };
 
 test('ordinary native saves reuse the writer lease query while reading the current row', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-lease-reads-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-native-lease-reads-');
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner, onLeaseLost: () => undefined,
 		testControl: { leaseTtlMs: 30_000, renewIntervalMs: 10_000, checkpoint: null },

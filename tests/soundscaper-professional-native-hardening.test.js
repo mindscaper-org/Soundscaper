@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	assertSoundscaperProfessionalPackagedAppAuthority,
 	authenticateSoundscaperProfessionalPackagedApp,
@@ -248,8 +249,7 @@ test('peer completion failures retain bounded trusted shutdown phase evidence', 
 });
 
 async function packagedAppFixture(context, sourceRevision = REVISION) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-packaged-authority-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-packaged-authority-');
 	const applicationRoot = join(root, 'linux-unpacked');
 	const resourcesRoot = join(applicationRoot, 'resources');
 	const executable = join(applicationRoot, 'soundscaper');

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { packagedAppFixture } from './helpers/soundscaper-professional-packaged-app-fixture.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -88,8 +89,7 @@ test('the packaged Electron smoke binds a separate exact addon-inventory receipt
 	assert.notEqual(receipts[0].commandSha256, receipts[1].commandSha256);
 });
 test('self-test commands are closed, clean-HEAD authorities and refuse a changed implementation', async (context) => {
-	const repositoryRoot = await mkdtemp(join(tmpdir(), 'soundscaper-pro-self-test-authority-'));
-	context.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+	const repositoryRoot = await createTestTempDirectory(context, 'soundscaper-pro-self-test-authority-');
 	const authoritySources = [
 		['scripts/self-test-soundscaper-professional-native-runtime.mjs', '#!/usr/bin/env node\nprocess.exitCode = 0;\n'], ['scripts/lib/soundscaper-ara-native-canary.mjs', 'export const canary = true;\n'],
 		['scripts/self-test-soundscaper-delivery-fs.mjs', '#!/usr/bin/env node\nprocess.exitCode = 0;\n'],
@@ -112,8 +112,7 @@ test('self-test commands are closed, clean-HEAD authorities and refuse a changed
 	const sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], {
 		cwd: repositoryRoot, encoding: 'utf8',
 	}).trim();
-	const outputRoot = await mkdtemp(join(tmpdir(), 'soundscaper-pro-self-test-output-'));
-	context.after(() => rm(outputRoot, { recursive: true, force: true }));
+	const outputRoot = await createTestTempDirectory(context, 'soundscaper-pro-self-test-output-');
 	const packagedAppRoot = join(outputRoot, 'packaged-app');
 	await packagedAppFixture(packagedAppRoot, sourceRevision);
 	const plan = createAuthenticatedSoundscaperProfessionalNativeSelfTestPlan({
@@ -404,8 +403,7 @@ test('a relocated macOS handoff retains build evidence and refuses another check
 });
 
 async function stagingRepository(context, prefix) {
-	const root = await mkdtemp(join(tmpdir(), prefix));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, prefix);
 	await mkdir(join(root, 'config'), { recursive: true });
 	await writeFile(join(root, 'config/soundscaper-professional-native-payload-manifest.json'),
 		await readFile(join(ROOT, 'config/soundscaper-professional-native-payload-manifest.json')));
@@ -422,8 +420,7 @@ async function stagingRepository(context, prefix) {
 }
 
 async function candidateFixture(context, target = 'linux-x64', sourceRevision = SOURCE_REVISION) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-pro-candidate-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-pro-candidate-');
 	const professionalInstallRoot = join(root, 'professional-install');
 	const isolationInstallRoot = join(root, 'isolation-install');
 	const runtimeRoot = join(root, 'runtime');

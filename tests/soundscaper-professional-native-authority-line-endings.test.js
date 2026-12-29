@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const execute = promisify(execFile);
@@ -32,8 +33,7 @@ test('professional native self-test authorities retain Git blob bytes on Windows
 });
 
 test('the ARA canary retains its authenticated bytes with Windows checkout conversion', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-authority-checkout-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-authority-checkout-');
 	const path = 'scripts/lib/soundscaper-ara-native-canary.mjs';
 	const bytes = await readFile(resolve(ROOT, path));
 	await mkdir(join(root, 'scripts/lib'), { recursive: true });

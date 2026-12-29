@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
@@ -21,8 +22,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 
 test('a live successor settles the same writer’s committed publication without replay', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-live-settlement-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-live-settlement-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath), stageRoot = join(paths.libraryRoot, 'stage');
 	const canDenyUnlink = process.platform !== 'win32' && process.getuid?.() !== 0;
 	const interrupted = new Error('Stopped before committed stage retirement');
@@ -83,8 +83,7 @@ test('a live successor settles the same writer’s committed publication without
 });
 
 test('a live successor does not complete an uncommitted publication', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-uncommitted-settlement-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-uncommitted-settlement-');
 	const interrupted = new Error('Stopped after preparing the journal');
 	let interrupt = true;
 	const options = mainOptions(appDataPath, phase => {
@@ -132,8 +131,7 @@ test('a live successor cannot settle a committed publication from another lease'
 });
 
 test('a live Save settles an owned committed Delete after metadata storage becomes writable', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-live-metadata-settlement-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-live-metadata-settlement-');
 	let competingWriter: DatabaseSync | undefined, lockOnce = false;
 	const options = mainOptions(appDataPath, phase => {
 		if (phase !== 'committed' || !lockOnce) return;
@@ -190,8 +188,7 @@ test('a live Save settles an owned committed Delete after metadata storage becom
 });
 
 test('a live Save does not settle a prepared metadata deletion', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-prepared-metadata-settlement-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-prepared-metadata-settlement-');
 	const stopped = new Error('Stopped before metadata commit');
 	let interruptOnce = false;
 	const options = mainOptions(appDataPath, phase => {
@@ -438,8 +435,7 @@ test('desktop startup renews the writer lease while recovering an interrupted pu
 });
 
 test('desktop shutdown renews the writer lease while recovering an interrupted publication', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-shutdown-clock-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-publication-shutdown-clock-');
 	const tick = delayedRecoveryClock(context);
 	const interrupted = new Error('test interruption after journal prepare');
 	const main = await SoundscaperDesktopProjectLibraryMain.start(mainOptions(appDataPath, (phase) => {

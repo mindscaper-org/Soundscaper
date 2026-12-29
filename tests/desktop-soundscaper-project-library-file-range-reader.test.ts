@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 	verifySoundscaperDesktopProjectLibraryFile,
@@ -16,8 +17,7 @@ import {
 import { deferred } from './helpers/async-test-control.ts';
 
 test('Soundscaper library range reads authenticate each immutable file identity once', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-ranges-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-library-ranges-');
 	await mkdir(join(root, 'media'));
 	const path = join(root, 'media', 'body.scaf');
 	const displaced = join(root, 'media', 'displaced.scaf');
@@ -44,8 +44,7 @@ test('Soundscaper library range reads authenticate each immutable file identity 
 });
 
 test('warm immutable reads inspect the path once and reject replacements before reading', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-warm-ranges-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-warm-ranges-');
 	const relativeFile = 'body.scaf';
 	const path = join(root, relativeFile);
 	const bytes = Uint8Array.of(1, 2, 3, 4);
@@ -82,8 +81,7 @@ test('warm immutable reads inspect the path once and reject replacements before 
 });
 
 test('cold immutable ranges reuse the first path observation for hashing and still check the opened file', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-cold-ranges-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-cold-ranges-');
 	const files = Array.from({ length: 16 }, (_, index) => {
 		const relativeFile = `body-${String(index)}.scaf`;
 		const bytes = new Uint8Array(256 * 1024).fill(index + 1);
@@ -135,8 +133,7 @@ test('cold immutable ranges reuse the first path observation for hashing and sti
 });
 
 for (const mode of ['shared signal', 'separate signals', 'one cancelled reader'] as const) test(`parallel immutable ranges share authentication with ${mode}`, { timeout: 5_000 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-parallel-ranges-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-parallel-ranges-');
 	await mkdir(join(root, 'media'));
 	const relativeFile = 'media/body.scaf';
 	const path = join(root, relativeFile);

@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { validateSoundscaperSoakConfig } from '../scripts/lib/soundscaper-soak-debug-config.mjs';
 import { createSoundscaperSoakPageSession } from '../scripts/lib/soundscaper-soak-playwright.mjs';
 import { runSoundscaperSoak } from '../scripts/run-soundscaper-soak.mjs';
@@ -104,8 +103,7 @@ test('an intentional restart waits for an active runtime sample to finish', asyn
 });
 
 test('an external interruption during post-failure reset remains incomplete', async (context) => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-soak-reset-interrupt-'));
-	context.after(() => rm(directory, { recursive: true, force: true }));
+	const directory = await createTestTempDirectory(context, 'soundscaper-soak-reset-interrupt-');
 	const controller = new AbortController();
 	const result = await runSoundscaperSoak({
 		target: 'browser', profile: 'quick', outputDirectory: directory,

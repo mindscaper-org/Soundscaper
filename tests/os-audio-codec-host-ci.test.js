@@ -1,14 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import {
-	mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile,
-} from 'node:fs/promises';
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	ELECTRON_HEADERS_CI_SOURCE,
 	authenticateElectronHeadersTree,
@@ -37,8 +35,7 @@ test('CI accepts only the exact Electron 45.2.3 archive and extracted tree', asy
 			sha256: '77e7e4b05945c65f56dce70338dc2ab3e6c0ec78193ac8a51c51bd74a5eef1e6',
 		},
 	});
-	const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-codec-ci-auth-'));
-	context.after(() => rm(temporary, { recursive: true, force: true }));
+	const temporary = await createTestTempDirectory(context, 'soundscaper-codec-ci-auth-');
 	const destination = join(temporary, ELECTRON_HEADERS_CI_SOURCE.archive.fileName);
 	const wrong = Buffer.alloc(ELECTRON_HEADERS_CI_SOURCE.archive.byteLength);
 	await assert.rejects(downloadPinnedElectronHeaders({
@@ -77,8 +74,7 @@ test('CI target resolution is target-native and excludes Linux and macOS x64', (
 });
 
 test('CI orchestration keeps all inputs and outputs in RUNNER_TEMP and publishes only a verified result', async (context) => {
-	const runnerTemp = await mkdtemp(join(tmpdir(), 'soundscaper-codec-ci-runner-'));
-	context.after(() => rm(runnerTemp, { recursive: true, force: true }));
+	const runnerTemp = await createTestTempDirectory(context, 'soundscaper-codec-ci-runner-');
 	const githubEnvironmentPath = join(runnerTemp, 'github-env');
 	await writeFile(githubEnvironmentPath, 'EXISTING=value\n');
 	const calls = [];
@@ -124,8 +120,7 @@ test('CI orchestration keeps all inputs and outputs in RUNNER_TEMP and publishes
 });
 
 test('macOS CI binds the canonical SDK and fixed ad-hoc seal before publishing the result', async (context) => {
-	const runnerTemp = await mkdtemp(join(tmpdir(), 'soundscaper-codec-ci-mac-'));
-	context.after(() => rm(runnerTemp, { recursive: true, force: true }));
+	const runnerTemp = await createTestTempDirectory(context, 'soundscaper-codec-ci-mac-');
 	const githubEnvironmentPath = join(runnerTemp, 'github-env');
 	const sdkPath = join(runnerTemp, 'MacOSX.sdk');
 	await Promise.all([writeFile(githubEnvironmentPath, ''), mkdir(sdkPath)]);
@@ -158,8 +153,7 @@ test('macOS CI binds the canonical SDK and fixed ad-hoc seal before publishing t
 });
 
 test('CI refuses to append a handoff beyond the bounded GITHUB_ENV size', async (context) => {
-	const runnerTemp = await mkdtemp(join(tmpdir(), 'soundscaper-codec-ci-env-limit-'));
-	context.after(() => rm(runnerTemp, { recursive: true, force: true }));
+	const runnerTemp = await createTestTempDirectory(context, 'soundscaper-codec-ci-env-limit-');
 	const githubEnvironmentPath = join(runnerTemp, 'github-env');
 	await writeFile(githubEnvironmentPath, Buffer.alloc(1024 * 1024, 0x78));
 	await assert.rejects(runOsAudioCodecHostCi({
@@ -247,8 +241,7 @@ test('the macOS SDK alias resolves to the versioned directory it names', async (
 	// xcrun reports .../SDKs/MacOSX.sdk, which Xcode ships as a symbolic alias for
 	// the versioned SDK. Rejecting the alias outright failed the macOS codec build
 	// on every runner before it configured anything.
-	const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-codec-ci-sdk-'));
-	context.after(() => rm(temporary, { recursive: true, force: true }));
+	const temporary = await createTestTempDirectory(context, 'soundscaper-codec-ci-sdk-');
 	const versioned = join(temporary, 'MacOSX15.5.sdk');
 	const alias = join(temporary, 'MacOSX.sdk');
 	await mkdir(versioned);

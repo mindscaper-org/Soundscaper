@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	assertSoundscaperNativeBinaryArchitecture,
 	inspectSoundscaperNativeBinaryFile,
@@ -80,8 +80,7 @@ test('binary architecture verification rejects cross-format, wrong-machine, fat,
 });
 
 test('file architecture verification refuses aliases and bounded-file substitution', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-native-architecture-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-native-architecture-');
 	const binary = join(root, 'payload.node');
 	await writeFile(binary, elf(62));
 	assert.equal((await inspectSoundscaperNativeBinaryFile({
@@ -100,8 +99,7 @@ test('file architecture verification refuses aliases and bounded-file substituti
 });
 
 test('Windows dependency inspection parses target PE imports without an ambient SDK command', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-native-pe-imports-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-native-pe-imports-');
 	const binary = join(root, 'soundscaper_professional.node');
 	await writeFile(binary, peWithImports(0xaa64, ['KERNEL32.dll', 'USER32.dll']));
 	const inspected = await inspectSoundscaperProfessionalNativeDependencies({
@@ -113,8 +111,7 @@ test('Windows dependency inspection parses target PE imports without an ambient 
 });
 
 test('Windows dependency inspection accepts the case-insensitive DLL suffix', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-native-pe-import-case-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-native-pe-import-case-');
 	const binary = join(root, 'soundscaper_professional.node');
 	await writeFile(binary, peWithImports(0xaa64, ['KERNEL32.DLL', 'MFPlat.DlL']));
 	const inspected = await inspectSoundscaperProfessionalNativeDependencies({

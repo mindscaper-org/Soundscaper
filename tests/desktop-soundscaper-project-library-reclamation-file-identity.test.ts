@@ -1,20 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import filesystem, { mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import filesystem, { readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('native startup reclamation preserves files replaced or restored after its filesystem inspection', { timeout: 15_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-reclamation-file-identity-'));
-	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-reclamation-file-identity-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const start = (instanceId: string) => SoundscaperDesktopProjectLibraryMain.start({

@@ -2,12 +2,13 @@
 
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	DESKTOP_PROJECT_LIBRARY_APPLICATION_ID,
 	DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION,
@@ -153,8 +154,7 @@ test('Soundscaper desktop baseline initializes only exact SSCP user_version 1 da
 })
 
 test('Soundscaper startup does not write an already-current library schema', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-current-schema-'))
-	context.after(() => rm(root, { recursive: true, force: true }))
+	const root = await createTestTempDirectory(context, 'soundscaper-current-schema-')
 	const path = join(root, 'library.sqlite3')
 	const writer = new DatabaseSync(path)
 	initializeSoundscaperDesktopProjectLibraryDatabase(writer)
@@ -215,8 +215,7 @@ test('a backwards wall-clock step cannot shorten an owned writer lease', () => {
 })
 
 test('Soundscaper main reports a writer-lease loss exactly once', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-lease-loss-'))
-	context.after(() => rm(root, { recursive: true, force: true }))
+	const root = await createTestTempDirectory(context, 'soundscaper-lease-loss-')
 	const losses: unknown[] = []
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root,
@@ -237,8 +236,7 @@ test('Soundscaper main reports a writer-lease loss exactly once', async (context
 })
 
 test('Soundscaper startup waits out transient database initialization contention', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-startup-contention-'))
-	context.after(() => rm(root, { recursive: true, force: true }))
+	const root = await createTestTempDirectory(context, 'soundscaper-startup-contention-')
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root)
 	await mkdir(paths.libraryRoot, { recursive: true })
 	const database = new DatabaseSync(paths.databasePath)
@@ -285,8 +283,7 @@ setTimeout(() => {
 })
 
 test('Soundscaper baseline never opens or changes either pre-release desktop library', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-baseline-isolation-'))
-	context.after(() => rm(root, { recursive: true, force: true }))
+	const root = await createTestTempDirectory(context, 'soundscaper-baseline-isolation-')
 	const retired = [['v10', 12], ['v11', 13]] as const
 	for (const [scope, userVersion] of retired) {
 		const libraryRoot = join(root, 'kw.media', 'soundscaper-project-library', scope)

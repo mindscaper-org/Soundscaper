@@ -2,10 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SCRIPT = join(ROOT, 'scripts/ci-install-professional-cmake.sh');
@@ -33,8 +34,7 @@ for (const { name, failedDownloads } of [
 ]) {
 	test(name, async (context) => {
 		if (process.platform !== 'linux') return context.skip('Linux builder bootstrap');
-		const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-professional-cmake-'));
-		context.after(() => rm(temporary, { recursive: true, force: true }));
+		const temporary = await createTestTempDirectory(context, 'soundscaper-professional-cmake-');
 		const bin = join(temporary, 'bin');
 		await mkdir(bin);
 		const archive = join(temporary, 'corrupt.tar.gz');

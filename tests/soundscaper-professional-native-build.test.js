@@ -1,12 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import {
-	mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { createSync } from 'tar';
@@ -75,8 +73,7 @@ test('professional runner authority closes the exact five target-native runner p
 });
 
 test('the professional macOS SDK input resolves Xcode\'s moving alias once', async (context) => {
-	const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-pro-sdk-'));
-	context.after(() => rm(temporary, { recursive: true, force: true }));
+	const temporary = await createTestTempDirectory(context, 'soundscaper-pro-sdk-');
 	const versioned = join(temporary, 'MacOSX15.5.sdk');
 	const alias = join(temporary, 'MacOSX.sdk');
 	await mkdir(versioned);
@@ -97,8 +94,7 @@ test('the professional macOS SDK input resolves Xcode\'s moving alias once', asy
  * disposition is unresolved; authenticated build inputs must still be usable.
  */
 async function sourceRoots(context, withdrawn = 'juce', embeddedVst3Version = '3.8.0') {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-pro-sources-'));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-pro-sources-');
 	const roots = {
 		'surge-xt': join(root, 'surge-xt'), dexed: join(root, 'dexed'),
 		...Object.fromEntries(ORBITAMP_SOURCE_IDS.map(id => [id, join(root, id)])),

@@ -3,18 +3,17 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { SoundscaperDeliveryFilesystemUnavailableError } from '../desktop/soundscaper-delivery-filesystem-authority.ts';
 import { createSoundscaperDeliveryFilesystemProcessAuthority } from '../desktop/soundscaper-delivery-filesystem-process.ts';
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
 
 test('a refused native destination joins the failed helper before returning to Delivery Queue', { timeout: 5_000 }, async context => {
-	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-failed-helper-'));
-	context.after(() => rm(rootPath, { recursive: true, force: true }));
+	const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-failed-helper-');
 	const existing = join(rootPath, 'existing.wav');
 	const bytes = Buffer.from('real destination file');
 	await writeFile(existing, bytes);
@@ -51,8 +50,7 @@ test('a refused native destination joins the failed helper before returning to D
 for (const confirmsExit of [true, false]) {
 	test(confirmsExit ? 'native delivery abort waits for the helper to exit after forced termination'
 		: 'native delivery abort refuses success when forced helper termination remains unconfirmed', { timeout: 8_000 }, async context => {
-		const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-abort-helper-'));
-		context.after(() => rm(rootPath, { recursive: true, force: true }));
+		const rootPath = await createTestTempDirectory(context, 'soundscaper-delivery-abort-helper-');
 		const existing = join(rootPath, 'existing.wav');
 		const bytes = Buffer.from('retained destination contents');
 		await writeFile(existing, bytes);

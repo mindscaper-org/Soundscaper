@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -45,8 +46,7 @@ test('native state referenced only by a named snapshot survives reclamation', (c
 })
 
 test('desktop startup reuses validated plug-in states when only named snapshots retain their bytes', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-snapshot-state-history-'))
-	context.after(() => rm(appDataPath, { recursive: true, force: true }))
+	const appDataPath = await createTestTempDirectory(context, 'soundscaper-snapshot-state-history-')
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake()
 	const open = () => SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'snapshot-state-history' },
