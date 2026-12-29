@@ -48,7 +48,7 @@ export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 		const rate = recoveryTempoRate(bpm);
 		if (rate) {
 			let repaired = event;
-			if (bpm?.num !== rate.num || bpm?.den !== rate.den) {
+			if (bpm?.num !== rate.num || bpm.den !== rate.den) {
 				repaired = { ...event, bpm: rate };
 				normalized.push(slot);
 			}

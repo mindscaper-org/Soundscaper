@@ -94,9 +94,9 @@ export function validateSoundscaperDesktopLibraryMetadata(
 	}
 	const revision = nonNegativeSafeInteger(record.revision, 'metadata revision');
 	const projects = denseArray(record.projects, 'metadata projects', MAXIMUM_PROJECTS)
-		.map((project) => validateProject(project));
+		.map(validateProject);
 	const media = denseArray(record.media, 'metadata media', MAXIMUM_MEDIA)
-		.map((entry) => validateMedia(entry));
+		.map(validateMedia);
 	assertUnique(projects.map(({ id }) => id), 'project id');
 	const byProjectId = new Map<string, Readonly<SoundscaperDesktopLibraryProject>>();
 	for (const project of projects) byProjectId.set(project.projectId, project);
