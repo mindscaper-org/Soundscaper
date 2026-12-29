@@ -51,7 +51,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 				const child = spawn(command, args, options as never);
 				if (args.length === 0) writeHelperPid = child.pid;
 				return child;
-			}) as never,
+			}),
 		});
 		const session = await authority.open({
 			root,
@@ -137,7 +137,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		await tampered.write(0, Uint8Array.of(1, 2, 3, 4));
 		const tamperedSeal = await tampered.seal(4);
 		assert.ok(writeHelperPid, 'the production helper pid is available on this Linux host');
-		const descriptor = await descriptorForIdentity(writeHelperPid!, tamperedSeal);
+		const descriptor = await descriptorForIdentity(writeHelperPid, tamperedSeal);
 		const attacker = await open(descriptor, 'r+');
 		try { await attacker.write(Uint8Array.of(9), 0, 1, 0); }
 		finally { await attacker.close(); }
@@ -199,7 +199,7 @@ async function assertStaleWriterCannotStartNativeRecovery(executablePath: string
 		spawnProcess: ((command: string, args: readonly string[], options: unknown) => {
 			if (args[0] === '--recover') recoveryStarts++;
 			return spawn(command, args, options as never);
-		}) as never,
+		}),
 	});
 	let now = 1_000;
 	const options = { databasePath, filesystem, readProjectIdentity: () => PROJECT, now: () => now };

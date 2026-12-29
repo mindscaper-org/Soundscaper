@@ -28,7 +28,7 @@ for (const differentJobs of [false, true]) {
 		const [first, second] = fixture.jobs;
 		fixture.gateRevalidation();
 		const claims = differentJobs
-			? [fixture.claim(first!), fixture.claim(second!)]
+			? [fixture.claim(first), fixture.claim(second)]
 			: [fixture.claim(), fixture.claim()];
 		await fixture.revalidating;
 		fixture.releaseRevalidation();
@@ -213,7 +213,7 @@ for (const replaced of [false, true]) test(replaced
 
 test('a removed destination cannot return a cancelled job to the authorization queue', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 1);
-	const job = fixture.jobs[0]!;
+	const job = fixture.jobs[0];
 	fixture.gateRevalidation();
 	const claim = fixture.claim(job);
 	await fixture.revalidating;
@@ -250,7 +250,7 @@ test('one claim admits only one write while its destination is being checked', a
 
 test('a write whose claim is cancelled during destination observation leaves no staging record', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 1);
-	const job = fixture.jobs[0]!;
+	const job = fixture.jobs[0];
 	const claim = await fixture.claim(job);
 	assert.ok(claim);
 	fixture.gateRevalidation();
@@ -266,7 +266,7 @@ test('a write whose claim is cancelled during destination observation leaves no 
 for (const retirement of ['cancel', 'release', 'revoke', 'close'] as const) {
 	test(`delivery can ${retirement} while the native stage is returning its receipt`, async (context) => {
 		const fixture = await deliveryClaimFixture(context, 0);
-		const job = fixture.jobs[0]!;
+		const job = fixture.jobs[0];
 		const claim = await fixture.claim(job);
 		assert.ok(claim);
 		fixture.gateStageReceipt();
@@ -294,7 +294,7 @@ for (const retirement of ['cancel', 'release', 'revoke', 'close'] as const) {
 for (const release of [false, true]) {
 	test(release ? 'a retired completion cannot fail the replacement claim' : 'a cancelled preflight cannot start publication', async (context) => {
 		const fixture = await deliveryClaimFixture(context, 0);
-		const job = fixture.jobs[0]!;
+		const job = fixture.jobs[0];
 		const claim = await fixture.claim(job);
 		assert.ok(claim);
 		await sealDelivery(fixture.service, claim.claimId);
@@ -323,7 +323,7 @@ for (const release of [false, true]) {
 	test(release ? 'retiring a prepared publication cannot fail or detach a replacement stage' :
 		'cancelling while prepared publication awaits authority preserves cancellation', async context => {
 		const fixture = await deliveryClaimFixture(context, 0);
-		const job = fixture.jobs[0]!;
+		const job = fixture.jobs[0];
 		const claim = await fixture.claim(job);
 		assert.ok(claim);
 		await sealDelivery(fixture.service, claim.claimId);
@@ -356,7 +356,7 @@ for (const release of [false, true]) {
 
 test('cancellation joins an authenticated native publication already dispatched', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
-	const job = fixture.jobs[0]!;
+	const job = fixture.jobs[0];
 	const claim = await fixture.claim(job);
 	assert.ok(claim);
 	fixture.gatePublishedReceipt();

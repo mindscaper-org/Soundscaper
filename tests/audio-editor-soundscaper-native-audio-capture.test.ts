@@ -115,7 +115,7 @@ test('bound native input is pulled silently and records exact channels through t
 	} as unknown as Event);
 	const leased = await requestHardwareInput({
 		deviceId: 'native:alsa:in:opaque-device', channelCount: 2, sampleRate: 48_000,
-	} as never);
+	});
 	const recorder = workletNode(events);
 	const chunks: unknown[] = [];
 	const losses: unknown[] = [];

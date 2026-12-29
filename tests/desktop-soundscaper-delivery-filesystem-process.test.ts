@@ -177,7 +177,7 @@ test('SDF1 destroys helper stdout immediately when its response bound is exceede
 	output.destroy = ((failure?: Error) => {
 		outputDestroys += 1;
 		return destroy(failure);
-	}) as typeof output.destroy;
+	});
 	const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
 	const input = new Writable({ write: (_chunk, _encoding, done) => {
 		output.write(Buffer.alloc(70 * 1_024));

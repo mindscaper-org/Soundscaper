@@ -30,7 +30,7 @@ test('an authored group assignment survives unrelated commands', () => {
 			{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'dialogue', name: 'Dialogue' } },
 			{ type: 'mixer/route-update', trackId: 'voice', changes: { groupId: 'dialogue' } },
 		],
-	} as AudioEditorCommand);
+	});
 	const trackEdges = (value: typeof routed) => value.mixer.edges
 		.filter((edge) => edge.source.kind === 'track')
 		.map(({ id }) => id);
@@ -38,7 +38,7 @@ test('an authored group assignment survives unrelated commands', () => {
 
 	const renamed = applySoundscaperProjectCommand(routed, {
 		type: 'project/rename', title: 'Renamed',
-	} as AudioEditorCommand);
+	});
 	// The route is kept, and the folder fallback to master is not added alongside it,
 	// which would have doubled the track into the mix.
 	assert.deepEqual(trackEdges(renamed), ['assignment:track:voice:mixer-node:dialogue']);
@@ -57,7 +57,7 @@ test('removing a group reroutes upstream mixer nodes to master', () => {
 			{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'dialogue', name: 'Dialogue' } },
 			{ type: 'mixer/route-update', trackId: 'voice', changes: { groupId: 'stems' } },
 		],
-	} as AudioEditorCommand);
+	});
 	const nested = applySoundscaperProjectCommand(grouped, {
 		type: 'mixer-graph/set', expected: grouped.mixer,
 		mixer: {
@@ -74,7 +74,7 @@ test('removing a group reroutes upstream mixer nodes to master', () => {
 
 	const removed = applySoundscaperProjectCommand(nested, {
 		type: 'mixer/bus-remove', busType: 'group', busId: 'dialogue',
-	} as AudioEditorCommand);
+	});
 	assert.ok(removed.mixer.edges.some(({ id }) => id === 'assignment:mixer-node:stems:master'));
 });
 
@@ -211,7 +211,7 @@ test('narrowing the master restates every product-authored assignment map', () =
 					{ kind: 'mixer-node', id: 'dialogue' }, { kind: 'master' }, [5, 4]),
 			],
 		},
-	} as never);
+	});
 	const narrowed = applySoundscaperProjectCommand(project, {
 		type: 'metadata/update', changes: { adm: authored('stereo') },
 	} as never);
@@ -240,20 +240,20 @@ test('narrowing a track restates its send route as well as its assignment', () =
 		sequences: [{ id: 'main-sequence', trackIds: ['voice'] }],
 		primarySequenceId: 'main-sequence',
 		mixer: createDefaultMixerGraphV21([{ id: 'voice', channelCount: 6 }], 6),
-	} as never);
+	});
 	const routed = applySoundscaperProjectCommand(project, {
 		type: 'batch', commands: [
 			{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'reverb', name: 'Reverb' } },
 			{ type: 'mixer/route-update', trackId: 'voice', changes: { sends: { reverb: 0.5 } } },
 		],
-	} as AudioEditorCommand);
+	});
 	const sendMap = (value: typeof routed) => value.mixer.edges
 		.find((edge) => edge.kind === 'send')?.channelMap;
 	assert.deepEqual(sendMap(routed), [0, 1, 2, 3, 4, 5]);
 
 	const narrowed = applySoundscaperProjectCommand(routed, {
 		type: 'metadata/update', changes: { adm: authored('stereo') },
-	} as AudioEditorCommand);
+	});
 	// The clipless track follows the master down to two channels while the send bus
 	// keeps the width it was created at, so the route restates to two live channels.
 	assert.equal(narrowed.masterChannels, 2);
@@ -279,13 +279,13 @@ test('a clip edit that narrows a track restates its send route with the master u
 		sequences: [{ id: 'main-sequence', trackIds: ['voice'] }],
 		primarySequenceId: 'main-sequence',
 		mixer: createDefaultMixerGraphV21([{ id: 'voice', channelCount: 6 }], 6),
-	} as never);
+	});
 	const routed = applySoundscaperProjectCommand(project, {
 		type: 'batch', commands: [
 			{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'verb', name: 'Verb' } },
 			{ type: 'mixer/route-update', trackId: 'voice', changes: { sends: { verb: 0.5 } } },
 		],
-	} as AudioEditorCommand);
+	});
 	const sendMap = (value: typeof routed) => value.mixer.edges
 		.find((edge) => edge.kind === 'send')?.channelMap;
 	assert.deepEqual(sendMap(routed), [0, 1, 2, 3, 4, 5]);
@@ -306,7 +306,7 @@ test('a clip edit that narrows a track restates its send route with the master u
 				}),
 			},
 		],
-	} as AudioEditorCommand);
+	});
 	assert.equal(narrowed.masterChannels, 6);
 	assert.deepEqual(sendMap(narrowed), [0, 0, -1, -1, -1, -1]);
 });
@@ -337,7 +337,7 @@ test('narrowing a key track restates the sidechain map it feeds', () => {
 		],
 		sequences: [{ id: 'main-sequence', trackIds: ['bed', 'key'] }],
 		primarySequenceId: 'main-sequence',
-	} as never);
+	});
 	const sidechainId = 'duck-the-bed';
 	const authored = applySoundscaperProjectCommand(base, {
 		type: 'mixer-graph/set', expected: base.mixer,
@@ -362,7 +362,7 @@ test('narrowing a key track restates the sidechain map it feeds', () => {
 			{ type: 'source/add', source: wide('key-stereo', 2) },
 			{ type: 'clip/replace-source', clipId: 'key-clip', sourceId: 'key-stereo' },
 		],
-	} as AudioEditorCommand);
+	});
 	// The bed strip is still 6 wide, so the restated map is the stereo key spread into a
 	// 5.1 destination rather than a map reading four channels that no longer exist.
 	assert.deepEqual(sidechainMap(narrowed), [0, 1, -1, -1, -1, -1]);
@@ -387,7 +387,7 @@ test('a hand-shaped map is still preserved across a width change', () => {
 		sequences: [{ id: 'main-sequence', trackIds: ['voice'] }],
 		primarySequenceId: 'main-sequence',
 		mixer: createDefaultMixerGraphV21([{ id: 'voice', channelCount: 6 }], 6),
-	} as never);
+	});
 	const swapped = [1, 0, 3, 2, 5, 4];
 	const authored = applySoundscaperProjectCommand(base, {
 		type: 'mixer-graph/set', expected: base.mixer,
@@ -415,7 +415,7 @@ test('a hand-shaped map is still preserved across a width change', () => {
 				}),
 			},
 		],
-	} as AudioEditorCommand);
+	});
 	assert.deepEqual(
 		narrowed.mixer.edges.find(({ id }) => id === 'hand-authored-swap')?.channelMap,
 		swapped,
@@ -465,7 +465,7 @@ test('compact mixer commands refuse canonical-ID edges with advanced routing sem
 			{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'reverb', name: 'Reverb' } },
 			{ type: 'mixer/route-update', trackId: 'voice', changes: { sends: { reverb: 0.5 } } },
 		],
-	} as AudioEditorCommand);
+	});
 	const advanced = applySoundscaperProjectCommand(routed, {
 		type: 'mixer-graph/set', expected: routed.mixer,
 		mixer: {
@@ -484,8 +484,8 @@ test('compact mixer commands refuse canonical-ID edges with advanced routing sem
 
 	assert.throws(() => applySoundscaperProjectCommand(advanced, {
 		type: 'mixer/route-update', trackId: 'voice', changes: { groupId: null },
-	} as AudioEditorCommand), /advanced assignment/iu);
+	}), /advanced assignment/iu);
 	assert.throws(() => applySoundscaperProjectCommand(advanced, {
 		type: 'mixer/route-update', trackId: 'voice', changes: { sends: { reverb: 0.25 } },
-	} as AudioEditorCommand), /advanced send/iu);
+	}), /advanced send/iu);
 });

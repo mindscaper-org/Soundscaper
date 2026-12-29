@@ -517,7 +517,7 @@ function createHistoryFixture() {
 			commitCount += 1;
 			history = executeSoundscaperProjectCommand(
 				history,
-				command as AudioEditorCommand,
+				command,
 				{ now: NOW },
 			);
 			authority.projectRevision = history.present.revision;

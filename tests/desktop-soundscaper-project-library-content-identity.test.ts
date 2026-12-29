@@ -180,7 +180,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 	}, String(project.id)).bodies[0]?.bindingId, legacyBinding.id);
 	const stringification = context.mock.method(JSON, 'stringify', JSON.stringify);
 	const currentInventory = [{
-		...metadata.media[0]!,
+		...metadata.media[0],
 		id: currentBody.bindingId,
 		relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(currentBody.bindingId),
 	}];

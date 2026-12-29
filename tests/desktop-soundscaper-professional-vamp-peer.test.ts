@@ -221,7 +221,7 @@ test('the Vamp peer admits only exact Vamp analyzer operations', async () => {
 		}),
 		runtimeReadExecute: [],
 	});
-	await assert.rejects(peer.inspectPluginCandidate('/tmp/example.so', 'vst3' as never, {} as never),
+	await assert.rejects(peer.inspectPluginCandidate('/tmp/example.so', 'vst3', {} as never),
 		/Vamp format/iu);
 	await assert.rejects(peer.scanExactLibrary('/tmp/example.so', 44_100.5, {} as never),
 		/sample rate/iu);

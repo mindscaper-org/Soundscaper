@@ -333,7 +333,7 @@ test('the renderer routes opaque vendor-window controls over the bound helper po
 		instanceId: 'vendor-1', purpose: 'plugin-rpc', transport: 'message-port',
 		portContractVersion: 1, generation: 1, reportedLatencyFrames: 0,
 	}, [helperPort]), true);
-	createNativePluginEffectNode({ sampleRate: 48_000 } as BaseAudioContext, {
+	createNativePluginEffectNode({ sampleRate: 48_000 }, {
 		type: 'native-plugin', bypassed: false, params: { instanceId: 'vendor-1' },
 	}, 2);
 	assert.equal(await openNativePluginRuntimeVendorUi('vendor-1', 'window_1'), 'opened');
@@ -386,7 +386,7 @@ test('the renderer exposes generated native parameter controls over the bound he
 		instanceId: 'parameters-1', purpose: 'plugin-rpc', transport: 'message-port',
 		portContractVersion: 1, generation: 1, reportedLatencyFrames: 0,
 	}, [{ postMessage() {}, close() {} }]), true);
-	createNativePluginEffectNode({ sampleRate: 48_000 } as BaseAudioContext, {
+	createNativePluginEffectNode({ sampleRate: 48_000 }, {
 		type: 'native-plugin', bypassed: false, params: { instanceId: 'parameters-1' },
 	}, 2);
 	assert.deepEqual(await nativePluginRuntimeCapabilities('parameters-1'), {

@@ -160,7 +160,7 @@ function frozenFixture(fresh = true) {
 			getSourceMetadata: () => null,
 			readSourceChunks: () => { throw new Error('The projection must not read PCM.'); },
 			openSourceReadSession: () => null,
-		} as never,
+		},
 	);
 	if (fresh) playback.admitVerifiedFreeze({
 		project, trackId: 'voice', freeze, derivedSource,

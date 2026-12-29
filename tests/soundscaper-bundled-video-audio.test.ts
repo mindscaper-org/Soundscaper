@@ -282,7 +282,7 @@ for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled vide
 		assert.equal(writes.length, 2);
 		assert.ok(writes[0]! >= mixFrames && writes[0]! <= mixFrames + 2);
 		assert.equal(writes[1], SAMPLE_RATE_CONVERTER_BLOCK_FRAMES);
-		assert.equal(currentFrame, writes[0]! + writes[1]!);
+		assert.equal(currentFrame, writes[0]! + writes[1]);
 		assert.equal(cleanups, 1);
 	}
 });

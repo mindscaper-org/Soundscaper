@@ -211,7 +211,7 @@ test('a rack another strip keys cannot be frozen into a self-keyed render', asyn
 				admitVerifiedFreeze: () => undefined,
 			} as never,
 		},
-		{ project: keyed, actions: { edit: { commit: () => keyed } } } as never,
+		{ project: keyed, actions: { edit: { commit: () => keyed } } },
 		{ prepareProject: async () => { prepared += 1; } },
 	);
 

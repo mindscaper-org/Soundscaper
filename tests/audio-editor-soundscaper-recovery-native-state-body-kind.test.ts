@@ -127,7 +127,7 @@ function openStore(context: TestContext) {
 			return state;
 		},
 	};
-	const project = new Proxy(local as typeof local & SoundscaperScapeNativeStore, { get(target, key) {
+	const project = new Proxy(local, { get(target, key) {
 		const owner = Object.hasOwn(native, key) ? native : target;
 		const value: unknown = Reflect.get(owner, key, owner);
 		return typeof value === 'function' ? value.bind(owner) : value;

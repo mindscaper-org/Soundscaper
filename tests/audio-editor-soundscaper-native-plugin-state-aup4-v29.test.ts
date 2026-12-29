@@ -115,7 +115,7 @@ for (const format of ['vst3', 'vst2'] as const) test(`AUP4 V29 restores ${format
 		title: 'AUP4 native state',
 		now: '2026-08-24T00:00:00.000Z',
 		nativePluginStates: [state('insert-01', stateBody, format), state('insert-02', stateBody, format)],
-	} as never)
+	})
 	const portable = await embedSoundscaperNativePluginStatesInAup4(original, {
 		loadNativePluginStateBody: (bodyId) => bodyId === stateBody.bodyId ? bytes : null,
 	})
@@ -175,7 +175,7 @@ test('AUP4 V29 refuses missing, drifted, duplicate and ambiguous native-state cu
 		title: 'AUP4 native faults',
 		now: '2026-08-24T00:00:00.000Z',
 		nativePluginStates: [state('insert-01', stateBody)],
-	} as never)
+	})
 	await assert.rejects(
 		() => embedSoundscaperNativePluginStatesInAup4(original, {
 			loadNativePluginStateBody: () => null,
@@ -207,7 +207,7 @@ test('AUP4 V29 refuses missing, drifted, duplicate and ambiguous native-state cu
 		aup4UnknownNodes: [extension, structuredClone(extension)],
 	}
 	await assert.rejects(
-		() => recoverSoundscaperNativePluginStatesFromAup4(ambiguous as never, {
+		() => recoverSoundscaperNativePluginStatesFromAup4(ambiguous, {
 			persistNativePluginStateBody: (_value, expected) => expected,
 		}),
 		/ambiguous/iu,

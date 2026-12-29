@@ -19,7 +19,7 @@ import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
 for (const format of ['mp4', 'mov'] as const) test(`Soundscaper V29 keyed strategy reaches buffered and sink encoders with one exact active pair (${format})`, async () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const project = createSoundscaperProject(framescaperV20Options() as never);
+	const project = createSoundscaperProject(framescaperV20Options());
 	const canonicalJson = JSON.stringify(project);
 	const canonicalSource = project.sources[0]!;
 	const canonicalTempoMap = project.tempoMap;
@@ -70,7 +70,7 @@ for (const format of ['mp4', 'mov'] as const) test(`Soundscaper V29 keyed strate
 
 test('the keyed export plan takes one fresh runtime projection', () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const project = createSoundscaperProject(framescaperV20Options() as never);
+	const project = createSoundscaperProject(framescaperV20Options());
 	let projections = 0;
 	const strategy = createSoundscaperVideoExportStrategy({ ...runtime, projectForRuntimeConsumers(value) {
 		projections += 1;
@@ -87,7 +87,7 @@ test('the keyed export plan takes one fresh runtime projection', () => {
 
 test('Soundscaper V29 keyed strategy refuses fallback, caption, and detached plan authority', () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const project = createSoundscaperProject(framescaperV20Options() as never);
+	const project = createSoundscaperProject(framescaperV20Options());
 	const strategy = createSoundscaperVideoExportStrategy(runtime, dependencies());
 	assert.throws(() => strategy.createExportProject({
 		canonicalProject: project,
@@ -108,7 +108,7 @@ test('Soundscaper V29 keyed strategy refuses fallback, caption, and detached pla
 
 test('Soundscaper V29 keyed strategy refuses a stale export projection after canonical mutation', () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const project = createSoundscaperProject(framescaperV20Options() as never);
+	const project = createSoundscaperProject(framescaperV20Options());
 	const strategy = createSoundscaperVideoExportStrategy(runtime, dependencies());
 	const exportProject = strategy.createExportProject({
 		canonicalProject: project, delivery: fallbackFreeDelivery(project),
@@ -146,7 +146,7 @@ test('Soundscaper V29 keyed strategy renders the delivery effect-bypass projecti
 		id: 'audio-limiter', type: 'limiter', enabled: true, bypassed: false,
 		params: { ceiling: -1, lookahead: 0.005, release: 0.1 },
 	}];
-	const project = createSoundscaperProject(options as never);
+	const project = createSoundscaperProject(options);
 	const deliveryProject = {
 		...project,
 		tracks: project.tracks.map((track) => track.id === 'audio-track' && track.type === 'audio'
@@ -172,7 +172,7 @@ test('Soundscaper V29 keyed strategy renders the delivery effect-bypass projecti
 
 test('Soundscaper V29 keyed strategy detaches a trusted track-folder delivery projection', () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const project = createSoundscaperProject(framescaperV20Options() as never);
+	const project = createSoundscaperProject(framescaperV20Options());
 	const foldered = applySoundscaperProjectCommand(project, {
 		type: 'batch', commands: [
 			{

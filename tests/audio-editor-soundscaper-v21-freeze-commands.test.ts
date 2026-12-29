@@ -231,7 +231,7 @@ void test('editing a frozen project does not serialize unrelated mixer assignmen
 		const id = value && typeof value === 'object' ? (value as { id?: unknown }).id : undefined;
 		if (typeof id === 'string' && guideEdges.has(id)
 			&& new Error().stack?.includes('at assertNoNewSidechainsIntoFrozenRacks')) serialized += 1;
-		return Reflect.apply(stringify, JSON, args) as string | undefined;
+		return Reflect.apply(stringify, JSON, args);
 	});
 
 	const renamed = applySoundscaperProjectCommand(installed, { type: 'project/rename', title: 'Reviewed while frozen' }, { now: NOW });
@@ -306,7 +306,7 @@ test('a freeze cannot narrow a track underneath the channel maps already aimed a
 });
 
 function width(project: ReturnType<typeof createSoundscaperProject>): number {
-	return resolveTerminalChannelWidths(project as never, project.masterChannels).tracks.get('stem') ?? 0;
+	return resolveTerminalChannelWidths(project, project.masterChannels).tracks.get('stem') ?? 0;
 }
 
 function busMap(project: ReturnType<typeof createSoundscaperProject>): readonly number[] {
@@ -329,7 +329,7 @@ function wideFixture() {
 		sources: [liveSource], clips: [liveClip],
 		tracks: [createAudioTrack({ id: 'stem', name: 'Stem', clipIds: ['stem-clip'] })],
 		sequences: [{ id: 'main-sequence', trackIds: ['stem'] }], primarySequenceId: 'main-sequence',
-	} as never);
+	});
 	const project = applySoundscaperProjectCommand(base, {
 		type: 'mixer-graph/set', expected: base.mixer,
 		mixer: {

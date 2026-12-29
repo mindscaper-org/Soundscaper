@@ -169,7 +169,7 @@ test('freeze render retires stored source readers when engine disposal throws sy
 	});
 
 	await assert.rejects(
-		renderFreezeBody(store, { project }, createEngine as never, {
+		renderFreezeBody(store, { project }, createEngine, {
 			project, trackId: 'voice', renderStartFrame: 12, renderFrameCount: 8, sampleRate: 48_000,
 		}),
 		(error: unknown) => error instanceof AggregateError && error.errors[0] === engineFailure,

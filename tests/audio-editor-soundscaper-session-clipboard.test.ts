@@ -91,7 +91,7 @@ for (const extraTrack of [
 				trackIds: ['voice', String(extraTrack.id)],
 			}],
 			primarySequenceId: 'main-sequence',
-		} as never);
+		});
 
 		const carrier = prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, {
 			sourceTrackId: 'voice', targetTrackId: 'voice-copy',
@@ -302,7 +302,7 @@ function clipboardProject(): SoundscaperProject {
 			id: 'main-sequence', rate: { num: 30, den: 1 }, trackIds: ['voice', 'music'],
 		}],
 		primarySequenceId: 'main-sequence',
-	} as never);
+	});
 }
 
 function duplicateRequest() {

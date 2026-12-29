@@ -470,7 +470,7 @@ test('Main queue refresh reuses sealed reports while persisted text stays identi
 					assert.deepEqual(entries.map(row => row.jobId), [...expected.keys()]);
 					for (const row of entries) {
 						assert.deepEqual(row.report, expected.get(row.jobId));
-						assert.equal(Reflect.set(row.report!.items[0]!.data, 'details', 'changed by caller'), false);
+						assert.equal(Reflect.set(row.report.items[0]!.data, 'details', 'changed by caller'), false);
 						assert.deepEqual(row.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: expected.get(row.jobId) }]);
 						assert.equal(row.result, null);
 					}

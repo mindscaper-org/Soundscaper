@@ -137,7 +137,7 @@ void test('desktop macro batch keeps its selected WAV arrangement through caller
 	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-macro-batch-receipt-'));
 	const owner = {};
 	const targets = new SaveTargetStore({ maximumTargets: 1 });
-	const saves = new AtomicSaveManager({ targets } as never);
+	const saves = new AtomicSaveManager({ targets });
 	const batch = createMacroBatchSaveService({ targets, chooseDirectory: () => Promise.resolve(directory) });
 	const names = ['First.wav', 'Collision.wav', 'Last.wav'];
 	const selection = batch.select(owner, names);

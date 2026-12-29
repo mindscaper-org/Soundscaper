@@ -79,11 +79,11 @@ function masteringProject() {
 	const base = createSoundscaperProject({
 		id: 'mastering-dialog', title: 'Mastering', now: '2026-09-01T00:00:00.000Z',
 		tracks: [{ type: 'audio', id: 'track-a', name: 'Track A' }],
-	} as never);
+	});
 	return createSoundscaperProject({
 		...base,
 		masteringSequences: [],
-	} as never);
+	});
 }
 
 function buttonWithText(root: ReactTestElement, text: string): ReactTestElement {

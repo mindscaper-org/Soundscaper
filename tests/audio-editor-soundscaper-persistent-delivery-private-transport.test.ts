@@ -32,7 +32,7 @@ test('renderer serializes bounded private port writes without requesting an Arra
 		send(value);
 	};
 	const transport = createSoundscaperPersistentDeliveryPrivateTransport({
-		createMessageChannel: () => channel as never,
+		createMessageChannel: () => channel,
 		scope: {
 			postMessage(
 				message: { type: string; request: { jobId: string } },
@@ -59,7 +59,7 @@ test('renderer serializes bounded private port writes without requesting an Arra
 					claim: { jobId: JOB, claimId: CLAIM, plan: PLAN },
 				});
 			},
-		} as never,
+		},
 	});
 	const capability = await transport.claimNext({
 		jobId: JOB,
@@ -87,12 +87,12 @@ test('renderer serializes bounded private port writes without requesting an Arra
 
 test('renderer returns null for an unavailable authenticated exact-job claim', async () => {
 	const transport = createSoundscaperPersistentDeliveryPrivateTransport({
-		createMessageChannel: () => new MessageChannel() as never,
+		createMessageChannel: () => new MessageChannel(),
 		scope: {
 			postMessage(_message: unknown, _origin: string, ports: MessagePort[]) {
 				ports[0]!.postMessage({ protocolVersion: 1, type: 'unavailable' });
 			},
-		} as never,
+		},
 	});
 	assert.equal(await transport.claimNext({
 		jobId: JOB,
@@ -107,7 +107,7 @@ test('a refused terminal operation still closes the claim port for main-owned re
 	const terminalRequests: Array<Readonly<{ operation?: unknown; payload?: unknown }>> = [];
 	const closed = new Promise<void>((resolve) => { signalClosed = resolve; });
 	const transport = createSoundscaperPersistentDeliveryPrivateTransport({
-		createMessageChannel: () => new MessageChannel() as never,
+		createMessageChannel: () => new MessageChannel(),
 		scope: {
 			postMessage(_message: unknown, _origin: string, ports: MessagePort[]) {
 				serverPort = ports[0]!;
@@ -126,7 +126,7 @@ test('a refused terminal operation still closes the claim port for main-owned re
 					claim: { jobId: JOB, claimId: CLAIM, plan: PLAN },
 				});
 			},
-		} as never,
+		},
 	});
 	const capability = await transport.claimNext({
 		jobId: JOB,
@@ -153,10 +153,10 @@ test('a synchronous claim-offer failure removes pending listeners and closes bot
 	const first = trackedPort();
 	const second = trackedPort();
 	const transport = createSoundscaperPersistentDeliveryPrivateTransport({
-		createMessageChannel: () => ({ port1: first.port, port2: second.port }) as never,
+		createMessageChannel: () => ({ port1: first.port, port2: second.port }),
 		scope: {
 			postMessage() { throw new Error('claim offer failed synchronously'); },
-		} as never,
+		},
 	});
 	await assert.rejects(transport.claimNext({
 		jobId: JOB,

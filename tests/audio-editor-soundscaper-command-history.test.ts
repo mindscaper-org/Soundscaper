@@ -95,7 +95,7 @@ test('inherited edits preserve baseline authority and reconcile added audio trac
 	const added = applySoundscaperProjectCommand(renamed, {
 		type: 'track/add',
 		track: createAudioTrack({ id: 'music', name: 'Music', clipIds: [] }),
-	} as AudioEditorCommand);
+	});
 	assert.equal(added.tracks.some(({ id }) => id === 'music'), true);
 	assert.equal(added.mixer.edges.some((edge) => (
 		edge.source.kind === 'track' && edge.source.id === 'music'
@@ -113,7 +113,7 @@ test('inherited ADM width changes reconcile the baseline main output geometry', 
 				bed: { name: '5.1 bed', layout: '5.1', assignments: [] },
 			},
 		},
-	} as AudioEditorCommand);
+	});
 	assert.equal(project.masterChannels, 6);
 	assert.equal(project.mixer.outputs.find(({ role }) => role === 'main')?.channelCount, 6);
 	assert.deepEqual(
@@ -142,7 +142,7 @@ test('an inherited mono import reconciles its default stereo assignment as dual 
 			{ type: 'track/add', track: createAudioTrack({ id: 'mono', name: 'Mono', clipIds: [] }) },
 			{ type: 'clip/add', trackId: 'mono', clip },
 		],
-	} as AudioEditorCommand);
+	});
 	const assignment = imported.mixer.edges.find(({ id }) => id === 'assignment:track:mono:master');
 	assert.deepEqual(assignment?.channelMap, [0, 0]);
 });
@@ -194,7 +194,7 @@ test('native baseline dispatch admits audio-warp commands without changing produ
 			timebase: 'absolute-samples', points: [{ id: 'start', position: 0, value: 1 }], segments: [],
 		}],
 	});
-	const authority = createAudioWarpClipAuthority(project as never, 'warp-clip');
+	const authority = createAudioWarpClipAuthority(project, 'warp-clip');
 	const result = applySoundscaperProjectCommand(project, {
 		type: 'audio-warp/set', clipId: 'warp-clip',
 		expectedClipAuthority: authority as unknown as Readonly<Record<string, unknown>>,
@@ -437,7 +437,7 @@ test('track duplication remaps strip automation identities without copying freez
 		type: 'track/add',
 		track: createAudioTrack({ id: 'voice-copy', name: 'Voice copy', clipIds: [] }),
 		productionDuplicate: { sourceTrackId: 'voice', effectIds: [] },
-	} as AudioEditorCommand);
+	});
 	const copiedLane = duplicated.automationLanes.find((lane) => (
 		lane.address.kind === 'strip'
 		&& lane.address.strip.kind === 'track'
@@ -475,7 +475,7 @@ test('mixed batches are one baseline transaction and mixer surface gestures auth
 			{ type: 'mixer/route-update', trackId: 'voice', changes: { sends: { reverb: 0.5 } } },
 			{ type: 'mixer/bus-update', busType: 'send', busId: 'reverb', changes: { collapsed: false } },
 		],
-	} as AudioEditorCommand);
+	});
 	assert.deepEqual(grouped.mixer.groups.map(({ id }) => id), ['dialogue']);
 	assert.deepEqual(grouped.mixer.sends.map(({ id, collapsed }) => ({ id, collapsed })), [
 		{ id: 'reverb', collapsed: false },
@@ -495,10 +495,10 @@ test('mixed batches are one baseline transaction and mixer surface gestures auth
 	)), true);
 	assert.throws(() => applySoundscaperProjectCommand(grouped, {
 		type: 'mixer/bus-update', busType: 'send', busId: 'reverb', changes: { envelope: [] },
-	} as AudioEditorCommand), /envelope|automation lane/iu);
+	}), /envelope|automation lane/iu);
 	const removed = applySoundscaperProjectCommand(grouped, {
 		type: 'mixer/bus-remove', busType: 'group', busId: 'dialogue',
-	} as AudioEditorCommand);
+	});
 	assert.deepEqual(removed.mixer.groups, []);
 	assert.equal(removed.mixer.edges.some((edge) => (
 		edge.id === 'assignment:track:voice:master'
@@ -509,7 +509,7 @@ test('mixed batches are one baseline transaction and mixer surface gestures auth
 test('removing a bus keeps one existing parallel master assignment', () => {
 	const withBus = applySoundscaperProjectCommand(fixture(), {
 		type: 'mixer/bus-add', busType: 'group', bus: { id: 'dialogue', name: 'Dialogue' },
-	} as AudioEditorCommand);
+	});
 	const parallel = applySoundscaperProjectCommand(withBus, {
 		type: 'mixer-graph/set', expected: withBus.mixer,
 		mixer: {
@@ -525,7 +525,7 @@ test('removing a bus keeps one existing parallel master assignment', () => {
 
 	const removed = applySoundscaperProjectCommand(parallel, {
 		type: 'mixer/bus-remove', busType: 'group', busId: 'dialogue',
-	} as AudioEditorCommand);
+	});
 	assert.deepEqual(removed.mixer.groups, []);
 	assert.equal(removed.mixer.edges.filter(({ id }) => (
 		id === 'assignment:track:voice:master'
@@ -535,27 +535,27 @@ test('removing a bus keeps one existing parallel master assignment', () => {
 test('inherited send-rack commands retain exact baseline graph authority', () => {
 	const withSend = applySoundscaperProjectCommand(fixture(), {
 		type: 'mixer/bus-add', busType: 'send', bus: { id: 'reverb', name: 'Reverb' },
-	} as AudioEditorCommand);
+	});
 	const effect = {
 		id: 'send-reverb', type: 'reverb', enabled: true,
 		params: { mix: 0.2, decay: 2, preDelay: 0.01 },
 	};
 	const added = applySoundscaperProjectCommand(withSend, {
 		type: 'effect/add', scope: 'send', trackId: 'reverb', busId: 'reverb', effect,
-	} as AudioEditorCommand);
+	});
 	assert.deepEqual(added.mixer.sends[0]?.effects, [effect]);
 	assert.equal(Object.hasOwn(added.mixer, 'routes'), false);
 
 	const disabled = applySoundscaperProjectCommand(added, {
 		type: 'effect/update', scope: 'send', trackId: 'reverb', busId: 'reverb',
 		effectId: effect.id, changes: { enabled: false },
-	} as AudioEditorCommand);
+	});
 	assert.equal(disabled.mixer.sends[0]?.effects[0]?.enabled, false);
 	assert.equal(Object.hasOwn(disabled.mixer, 'routes'), false);
 
 	const removed = applySoundscaperProjectCommand(disabled, {
 		type: 'effect/remove', scope: 'send', trackId: 'reverb', busId: 'reverb', effectId: effect.id,
-	} as AudioEditorCommand);
+	});
 	assert.deepEqual(removed.mixer.sends[0]?.effects, []);
 	assert.equal(Object.hasOwn(removed.mixer, 'routes'), false);
 });

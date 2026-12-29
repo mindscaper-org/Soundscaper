@@ -293,7 +293,7 @@ function summary(
 		planFingerprint: '12'.repeat(32), destinationGrantId: 'cd'.repeat(24),
 		batchId: null, batchMember: null, report: null, result: null,
 		...overrides,
-	}) as SoundscaperPersistentDeliverySummary;
+	});
 }
 
 function deliveryReport(): DeliveryReport {

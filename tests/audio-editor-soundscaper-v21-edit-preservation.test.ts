@@ -181,7 +181,7 @@ test('all-track paste and three-point insert open the same track and master auto
 	const insert = prepareThreePointEditCommand(document, {
 		mode: 'insert', startFrame: 50, endFrame: 70,
 		placements: [{ trackId: 'voice', clipId: 'inserted', sourceId: source.id, sourceIn: 0, sourceCount: 20 }],
-	}, stableIds()) as AudioEditorCommand;
+	}, stableIds());
 	for (const command of [paste, insert]) {
 		const result = applySoundscaperProjectCommand(project, command);
 		for (const id of ['voice-gain', 'music-gain', 'master-gain']) {
@@ -322,7 +322,7 @@ test('input edits preserve frozen authority verbatim so freshness classification
 	const result = applySoundscaperProjectCommand(project, rippleCommand(project, ['voice']));
 
 	assert.deepEqual((result.tracks[0] as Readonly<Record<string, unknown>>).audioFreeze, before);
-	assert.deepEqual(positions(result as ReturnType<typeof fixture>, 'voice-gain'), [0, 20, 60]);
+	assert.deepEqual(positions(result, 'voice-gain'), [0, 20, 60]);
 });
 
 test('clip ripple removal uses the removed clip interval while ordinary clip geometry stays lane-neutral', () => {
@@ -353,7 +353,7 @@ test('clip ripple removal uses the removed clip interval while ordinary clip geo
 		type: 'clip/remove-many', clipIds: ['removed'], rippleMode: 'track',
 	});
 
-	assert.deepEqual(positions(result as ReturnType<typeof fixture>, 'voice-gain'), [0, 20, 60]);
+	assert.deepEqual(positions(result, 'voice-gain'), [0, 20, 60]);
 	assert.equal(result.clips.find(({ id }) => id === 'later')?.timelineStartFrame, 60);
 });
 
@@ -531,7 +531,7 @@ function rippleCommand(
 ): AudioEditorCommand {
 	return prepareRangeDeleteCommand(soundscaperProjectForCommandConsumers(project), {
 		startFrame: 20, endFrame: 60, trackIds, rippleMode: 'track',
-	}, () => 'unused') as AudioEditorCommand;
+	}, () => 'unused');
 }
 
 function stableIds(...values: string[]): (prefix?: string) => string {

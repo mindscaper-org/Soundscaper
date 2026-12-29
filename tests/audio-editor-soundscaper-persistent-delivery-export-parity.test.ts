@@ -27,7 +27,7 @@ test('direct and persistent production exports produce identical bytes and deliv
 	const plan = directPlan({
 		cart: null, ixml: null, markers: [], metadata: {},
 		outputFileBytesPerRender: staged.byteLength,
-	} as never);
+	});
 	const fixtureOptions = {
 		encoderFinalByteLength: staged.byteLength,
 		encoderInitialChunks: [staged], encoderWriteChunks: () => [new Uint8Array(0)], encoderFinalChunks: [],

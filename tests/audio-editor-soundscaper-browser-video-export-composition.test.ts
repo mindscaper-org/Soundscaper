@@ -47,7 +47,7 @@ test('Soundscaper browser composition reaches WebCodecs without an FFmpeg operat
 		rotationDegrees: 0,
 		pixelAspectRatio: Object.freeze({ num: 1, den: 1 }),
 	});
-	const project = createSoundscaperProject(options as never);
+	const project = createSoundscaperProject(options);
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const events: string[] = [];
 	let nativeExecutions = 0;

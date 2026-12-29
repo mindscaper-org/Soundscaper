@@ -263,7 +263,7 @@ test('buffered derived mix persistence admits Soundscaper surround geometry', as
 			saveAnalysis: () => Promise.resolve(),
 			deleteSource: () => Promise.resolve(),
 		},
-	} as never);
+	});
 
 	const result = await service.persistRenderedMixSource(audioBuffer(channels), 'Surround mix');
 

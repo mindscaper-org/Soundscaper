@@ -73,7 +73,7 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 			durationFrames: 64, timelineStartFrame: 8 + index * 96 }));
 		const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `strip-${String(index)}`,
 			name: `Recorded track ${String(index)}`, height: 128, gain: 0.5 + index / 48, locked: index === 0,
-			clipIds: clips[index] ? [clips[index]!.id] : [] }));
+			clipIds: clips[index] ? [clips[index].id] : [] }));
 		const saved = createSoundscaperProject({ id: 'recover-mixed-track-runs', sampleRate, sources, tracks, clips,
 			primarySequenceId: 'programme', sequences: [
 				{ id: 'programme', rate: { num: 25, den: 1 }, trackIds: tracks.slice(0, 24).map(track => track.id) },

@@ -20,9 +20,8 @@ const NOW = '2026-09-05T09:00:00.000Z';
 const LIMIT = 4;
 
 /** The macro's own commit, typed the way the history receives it. */
-type MacroCommand = Parameters<typeof collapseSoundscaperProjectHistory>[2];
-const MACRO_RUN = { type: 'macro/run' } as unknown as MacroCommand;
-const NAMED_MACRO_RUN = { type: 'macro/run', name: 'Restoration' } as unknown as MacroCommand;
+const MACRO_RUN = { type: 'macro/run' } as unknown;
+const NAMED_MACRO_RUN = { type: 'macro/run', name: 'Restoration' } as unknown;
 
 /**
  * Where a macro opens, read the way the macro transaction reads it

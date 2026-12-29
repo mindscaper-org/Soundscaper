@@ -321,7 +321,7 @@ test('the menu dialog drives isolated hosting, DSP, bypass and opaque state cust
 	assert.equal(state.pluginStateBody?.byteLength, 0);
 	state = await settle(state, bridge, {
 		type: 'restore-plugin-state', instanceId: 'plugin_instance_01', generation: 2,
-		stateBody: state.pluginStateBody!,
+		stateBody: state.pluginStateBody,
 	});
 	state = await settle(state, bridge, {
 		type: 'open-plugin-vendor-ui', instanceId: 'plugin_instance_01',

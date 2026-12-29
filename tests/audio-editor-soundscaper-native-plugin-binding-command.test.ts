@@ -14,7 +14,6 @@ import {
 import type { SoundscaperNativePluginBindingCommand } from '../src/soundscaper/editor-project-commands.ts'
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts'
 import { createSoundscaperNativePluginProjectBinding } from '../src/common/editor/ui/soundscaper-native-plugin-project-binding.ts'
-import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts'
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts'
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts'
 import { audioRenderCustody } from './helpers/audio-render-custody.ts'
@@ -53,7 +52,7 @@ test('the product binding action dispatches exactly one playback-visible canonic
 			options: Readonly<{ skipPlaybackEngine?: boolean }>,
 		) => {
 			calls.push({ command, options })
-			history = executeSoundscaperProjectCommand(history, command as never, { now: NOW })
+			history = executeSoundscaperProjectCommand(history, command, { now: NOW })
 			return history.present
 		} } },
 	}
@@ -88,7 +87,7 @@ void test('authoring a plug-in after Scape Open reuses the detached rack edit wi
 	const actions = createSoundscaperNativePluginActions({
 		get project() { return fixture.controller.project },
 		actions: { edit: { commit(command, selection, options) {
-			return fixture.controller.actions.edit.commit(command as AudioEditorCommand, selection, options)
+			return fixture.controller.actions.edit.commit(command, selection, options)
 		} } },
 	})
 	const clone = structuredClone
@@ -122,7 +121,7 @@ test('undoing a hosted plug-in bypass restores the rack and saved state in one s
 	let history = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(project()), binding('author'), { now: NOW })
 	const original = history
 	const commit = (command: unknown) => {
-		history = executeSoundscaperProjectCommand(history, command as AudioEditorCommand, { now: NOW })
+		history = executeSoundscaperProjectCommand(history, command, { now: NOW })
 		return history.present
 	}
 	const editing = { get project() { return history.present }, actions: { edit: { commit } } }
@@ -158,7 +157,7 @@ test('saving unchanged opaque plug-in state leaves a multi-effect project clean'
 	const nativePlugins = createSoundscaperNativePluginActions({
 		get project() { return history.present },
 		actions: { edit: { commit(command) {
-			history = executeSoundscaperProjectCommand(history, command as AudioEditorCommand, { now: NOW })
+			history = executeSoundscaperProjectCommand(history, command, { now: NOW })
 			return history.present
 		} } },
 	})
@@ -190,14 +189,14 @@ test('a generic rack command cannot bypass the atomic native plug-in binding', (
 
 	assert.throws(() => executeSoundscaperProjectCommand(history, {
 		type: 'effect/add', scope: 'track', trackId: 'track-1', effect: effect(),
-	} as never), /native plug-in.*binding|atomic native/iu)
+	}), /native plug-in.*binding|atomic native/iu)
 	assert.throws(() => executeSoundscaperProjectCommand(history, {
 		type: 'track/add',
 		track: {
 			...structuredClone(initial.tracks[0]),
 			id: 'track-2', name: 'Track 2', effects: [effect({ id: 'native-effect-2' })],
 		},
-	} as never), /native plug-in.*binding|atomic native/iu)
+	}), /native plug-in.*binding|atomic native/iu)
 	assert.deepEqual(nativeEffects(history.present), [])
 	assert.deepEqual(history.present.nativePluginStates, [])
 	assert.equal(history.undoStack.length, 0)
@@ -335,7 +334,7 @@ test('removing native plug-in state retires its product-owned requirement', () =
 	)
 	const removed = executeSoundscaperProjectCommand(authored, {
 		type: 'native-plugin-state/remove', instanceId: 'native-instance-1',
-	} as never, { now: '2026-08-24T00:00:01.000Z' })
+	}, { now: '2026-08-24T00:00:01.000Z' })
 
 	assert.deepEqual(removed.present.nativePluginStates, [])
 	assert.equal(removed.present.featureRequirements.requirements.some(({ id, featureId }) => (
@@ -350,7 +349,7 @@ test('generic rack removal atomically retires its native state and requirement',
 	)
 	const removed = executeSoundscaperProjectCommand(authored, {
 		type: 'effect/remove', scope: 'track', trackId: 'track-1', effectId: 'native-effect-1',
-	} as never, { now: '2026-08-24T00:00:01.000Z' })
+	}, { now: '2026-08-24T00:00:01.000Z' })
 
 	assert.deepEqual(nativeEffects(removed.present), [])
 	assert.deepEqual(removed.present.nativePluginStates, [])
@@ -373,7 +372,7 @@ test('the narrow native binding command does not widen V29 generic mixed batches
 			{ type: 'effect/add', scope: 'track', trackId: 'track-1', effect: effect() },
 			{ type: 'native-plugin-state/upsert', state: state() },
 		],
-	} as never), /native-plugin-state|unsupported editor command/iu)
+	}), /native-plugin-state|unsupported editor command/iu)
 	assert.deepEqual(nativeEffects(history.present), [])
 	assert.deepEqual(history.present.nativePluginStates, [])
 })
@@ -382,7 +381,7 @@ function project() {
 	return createSoundscaperProject({
 		id: 'native-binding-v29', title: 'Atomic native binding', now: NOW,
 		tracks: [{ type: 'audio', id: 'track-1', name: 'Track' }],
-	} as never)
+	})
 }
 
 function binding(
@@ -392,7 +391,7 @@ function binding(
 	return {
 		type: 'native-plugin/bind', operation, trackId: 'track-1',
 		effect: effect(), state: state(), ...overrides,
-	} as SoundscaperNativePluginBindingCommand
+	}
 }
 
 function effect(overrides: Readonly<Record<string, unknown>> = {}): NativePluginRackEffect {
@@ -403,7 +402,7 @@ function effect(overrides: Readonly<Record<string, unknown>> = {}): NativePlugin
 			format: 'clap', stablePluginId: 'org.example.effect', binarySha256: 'b'.repeat(64),
 		},
 		...overrides,
-	} as NativePluginRackEffect
+	}
 }
 
 function state(overrides: Readonly<Record<string, unknown>> = {}) {

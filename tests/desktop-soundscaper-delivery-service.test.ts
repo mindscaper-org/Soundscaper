@@ -37,7 +37,7 @@ test('a V1 delivery survives service restart and publishes through a pathless cl
 	assertPathless(claim);
 
 	const opened = await service.beginWrite({
-		claimId: claim!.claimId, fileName: 'master.wav', size: 4,
+		claimId: claim.claimId, fileName: 'master.wav', size: 4,
 	});
 	await service.writeChunk({ writeId: opened.writeId, offset: 0, bytes: Uint8Array.of(1, 2) });
 	await service.close();
@@ -49,16 +49,16 @@ test('a V1 delivery survives service restart and publishes through a pathless cl
 	const second = await service.claimNext(authority(queuedDescription));
 	assert.equal(second?.jobId, queued.jobId);
 	const writer = await service.beginWrite({
-		claimId: second!.claimId, fileName: 'master.wav', size: 4,
+		claimId: second.claimId, fileName: 'master.wav', size: 4,
 	});
 	await service.writeChunk({
 		writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4),
 	});
 	assert.deepEqual(await service.finishWrite(writer.writeId), { byteLength: 4 });
 	const completed = await service.complete({
-		claimId: second!.claimId,
-		report: result(second!.description).report,
-		currentAuthority: authority(second!.description), revalidateAuthority: () => authority(second!.description),
+		claimId: second.claimId,
+		report: result(second.description).report,
+		currentAuthority: authority(second.description), revalidateAuthority: () => authority(second.description),
 	});
 	assert.equal(completed.state, 'completed');
 	assert.deepEqual([...await readFile(join(fixture.outputRoot, 'master.wav'))], [1, 2, 3, 4]);
