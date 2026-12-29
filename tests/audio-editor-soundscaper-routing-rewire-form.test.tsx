@@ -11,6 +11,7 @@ import SoundscaperRoutingGraphView, { type SoundscaperRoutingGraphCommit } from 
 import { SOUNDSCAPER_ROUTING_GRAPH_COPY } from '../src/common/editor/ui/workspace/soundscaper-routing-graph-copy.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { restoreTestProperty } from './helpers/test-property-override.ts';
 
 const gate = createEffect('gate', { id: 'target-gate' });
 const programme = createAudioTrack({ id: 'program', name: 'Program', effectsActive: true, effects: [gate] });
@@ -81,7 +82,7 @@ for (const scenario of scenarios) test(`the routing inspector handles ${scenario
 		await act(async () => root.unmount());
 		dom.window.close();
 		for (const [key, descriptor] of old) {
-			if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
+			restoreTestProperty(globalThis, key, descriptor);
 		}
 	});
 	const commits: SoundscaperRoutingGraphCommit[] = [];

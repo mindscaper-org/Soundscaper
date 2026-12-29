@@ -17,6 +17,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 test('both native conditional Saves carry one detached predecessor through asynchronous admission', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-conditional-preimage-'));
@@ -27,11 +28,8 @@ test('both native conditional Saves carry one detached predecessor through async
 	}).catch(async (error: unknown) => { await rm(appDataPath, { recursive: true, force: true }); throw error; });
 	context.after(async () => { try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); } });
 	const session = main.openSession(handshake);
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	context.after(() => {
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-	});
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	context.after(restoreSoundscaperProjectLibraryDesktop);
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, {}) }),
 	});

@@ -17,6 +17,7 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscap
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 test('Desktop List reuses exact summary fields while checking every fresh Main reply', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-renderer-catalog-'));
@@ -25,14 +26,13 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-renderer-catalog' },
 		onLeaseLost: () => undefined, testControl: null,
 	}).catch(async (error: unknown) => { await rm(root, { recursive: true, force: true }); throw error; });
-	const original = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
 			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
 	});
 	context.after(async () => {
-		if (original) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', original);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		try { await store.close(); }
 		finally { try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); } }
 	});

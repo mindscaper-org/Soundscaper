@@ -18,6 +18,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred, remainsPending, settle, waitFor } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 type HeldReplyKind = 'bundle' | 'catalog' | 'write-fence' | 'begin-publication';
 
@@ -32,7 +33,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
 	let heldReply: Readonly<{ kind: HeldReplyKind; hold(): Promise<void> }> | null = null;
 	let bundleReads = 0;
-	const before = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	try {
 		const native = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
 			owner: { product: 'soundscaper', processId: process.pid, instanceId: 'read-cancellation' },
@@ -432,8 +433,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 			}
 		});
 	} finally {
-		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		try { await store.close(); }
 		finally {
 			try { await session?.close(); }

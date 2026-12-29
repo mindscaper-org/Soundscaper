@@ -10,6 +10,7 @@ import { SaveTargetStore } from '../desktop/save-targets.js';
 import { runHeadlessMacroBatch } from '../src/soundscaper/headless-macro-batch.ts';
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
 import { floatWave } from './helpers/float32-wave-fixture.ts';
+import { captureTestProperty, restoreTestProperty } from './helpers/test-property-override.ts';
 
 for (const timing of ['before startup', 'while the startup reply is pending'] as const) {
 	void test(`the headless macro runner cancels ${timing}`, async () => {
@@ -53,11 +54,8 @@ for (const timing of ['before startup', 'while the startup reply is pending'] as
 
 for (const cancelled of [true, false]) {
 	void test(`an empty headless input picker reports its ${cancelled ? 'cancellation' : 'empty selection'}`, async context => {
-		const desktop = Object.getOwnPropertyDescriptor(globalThis, 'scapeDesktop');
-		context.after(() => {
-			if (desktop) Object.defineProperty(globalThis, 'scapeDesktop', desktop);
-			else Reflect.deleteProperty(globalThis, 'scapeDesktop');
-		});
+		const restoreScapeDesktop = captureTestProperty(globalThis, 'scapeDesktop');
+		context.after(restoreScapeDesktop);
 		const awaitingFiles = deferred<void>();
 		const files = deferred<readonly never[]>();
 		let cancel: (() => void) | undefined;
@@ -93,11 +91,8 @@ for (const cancelled of [true, false]) {
 }
 
 void test('cancelling while headless macro output authorization is pending releases the grant before planning', async context => {
-	const desktop = Object.getOwnPropertyDescriptor(globalThis, 'scapeDesktop');
-	context.after(() => {
-		if (desktop) Object.defineProperty(globalThis, 'scapeDesktop', desktop);
-		else Reflect.deleteProperty(globalThis, 'scapeDesktop');
-	});
+	const restoreDesktop = captureTestProperty(globalThis, 'scapeDesktop');
+	context.after(restoreDesktop);
 	const awaitingDirectory = deferred<void>();
 	const directory = deferred<{ id: string; files: readonly string[] }>();
 	const releasedReads: string[] = [];
@@ -171,8 +166,7 @@ void test('cancelling while the native macro output plan is pending retires the 
 	let subscribed = false;
 	const desktop = Object.getOwnPropertyDescriptor(globalThis, 'scapeDesktop');
 	context.after(() => {
-		if (desktop) Object.defineProperty(globalThis, 'scapeDesktop', desktop);
-		else Reflect.deleteProperty(globalThis, 'scapeDesktop');
+		restoreTestProperty(globalThis, 'scapeDesktop', desktop);
 	});
 	Object.defineProperty(globalThis, 'scapeDesktop', { configurable: true, value: { v1: {
 		chooseFiles: async () => ['Input', 'Guide'].map(name => ({

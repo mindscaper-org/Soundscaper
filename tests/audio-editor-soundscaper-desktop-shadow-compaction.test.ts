@@ -24,6 +24,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 test('desktop keeps an exact native document and its compact storage shadow in agreement', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-shadow-compaction-'));
@@ -53,11 +54,8 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 	await store.ready();
 	const repository = store.projectRepository;
 	assert.ok(repository instanceof SoundscaperProjectRepository);
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	context.after(() => {
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-	});
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	context.after(restoreSoundscaperProjectLibraryDesktop);
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, {}) }),
 	});

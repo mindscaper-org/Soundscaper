@@ -9,6 +9,7 @@ import { createSoundscaperEditorProjectEnvironment } from
 	'../src/soundscaper/editor-project-environment.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { restoreTestProperty } from './helpers/test-property-override.ts';
 
 const GLOBAL_NAME = 'soundscaperProjectLibraryDesktop';
 
@@ -94,6 +95,5 @@ function storeOptions() {
 }
 
 function restore(previous: PropertyDescriptor | undefined): void {
-	if (previous) Object.defineProperty(globalThis, GLOBAL_NAME, previous);
-	else Reflect.deleteProperty(globalThis, GLOBAL_NAME);
+	restoreTestProperty(globalThis, GLOBAL_NAME, previous);
 }

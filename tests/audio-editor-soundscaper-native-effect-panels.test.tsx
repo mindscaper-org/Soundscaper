@@ -14,6 +14,7 @@ import {
 	EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE,
 	type SoundscaperNativeServicesDialogState,
 } from '../src/common/editor/ui/soundscaper-native-services-dialog-model.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const COPY = resolveSoundscaperNativeServicesCopy();
 const EFFECT_ENTRY = Object.freeze({
@@ -66,7 +67,7 @@ test('a hosted native effect mounts its generated parameter controls inside the 
 			bypassed: false, latencySamples: 0,
 		},
 	};
-	const previousReact = Object.getOwnPropertyDescriptor(globalThis, 'React');
+	const restoreReact = captureTestProperty(globalThis, 'React');
 	Object.defineProperty(globalThis, 'React', { configurable: true, value: React });
 	let markup: string;
 	try {
@@ -77,8 +78,7 @@ test('a hosted native effect mounts its generated parameter controls inside the 
 			perform={() => {}}
 		/>);
 	} finally {
-		if (previousReact) Object.defineProperty(globalThis, 'React', previousReact);
-		else Reflect.deleteProperty(globalThis, 'React');
+		restoreReact();
 	}
 
 	assert.match(markup, /data-native-plugin-instance="plugin_instance_ladspa"/u);

@@ -21,6 +21,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 void test('lost Duplicate replies reconcile only the requesting native sessionâ€™s publication', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-duplicate-receipt-'));
@@ -63,7 +64,7 @@ void test('lost Duplicate replies reconcile only the requesting native sessionâ€
 	const otherPreload = createSoundscaperDesktopProjectLibraryMainPreloadBridge({
 		invoke: (channel: string, value: unknown) => invoke(competitor, channel, value),
 	});
-	const prior = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	try {
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 			configurable: true, enumerable: true, value: Object.freeze({ v1: preload }),
@@ -111,8 +112,7 @@ void test('lost Duplicate replies reconcile only the requesting native sessionâ€
 			assert.deepEqual(await store.loadProject(copy.id), copy);
 		});
 	} finally {
-		if (prior) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', prior);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		await store.close();
 		await registration.dispose();
 		await main.close();

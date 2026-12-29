@@ -21,6 +21,7 @@ import { createSoundscaperProject, type SoundscaperProject } from
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import type { SoundscaperDesktopProjectRecoveryBridge } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
 
@@ -234,12 +235,9 @@ test('native damaged-delete deferral requires readable recovery evidence and kee
 });
 
 function installRecoveryBridge(context: test.TestContext, recovery: SoundscaperDesktopProjectRecoveryBridge): void {
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
+	const restoreSoundscaperProjectRecoveryDesktop = captureTestProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', { configurable: true, value: Object.freeze(recovery) });
-	context.after(() => {
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
-	});
+	context.after(restoreSoundscaperProjectRecoveryDesktop);
 }
 
 function deletionFixture(

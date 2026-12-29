@@ -20,6 +20,7 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscap
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 test('one desktop publication streams all admitted Freeze bodies from its existing source index', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-publication-index-'));
@@ -57,11 +58,8 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 	const requiredBodies: number[] = [];
 	let streaming = false;
 	let chunkWrites = 0;
-	const previousBridge = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	context.after(() => {
-		if (previousBridge) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previousBridge);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-	});
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	context.after(restoreSoundscaperProjectLibraryDesktop);
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
 			...soundscaperBridge(main, session, handshake, {}),

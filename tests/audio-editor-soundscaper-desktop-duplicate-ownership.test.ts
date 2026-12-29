@@ -16,6 +16,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 test('desktop duplication keeps its inspected source and publication owner', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-desktop-duplicate-owner-'));
@@ -24,7 +25,7 @@ test('desktop duplication keeps its inspected source and publication owner', asy
 		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'duplicate-owner-test' },
 		onLeaseLost: () => undefined, testControl: null });
 	const session = main.openSession(handshake);
-	const prior = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	let onEstimate: (() => Promise<void> | void) | undefined;
 	let onNextCatalogReply: (() => void) | undefined;
 	let duplicateRequests = 0;
@@ -111,8 +112,7 @@ test('desktop duplication keeps its inspected source and publication owner', asy
 			assert.deepEqual(await adapter.loadProject(source.id), source);
 		});
 	} finally {
-		if (prior) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', prior);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		await store.close();
 		await session.close();
 		await main.close();

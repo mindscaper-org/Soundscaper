@@ -20,6 +20,7 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscap
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 void test('desktop startup rereads a project recreated after observing a pending delete', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recreated-delete-'));
@@ -65,11 +66,8 @@ void test('desktop startup rereads a project recreated after observing a pending
 	// Retire the earlier native publication record so Main can assign this ID to a new entry.
 	const independent = createSoundscaperProject({ id: 'independent-publication-history' });
 	const history = await publishHistory(0, deleted.metadataRevision);
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	context.after(() => {
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-	});
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	context.after(restoreSoundscaperProjectLibraryDesktop);
 	let reads = 0;
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({

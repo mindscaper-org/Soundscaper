@@ -19,6 +19,7 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscap
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const CHUNK_FRAMES = 16_384;
 const CHUNK_COUNT = 32;
@@ -43,7 +44,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	await store.ready();
 	let remoteReads = 0;
 	let beforeRemoteReturn: (() => void) | undefined;
-	const bridgeProperty = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
 		...soundscaperBridge(main, session, handshake, {}),
 		async readBodyChunk(request: unknown) {
@@ -53,10 +54,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 			return bytes;
 		},
 	}) }) });
-	context.after(() => {
-		if (bridgeProperty) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', bridgeProperty);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-	});
+	context.after(restoreSoundscaperProjectLibraryDesktop);
 	const left = Float32Array.from({ length: CHUNK_FRAMES }, (_, index) => index === 0 ? -0 : (index % 101 - 50) / 128);
 	const right = Float32Array.from({ length: CHUNK_FRAMES }, (_, index) => (index % 137 - 68) / 256);
 	const packet = Buffer.alloc(4 + left.byteLength + right.byteLength);

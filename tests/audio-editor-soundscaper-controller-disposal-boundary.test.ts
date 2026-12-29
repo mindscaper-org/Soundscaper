@@ -16,6 +16,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const assetLoader = `
 	export async function resolve(specifier, context, nextResolve) {
@@ -338,17 +339,14 @@ test('desktop queue reads remain available after its native mutation authority c
 		resume: async () => { mutations.push('resume'); paused = false; },
 	};
 	const fileService = createAudioEditorFileService({ bridge: { persistentDelivery: bridge } });
-	const prior = Object.getOwnPropertyDescriptor(globalThis, 'window');
+	const restoreWindow = captureTestProperty(globalThis, 'window');
 	const window = Object.assign(new EventTarget(), {
 		postMessage() { throw new Error('An empty queue cannot claim a worker port.'); },
 	});
 	Object.defineProperty(globalThis, 'window', {
 		configurable: true, value: window,
 	});
-	context.after(() => {
-		if (prior) Object.defineProperty(globalThis, 'window', prior);
-		else Reflect.deleteProperty(globalThis, 'window');
-	});
+	context.after(restoreWindow);
 	const controller = createSoundscaperAudioEditorController(environment, { fileService });
 	try {
 		await controller.ready;

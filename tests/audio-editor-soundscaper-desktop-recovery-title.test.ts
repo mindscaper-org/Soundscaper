@@ -23,6 +23,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const PREFIX = `${'é'.repeat(505)}x`;
 const LONG_TITLE = `${PREFIX}😀${'b'.repeat(9)}`;
@@ -51,8 +52,8 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 	});
 	let main: SoundscaperDesktopProjectLibraryMain | undefined;
 	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
-	const libraryBefore = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	const recoveryBefore = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectRecoveryDesktop = captureTestProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
 	try {
 		const native = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
 			owner: { product: 'soundscaper', processId: process.pid, instanceId: 'recovery-title' },
@@ -155,10 +156,8 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 			assert.equal((await adapter.listProjects()).find(row => row.id === project.id)?.title, expected);
 		}
 	} finally {
-		if (libraryBefore) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', libraryBefore);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-		if (recoveryBefore) Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', recoveryBefore);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
+		restoreSoundscaperProjectRecoveryDesktop();
 		try { await store.close(); }
 		finally {
 			try { await session?.close(); }

@@ -22,6 +22,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 void test('desktop recovery verifies publication against the live native authority', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-publication-'));
@@ -33,8 +34,8 @@ void test('desktop recovery verifies publication against the live native authori
 	});
 	let main: SoundscaperDesktopProjectLibraryMain | undefined;
 	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
-	const libraryBefore = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	const recoveryBefore = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectRecoveryDesktop = captureTestProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
 	try {
 		const native = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
 			owner: { product: 'soundscaper', processId: process.pid, instanceId: 'recovery-publication' },
@@ -249,10 +250,8 @@ void test('desktop recovery verifies publication against the live native authori
 		});
 		assert.deepEqual(await adapter.loadProject(original.id), original);
 	} finally {
-		if (libraryBefore) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', libraryBefore);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-		if (recoveryBefore) Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', recoveryBefore);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
+		restoreSoundscaperProjectRecoveryDesktop();
 		try { await store.close(); }
 		finally {
 			try { await session?.close(); }

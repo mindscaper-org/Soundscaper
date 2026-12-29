@@ -22,6 +22,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { deferred } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const project = createSoundscaperProject({ id: 'document-warning', title: 'Project' });
 const threshold = 256 * 1024 ** 2;
@@ -70,13 +71,12 @@ test('ordinary desktop saves carry one detached snapshot across asynchronous adm
 		onLeaseLost: () => undefined, testControl: null,
 	}).catch(async (error: unknown) => { await rm(appDataPath, { recursive: true, force: true }); throw error; });
 	const session = main.openSession(handshake);
-	const prior = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as unknown as StorageManager,
 	});
 	context.after(async () => {
-		if (prior) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', prior);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		try { await store.close(); }
 		finally { try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); } }
 	});

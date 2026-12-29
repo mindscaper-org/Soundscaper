@@ -23,6 +23,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const NOW = '2026-12-11T00:00:00.000Z';
 const ENCODING = { format: 'bw64', bitDepth: 24, dither: 'none' };
@@ -34,7 +35,7 @@ for (const edited of [false, true]) {
 		const root = await mkdtemp(join(tmpdir(), 'soundscaper-desktop-adm-copy-'));
 		const owner = { product: 'soundscaper' as const, processId: process.pid, instanceId: 'adm-copy' };
 		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
-		const previousBridge = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+		const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 		const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 			storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
 				persisted: async () => true, persist: async () => true } as unknown as StorageManager,
@@ -79,8 +80,7 @@ for (const edited of [false, true]) {
 				assert.deepEqual(delivered.trailingChunks, reference.trailingChunks);
 			}
 		} finally {
-			if (previousBridge) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previousBridge);
-			else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+			restoreSoundscaperProjectLibraryDesktop();
 			try { await store.close(); }
 			finally {
 				try { await session?.close(); }

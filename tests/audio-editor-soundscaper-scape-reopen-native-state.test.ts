@@ -18,6 +18,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore } from '../src/soundscaper/editor-scape-native.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const PCM = Float32Array.of(0.125, -0, -0.5, 0.75);
 const STATE = Uint8Array.of(0x01, 0x7f, 0x80, 0xff);
@@ -189,7 +190,7 @@ for (const damage of ['missing-live-body', 'missing-snapshot-body', 'tampered-bo
 }
 
 function attachFixtureRuntime(context: TestContext, instanceId: string): void {
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode');
+	const restoreAudioWorkletNode = captureTestProperty(globalThis, 'AudioWorkletNode');
 	class AttachedWorklet {
 		readonly port = {
 			onmessage: null as ((event: { data: { type: string; generation: number } }) => void) | null,
@@ -204,8 +205,7 @@ function attachFixtureRuntime(context: TestContext, instanceId: string): void {
 	globalThis.AudioWorkletNode = AttachedWorklet as unknown as typeof AudioWorkletNode;
 	context.after(() => {
 		releaseNativePluginRuntime(instanceId);
-		if (previous) Object.defineProperty(globalThis, 'AudioWorkletNode', previous);
-		else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
+		restoreAudioWorkletNode();
 	});
 	registerNativePluginRuntimeIdentity(instanceId, 'clap');
 	assert.ok(acceptNativePluginPortOffer({ instanceId, purpose: 'plugin-rpc', transport: 'message-port',

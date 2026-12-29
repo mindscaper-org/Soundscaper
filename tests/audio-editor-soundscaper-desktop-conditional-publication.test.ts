@@ -40,6 +40,7 @@ import {
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults, type DesktopLibraryBridgeHooks } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { assertColdFreezeShadowReceiptRefused } from './helpers/soundscaper-desktop-freeze-shadow-receipt.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const PROJECT_ID = 'desktop-conditional-publication';
 
@@ -63,8 +64,8 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 	await store.ready();
 	const replyFaults: ReplyFaults = {};
 	const bridgeHooks: DesktopLibraryBridgeHooks = {};
-	const priorDesktop = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	const priorRecovery = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectRecoveryDesktop = captureTestProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true,
 		enumerable: true,
@@ -469,10 +470,8 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			assert.deepEqual(chunks, [{ index: 0, frames: pcm.length, channels: [pcm] }]);
 		});
 	} finally {
-		if (priorRecovery) Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', priorRecovery);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
-		if (priorDesktop) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', priorDesktop);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectRecoveryDesktop();
+		restoreSoundscaperProjectLibraryDesktop();
 		await store.close();
 		await session.close();
 		await main.close();

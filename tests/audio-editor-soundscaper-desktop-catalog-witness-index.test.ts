@@ -20,6 +20,7 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscap
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 void test('desktop Project List uses only the catalog rows needed for renderer save witnesses', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-witnesses-'));
@@ -38,11 +39,8 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 			try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
 		}
 	});
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
-	context.after(() => {
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
-	});
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	context.after(restoreSoundscaperProjectLibraryDesktop);
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, {}) }),
 	});

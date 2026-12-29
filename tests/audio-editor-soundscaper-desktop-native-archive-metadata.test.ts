@@ -20,6 +20,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 void test('desktop Scape export verifies its native state at preflight and transfers its BLOB once', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-scape-native-state-'));
@@ -28,14 +29,13 @@ void test('desktop Scape export verifies its native state at preflight and trans
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
 			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
 	});
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	const resources: {
 		main?: SoundscaperDesktopProjectLibraryMain;
 		registration?: ReturnType<typeof registerSoundscaperDesktopProjectLibraryMainIpc>;
 	} = {};
 	context.after(async () => {
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		try { await store.close(); }
 		finally {
 			try { await resources.registration?.dispose(); }

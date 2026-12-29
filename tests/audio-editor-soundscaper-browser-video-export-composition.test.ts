@@ -24,6 +24,7 @@ import {
 	exportFixture,
 	harnessDependencies,
 } from './helpers/video-keyframe-offline-export-harness.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const SOURCE_ID = 'video-source';
 const RATE = Object.freeze({ num: 10, den: 1 });
@@ -163,8 +164,8 @@ function fallbackFreeDelivery(project: Readonly<Record<string, unknown>>) {
 }
 
 function installWebCodecsGlobals(): () => void {
-	const encoder = Object.getOwnPropertyDescriptor(globalThis, 'VideoEncoder');
-	const frame = Object.getOwnPropertyDescriptor(globalThis, 'VideoFrame');
+	const restoreVideoEncoder = captureTestProperty(globalThis, 'VideoEncoder');
+	const restoreVideoFrame = captureTestProperty(globalThis, 'VideoFrame');
 	Object.defineProperty(globalThis, 'VideoEncoder', {
 		configurable: true,
 		writable: true,
@@ -176,9 +177,7 @@ function installWebCodecsGlobals(): () => void {
 		value: class VideoFrame {},
 	});
 	return () => {
-		if (encoder) Object.defineProperty(globalThis, 'VideoEncoder', encoder);
-		else Reflect.deleteProperty(globalThis, 'VideoEncoder');
-		if (frame) Object.defineProperty(globalThis, 'VideoFrame', frame);
-		else Reflect.deleteProperty(globalThis, 'VideoFrame');
+		restoreVideoEncoder();
+		restoreVideoFrame();
 	};
 }

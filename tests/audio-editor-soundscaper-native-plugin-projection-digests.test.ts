@@ -13,6 +13,7 @@ import {
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../src/common/editor/project-feature-capabilities.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 test('native playback and export reuse admitted instance identities while checking live attachment', async context => {
 	const instanceIds = Array.from({ length: 32 }, (_, index) => `desktop-projection-instance-${String(index)}`);
@@ -110,7 +111,7 @@ test('native playback and export reuse admitted instance identities while checki
 		};
 		disconnect() {}
 	}
-	const globalWorklet = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode');
+	const restoreAudioWorkletNode = captureTestProperty(globalThis, 'AudioWorkletNode');
 	Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: WorkletFixture });
 	const instanceId = instanceIds[0]!;
 	try {
@@ -130,8 +131,7 @@ test('native playback and export reuse admitted instance identities while checki
 		stateIndex.mock.restore();
 		probe.mock.restore();
 		releaseNativePluginRuntime(instanceId);
-		if (globalWorklet) Object.defineProperty(globalThis, 'AudioWorkletNode', globalWorklet);
-		else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
+		restoreAudioWorkletNode();
 	}
 	assert.deepEqual(project, saved);
 	assert.deepEqual({ encodingCount, encodedBytes, transientStateRows }, { encodingCount: 0, encodedBytes: 0, transientStateRows: 0 });

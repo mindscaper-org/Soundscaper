@@ -15,6 +15,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 void test('fresh desktop creation grants exactly one creator for an occupied project ID', { timeout: 10_000 }, async context => {
 	const appDataPath = await createTestTempDirectory(context, 'soundscaper-fresh-create-race-');
@@ -28,7 +29,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 	});
 	const session = main.openSession(handshake);
 	const competingSession = main.openSession(handshake);
-	const before = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	const replyFaults: ReplyFaults = {};
 	type Bundle = Awaited<ReturnType<typeof session.readProjectBundle>>;
 	let transformBundleReply: ((id: string, value: Bundle) => Bundle | Promise<Bundle>) | undefined;
@@ -209,8 +210,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 			assert.deepEqual(await store.loadProject(project.id), project);
 		});
 	} finally {
-		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 		try { await store.close(); }
 		finally {
 			try { await Promise.all([session.close(), competingSession.close()]); }

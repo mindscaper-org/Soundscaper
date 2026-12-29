@@ -17,6 +17,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { SoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { captureTestProperty } from './helpers/test-property-override.ts';
 
 const THRESHOLD = SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes;
 
@@ -155,7 +156,7 @@ test('desktop renderer confirms large media before publication and again after n
 		'deleteProject', 'duplicateProject', 'persistNativePluginState', 'readNativePluginState']) {
 		Object.defineProperty(bridge, method, { enumerable: true, value: async () => { throw new Error(`unexpected ${method}`); } });
 	}
-	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze(bridge) }) });
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ quota: 1024 ** 3, usage: 0 }), persist: async () => true,
@@ -198,8 +199,7 @@ test('desktop renderer confirms large media before publication and again after n
 		assert.equal(bodyReads, 2);
 	} finally {
 		await store.close();
-		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
-		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		restoreSoundscaperProjectLibraryDesktop();
 	}
 });
 
