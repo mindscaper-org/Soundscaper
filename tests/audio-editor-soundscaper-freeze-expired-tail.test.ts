@@ -10,8 +10,8 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 void test('Freeze planning skips clip racks whose maximum tail ends before the last clip', () => {
 	const source = createAudioSource({ id: 'switch-cue-source', frameCount: 64, sampleRate: 48_000, channelCount: 1 });
 	const expired = createFixtureArray(128, (index) => createAudioClip({
-		id: 'previous-cue-' + String(index), sourceId: source.id, durationFrames: 64, timelineStartFrame: 128 * index,
-		effects: [{ id: 'expired-clip-delay-' + String(index), type: 'delay', enabled: true,
+		id: `previous-cue-${String(index)}`, sourceId: source.id, durationFrames: 64, timelineStartFrame: 128 * index,
+		effects: [{ id: `expired-clip-delay-${String(index)}`, type: 'delay', enabled: true,
 			params: { time: 0.9, feedback: 0.9, mix: 0.5 } }],
 	}));
 	const last = createAudioClip({ id: 'last-cue', sourceId: source.id, durationFrames: 64, timelineStartFrame: 960_000,

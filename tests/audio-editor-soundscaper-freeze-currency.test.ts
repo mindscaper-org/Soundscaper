@@ -99,7 +99,7 @@ void test('the Freeze ticket indexes only source descriptors used by its track',
 	const project = createSoundscaperProject({
 		id: 'freeze-fingerprint-large-source-catalog',
 		sources: [source, ...createFixtureArray(128, (index) => createAudioSource({
-			id: 'unused-project-source-' + String(index), frameCount: 48, sampleRate: 48_000, channelCount: 1,
+			id: `unused-project-source-${String(index)}`, frameCount: 48, sampleRate: 48_000, channelCount: 1,
 		}))],
 		tracks: [track], clips: [clip],
 	});

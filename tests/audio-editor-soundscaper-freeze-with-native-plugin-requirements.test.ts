@@ -120,7 +120,7 @@ test('validating an unfrozen project skips Freeze-specific source admission', ()
 	const project = createSoundscaperProject({
 		id: 'unfrozen-large-source-catalog',
 		sources: Array.from({ length: 128 }, (_, index) => createAudioSource({
-			id: 'unfrozen-source-' + String(index), frameCount: 48, sampleRate: 48_000, channelCount: 1,
+			id: `unfrozen-source-${String(index)}`, frameCount: 48, sampleRate: 48_000, channelCount: 1,
 		})),
 	});
 	const tracked = project.sources.at(-1)!;

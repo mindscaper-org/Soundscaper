@@ -74,7 +74,7 @@ test('the Vamp build-copy transformation rejects an unexpected SDK method bounda
 	for (const unexpected of [
 		SOURCE.replace('PluginHostAdapter::getPluginPath()', 'PluginHostAdapter::differentMethod()'),
 		SOURCE.replace('PluginHostAdapter::initialise(', 'PluginHostAdapter::differentMethod('),
-		SOURCE + '\nvoid unexpected() { Files::getEnvUtf8("VAMP_PATH", value); }\n',
+		`${SOURCE}\nvoid unexpected() { Files::getEnvUtf8("VAMP_PATH", value); }\n`,
 	]) {
 		await writeFile(input, unexpected);
 		await assert.rejects(execute('cmake', ['-P', script]), /unexpected Vamp SDK/u);

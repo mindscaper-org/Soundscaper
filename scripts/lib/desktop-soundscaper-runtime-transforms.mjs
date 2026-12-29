@@ -33,12 +33,12 @@ export function soundscaperAssistanceOnnxRuntimeWorkerSource(sourceValue) {
 	]) {
 		source = replaceOnce(source,
 			new RegExp(`^import \\{[^\\n]+\\} from ['"][^'"]*${dependency}\\.js['"];\\n`, 'mu'),
-			'', dependency + ' import');
+			'', `${dependency} import`);
 	}
 	for (const dependency of ['node:fs/promises']) {
 		source = replaceOnce(source,
 			new RegExp(`^import [^\\n]+ from ['"]${dependency}['"];\\n`, 'mu'),
-			'', dependency + ' import');
+			'', `${dependency} import`);
 	}
 	source = replaceRange(source, 'const TRANSNET_INPUT_NAMES =',
 		'const RUNTIME_MODULE_ERRORS =', 'const RUNTIME_MODULE_ERRORS =',
@@ -50,7 +50,7 @@ export function soundscaperAssistanceOnnxRuntimeWorkerSource(sourceValue) {
 	for (const adapter of ['Siglip2', 'Ocr', 'Subjects', 'Saliency', 'Keying']) {
 		source = replaceOnce(source,
 			new RegExp(`^[\\t ]+const execute${adapter} = [^\\n]+\\n`, 'mu'),
-			'', adapter + ' ONNX adapter');
+			'', `${adapter} ONNX adapter`);
 	}
 	for (const task of [
 		['shot-detection', 'executeTransNetV2'],
@@ -62,7 +62,7 @@ export function soundscaperAssistanceOnnxRuntimeWorkerSource(sourceValue) {
 	]) {
 		source = replaceOnce(source,
 			new RegExp(`^        if \\(context\\.grant\\.task === '${task[0]}'\\)\\s*return ${task[1]}\\([^;]+;\\n`, 'mu'),
-			'', task[0] + ' ONNX dispatch');
+			'', `${task[0]} ONNX dispatch`);
 	}
 	return replaceRange(source, 'async function executeTransNetV2',
 		'async function loadOnnxRuntime', 'async function loadOnnxRuntime',
@@ -292,7 +292,7 @@ export function soundscaperHelperResourcePolicySource(sourceValue) {
 	]) {
 		source = replaceCount(source,
 			new RegExp(`^    '${kind}': [^\\n]+\\n`, 'gmu'),
-			'', 2, kind + ' helper resource policy');
+			'', 2, `${kind} helper resource policy`);
 	}
 	source = replaceRange(source,
 		'const MAXIMUM_NATIVE_FILE_BYTES =',

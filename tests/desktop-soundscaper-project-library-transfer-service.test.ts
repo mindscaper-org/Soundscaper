@@ -323,7 +323,7 @@ test('preload keeps an exact owned IPC chunk and bounds a wider backing buffer',
 test('main rejects an oversized transfer document before encoding it', (context) => {
 	const project = createSoundscaperProject({ id: 'transfer-size-project', title: 'Transfer size project' });
 	const hostBundle = transferHostBundle(project);
-	const document = hostBundle.document + ' ';
+	const document = `${hostBundle.document} `;
 	const encoding = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
 	assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle({ ...hostBundle, document }, project.id),
 		/document byte length or digest changed/u);

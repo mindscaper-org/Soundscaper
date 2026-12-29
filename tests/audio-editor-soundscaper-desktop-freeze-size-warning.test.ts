@@ -29,7 +29,7 @@ void test('an already cancelled desktop Freeze open skips the body inventory and
 	let storeReads = 0;
 	let prompts = 0;
 	const project = { ...fixture.project, sources: createFixtureArray(128, (index) => {
-		const source = index === 0 ? original : { ...original, id: 'unrelated-' + String(index) };
+		const source = index === 0 ? original : { ...original, id: `unrelated-${String(index)}` };
 		return new Proxy(source, { get(target, property, receiver): unknown {
 			if (property === 'id') sourceReads += 1;
 			return Reflect.get(target, property, receiver);
@@ -194,7 +194,7 @@ test('desktop renderer confirms large media before publication and again after n
 		assert.equal(prompts, 1);
 		const replacement = 'replacement';
 		remote = { ...bundle, metadataRevision: 4, project: { ...bundle.project,
-			id: replacement, metadataFile: replacement + '/0-' + snapshot.sha256 + '.json' } };
+			id: replacement, metadataFile: `${replacement}/0-${snapshot.sha256}.json` } };
 		await assert.rejects(renderer.readProject(String(project.id)), { name: 'AbortError' });
 		assert.equal(prompts, 2);
 		assert.equal(bodyReads, 2);
