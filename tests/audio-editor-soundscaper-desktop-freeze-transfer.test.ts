@@ -12,16 +12,14 @@ import {
 	streamSoundscaperDesktopFreezeBody,
 	type SoundscaperDesktopFreezeStore,
 } from '../src/soundscaper/desktop-project-library-freeze-media.ts';
-import type {
-	SoundscaperDesktopBody,
-	SoundscaperDesktopBundleSnapshot,
-	SoundscaperDesktopRendererBridge,
-} from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import type { SoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { SoundscaperDesktopDeleteIntents } from '../src/soundscaper/desktop-project-library-delete-intents.ts';
 import {
 	snapshotSoundscaperDesktopProject,
 	validateSoundscaperDesktopBundle,
+	type SoundscaperDesktopBody,
+	type SoundscaperDesktopBundleSnapshot,
+	type SoundscaperDesktopRendererBridge,
 } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import {
 	SoundscaperDesktopProjectLibraryIndeterminateError,

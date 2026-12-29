@@ -3,9 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { SoundscaperDesktopRendererBridge } from
-	'../src/soundscaper/desktop-project-library-renderer-contract.ts';
-import { snapshotSoundscaperDesktopProject } from
+import { snapshotSoundscaperDesktopProject, type SoundscaperDesktopRendererBridge } from
 	'../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import {
 	reconcileSoundscaperDesktopDeleteIntents,

@@ -11,8 +11,7 @@ import {
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { AUTOMATION_LANE_MAXIMUM_POINTS_V21, normalizeAutomationLaneV21, type AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
 import { thinAutomationLaneCaptureV21 } from '../common/editor/automation-lane-thinning-v21.ts';
-import { canonicalParameterAddressKey } from '../common/editor/parameter-address.ts';
-import type { StripRef } from '../common/editor/parameter-address.ts';
+import { canonicalParameterAddressKey, type StripRef } from '../common/editor/parameter-address.ts';
 import { importSoundscaperAudacityMixer } from './editor-audacity-import-mixer.ts';
 import type { DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
 import { planAudacityPostRackFaders, type FaderStage } from '../common/editor/aup4-post-rack-faders.ts';

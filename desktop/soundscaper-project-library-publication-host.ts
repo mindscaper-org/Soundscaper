@@ -394,7 +394,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			body.sha256,
 			nonNegativeInteger(options.offset, 'body read offset'),
 			positiveInteger(options.length, 'body read length'),
-			signal as AbortSignal | undefined,
+			signal,
 		);
 	};
 	readonly readBodyChunk = this.#readBodyChunk;

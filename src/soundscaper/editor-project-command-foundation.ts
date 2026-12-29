@@ -22,12 +22,7 @@ import {
 	PROJECT_SCHEMA_VERSION, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 } from '../common/editor/project-schema-identity.ts';
 import { reconcileFolderMixerGraphV21 } from '../common/editor/folder-mixer-graph-v21.ts';
-import type {
-	MixerEdgeV21,
-	MixerGraphV21,
-	MixerStripV21,
-} from '../common/editor/mixer-graph-v21.ts';
-import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
+import { normalizeMixerGraphV21, type MixerEdgeV21, type MixerGraphV21, type MixerStripV21 } from '../common/editor/mixer-graph-v21.ts';
 import {
 	projectForCommandConsumers,
 } from '../common/editor/project-current-runtime.ts';

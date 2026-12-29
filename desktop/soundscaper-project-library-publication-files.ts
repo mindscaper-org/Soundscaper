@@ -23,13 +23,13 @@ import {
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from './soundscaper-project-library-media-binding.ts';
 import {
 	MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
+	type SoundscaperDesktopProjectLibraryTransferBody,
 } from './soundscaper-project-library-transfer-contract.ts';
 import {
 	takeSoundscaperDesktopPlannedDocumentBytes,
 	type SoundscaperDesktopProjectLibraryPublicationPlan,
 } from './soundscaper-project-library-publication-contract.ts';
 import { resolveSoundscaperDesktopAdmittedPublicationChunk, type SoundscaperDesktopPublicationChunk } from './soundscaper-project-library-publication-transport.ts';
-import type { SoundscaperDesktopProjectLibraryTransferBody } from './soundscaper-project-library-transfer-contract.ts';
 
 export interface SoundscaperDesktopProjectLibraryPublicationStage {
 	readonly role: 'project' | 'body';

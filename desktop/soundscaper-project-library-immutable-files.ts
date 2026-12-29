@@ -198,7 +198,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 		this.#snapshots.delete(path);
 		this.#snapshots.set(path, snapshot);
 		while (this.#snapshots.size > MAXIMUM_VERIFIED_RANGE_FILES) {
-			const oldest = this.#snapshots.keys().next().value as string | undefined;
+			const oldest = this.#snapshots.keys().next().value;
 			if (oldest === undefined) break;
 			this.#snapshots.delete(oldest);
 		}

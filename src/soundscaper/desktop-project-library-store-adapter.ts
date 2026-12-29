@@ -32,15 +32,13 @@ import { soundscaperProjectStoreAuthority } from './editor-project-store.ts';
 import { MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES } from './editor-project-copy-title.ts';
 import type { SoundscaperProjectRecoverySelection } from './editor-project-recovery-types.ts';
 import type {
-	SoundscaperDesktopProjectLibraryRenderer,
-} from './desktop-project-library-renderer.ts';
-import type {
 	SoundscaperNativePluginStateBody,
 } from './editor-native-plugin-state.ts';
 import {
 	assertSoundscaperDesktopProjectLibraryRendererComposition,
 	SoundscaperDesktopProjectLibraryCommittedError,
 	SoundscaperDesktopProjectLibraryIndeterminateError,
+	type SoundscaperDesktopProjectLibraryRenderer,
 } from './desktop-project-library-renderer.ts';
 
 export interface SoundscaperDesktopProjectStoreComposition {

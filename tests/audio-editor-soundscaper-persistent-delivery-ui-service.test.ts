@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createDeliveryBatch } from '../src/common/editor/delivery-batch.ts';
-import type { DeliveryBatchMember } from '../src/common/editor/delivery-batch.ts';
+import { createDeliveryBatch, type DeliveryBatchMember } from '../src/common/editor/delivery-batch.ts';
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import {
 	createSoundscaperPersistentDeliveryUiService,
