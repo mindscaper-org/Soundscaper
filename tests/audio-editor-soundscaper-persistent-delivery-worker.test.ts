@@ -7,6 +7,7 @@ import { setImmediate as waitForImmediate } from 'node:timers/promises';
 import { createSoundscaperPersistentDeliveryWorker } from '../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-worker.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { fingerprintSoundscaperDeliveryPlanV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 const JOB = '1'.repeat(48);
 const CLAIM = '2'.repeat(48);
@@ -251,8 +252,7 @@ test('worker offers a newer saved revision for the same project id so main can p
 test('cancelJob cancels and releases only the matching active ordinary export', async () => {
 	const plan = persistentPlan({ format: 'wav', outputFrames: 4 });
 	let rejectExecution!: (error: unknown) => void;
-	let signalExecuting!: () => void;
-	const executing = new Promise<void>((resolve) => { signalExecuting = resolve; });
+	const { promise: executing, resolve: signalExecuting } = createTestDeferred<void>();
 	const releases: string[] = [];
 	let listed = false;
 	const worker = createSoundscaperPersistentDeliveryWorker({
@@ -431,8 +431,7 @@ test('malformed claimed plan validation releases renderer ownership before surfa
 test('worker waits without claiming while direct export owns execution and resumes on its idle signal', async () => {
 	const plan = persistentPlan({ format: 'wav', outputFrames: 4 });
 	let available = false;
-	let signalIdle!: () => void;
-	const idle = new Promise<void>((resolve) => { signalIdle = resolve; });
+	const { promise: idle, resolve: signalIdle } = createTestDeferred<void>();
 	let claims = 0;
 	let lists = 0;
 	let executions = 0;

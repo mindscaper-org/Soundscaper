@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
 	configureSoundscaperCaptureSessionSecurityV1,
 } from '../desktop/soundscaper-capture-session-security.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 const ORIGIN = 'soundscaper-app://bundle';
 
@@ -339,8 +340,7 @@ test('display capture fails closed off Windows and across source enumeration fai
 });
 
 test('display capture rechecks trust after asynchronous source enumeration', async () => {
-	let resolveSources!: (sources: readonly DesktopSource[]) => void;
-	const pending = new Promise<readonly DesktopSource[]>((resolve) => { resolveSources = resolve; });
+	const { promise: pending, resolve: resolveSources } = createTestDeferred<readonly DesktopSource[]>();
 	const harness = captureHarness({ getSources: () => pending });
 	const registration = harness.configure();
 	const result = harness.displayRequest({

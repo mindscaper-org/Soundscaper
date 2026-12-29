@@ -23,6 +23,7 @@ import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/edit
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 const NOW = '2026-08-14T12:00:00.000Z';
 
@@ -543,7 +544,6 @@ class MemoryFreezeStore {
 }
 
 function deferred(): Readonly<{ promise: Promise<void>; resolve(): void }> {
-	let settle = (): void => undefined;
-	const promise = new Promise<void>((resolve) => { settle = resolve; });
+	const { promise, resolve: settle } = createTestDeferred<void>();
 	return Object.freeze({ promise, resolve: () => settle() });
 }

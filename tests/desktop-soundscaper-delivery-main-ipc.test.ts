@@ -15,6 +15,7 @@ import {
 	parseSoundscaperDeliveryPlanV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 const PROJECT = Object.freeze({
 	projectId: 'album-project', projectRevision: 17, projectSha256: 'a'.repeat(64),
@@ -312,8 +313,7 @@ for (const change of ['renderer-switch', 'saved-revision'] as const) test(`a ${c
 
 for (const update of ['bind', 'clear', 'revoke'] as const) test(`a late delivery identity read cannot overwrite a more recent ${update}`, async () => {
 	const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>();
-	let unblock!: () => void;
-	const pending = new Promise<void>((resolve) => { unblock = resolve; });
+	const { promise: pending, resolve: unblock } = createTestDeferred<void>();
 	let firstRead = true;
 	const registration = registerSoundscaperDeliveryMainIpc({
 		handle: (channel, handler) => { handlers.set(channel, handler); },

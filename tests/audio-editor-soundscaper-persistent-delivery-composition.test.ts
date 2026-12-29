@@ -20,6 +20,7 @@ import type {
 	SoundscaperPersistentDeliveryEnqueueRequest,
 	SoundscaperPersistentDeliverySummary,
 } from '../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 const PROJECT_SHA = 'ab'.repeat(32);
 const PROJECT_IDENTITY = Object.freeze({
@@ -356,8 +357,7 @@ function compositionFixture(options: Readonly<{
 	let releaseCancellation: () => void = () => undefined;
 	const cancellation = options.deferCancellation
 		? new Promise<void>((resolve) => { releaseCancellation = resolve; }) : Promise.resolve();
-	let signalProgressStarted!: () => void;
-	const progressStarted = new Promise<void>((resolve) => { signalProgressStarted = resolve; });
+	const { promise: progressStarted, resolve: signalProgressStarted } = createTestDeferred<void>();
 	const initialProgress = options.deferProgress !== undefined
 		? new Promise<void>((resolve) => { releaseInitialProgress = resolve; }) : Promise.resolve();
 	const executing = new Promise<void>((resolve) => { signalExecuting = resolve; });

@@ -14,6 +14,7 @@ import {
 import { createWorkspaceApplicationMenus } from '../src/common/editor/ui/workspace/workspace-application-menu-runtime.js';
 import { WORKSPACE_PANEL_IDS } from '../src/common/editor/ui/workspace/workspace-panel-model.ts';
 import type { DesktopHostMenuRuntime } from '../src/common/editor/ui/workspace/useDesktopHostMenuRuntime.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 interface MenuItem {
 	readonly id?: string;
@@ -24,8 +25,7 @@ interface MenuItem {
 }
 
 function deferred<Value>() {
-	let resolve: (value: Value | PromiseLike<Value>) => void = () => undefined;
-	const promise = new Promise<Value>((complete) => { resolve = complete; });
+	const { promise, resolve } = createTestDeferred<Value>();
 	return { promise, resolve };
 }
 

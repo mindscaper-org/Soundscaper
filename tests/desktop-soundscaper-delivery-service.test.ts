@@ -24,6 +24,7 @@ import { description, result } from './helpers/soundscaper-delivery-adapter-fixt
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 test('a V1 delivery survives service restart and publishes through a pathless claim', async (context) => {
 	const fixture = await createFixture(context);
@@ -487,8 +488,7 @@ test('lease loss during an active write leaves successor recovery intact and clo
 test('a lease takeover during awaited root observation fences the stale writer before DB mutation', async (context) => {
 	const fixture = await createFixture(context);
 	const observed = await observeSoundscaperDeliveryRoot(fixture.outputRoot);
-	let releaseObservation!: () => void;
-	const waiting = new Promise<void>((resolve) => { releaseObservation = resolve; });
+	const { promise: waiting, resolve: releaseObservation } = createTestDeferred<void>();
 	let nowMs = 1_000;
 	const databasePath = join(fixture.root, 'delivery.sqlite');
 	const service = await fixture.start({

@@ -13,6 +13,7 @@ import {
 	claimSoundscaperNativeAudioCapture,
 	soundscaperNativeAudioCaptureHasActiveLease,
 } from '../src/common/editor/soundscaper-native-audio-capture.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 test('the capture pool uses negotiated native width instead of the stereo lifecycle track', async () => {
 	for (const channelCount of [1, 3]) {
@@ -376,7 +377,6 @@ function deferred<Value>(): Readonly<{
 	promise: Promise<Value>;
 	resolve(value: Value): void;
 }> {
-	let settle: (value: Value) => void = () => undefined;
-	const promise = new Promise<Value>((resolve) => { settle = resolve; });
+	const { promise, resolve: settle } = createTestDeferred<Value>();
 	return Object.freeze({ promise, resolve: (value: Value) => settle(value) });
 }

@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import type { SoundscaperNativeServicesBridge } from '../src/common/editor/ui/soundscaper-native-services-bridge.ts';
 import { createSoundscaperNativeServicesDialogRuntime } from '../src/common/editor/ui/soundscaper-native-services-dialog-runtime.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 test('native-service actions publish in request order when bridge responses overlap', async () => {
 	const alsa = deferred<unknown>();
@@ -43,7 +44,6 @@ function inventory(backend: string) {
 }
 
 function deferred<Value>() {
-	let resolve: (value: Value | PromiseLike<Value>) => void = () => undefined;
-	const promise = new Promise<Value>((complete) => { resolve = complete; });
+	const { promise, resolve } = createTestDeferred<Value>();
 	return { promise, resolve };
 }

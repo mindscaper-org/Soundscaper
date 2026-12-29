@@ -14,6 +14,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from
 	'../../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { description, result } from './soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './soundscaper-delivery-filesystem-fixture.ts';
+import { deferred as createTestDeferred } from './async-test-control.ts';
 
 export async function sealDelivery(service: SoundscaperDeliveryService, claimId: string): Promise<void> {
 	const { writeId } = await service.beginWrite({ claimId, fileName: 'preflight.wav', size: 4 });
@@ -214,11 +215,6 @@ export function admission(value: ReturnType<typeof deliveryDescription>) {
 }
 
 export function deferred<Value>() {
-	let resolve!: (value: Value | PromiseLike<Value>) => void;
-	let reject!: (reason?: unknown) => void;
-	const promise = new Promise<Value>((resolvePromise, rejectPromise) => {
-		resolve = resolvePromise;
-		reject = rejectPromise;
-	});
+	const { promise, resolve, reject } = createTestDeferred<Value>();
 	return { promise, resolve, reject };
 }

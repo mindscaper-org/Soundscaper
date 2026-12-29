@@ -16,6 +16,7 @@ import {
 	createPreparedStream,
 	directPlan,
 } from './helpers/direct-pcm-export-fixture.ts';
+import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 const CLAIM = '7'.repeat(48);
 const WRITE = '8'.repeat(48);
@@ -36,8 +37,7 @@ test('direct and persistent production exports produce identical bytes and deliv
 	const directDestination = createPreparedStream({ publishedFileName: 'mix.wav' });
 	directFixture.setPrepared(directDestination.prepared);
 	let releaseDirectPreparation!: () => void;
-	let signalDirectPreparation!: () => void;
-	const directPreparationStarted = new Promise<void>((resolve) => { signalDirectPreparation = resolve; });
+	const { promise: directPreparationStarted, resolve: signalDirectPreparation } = createTestDeferred<void>();
 	const directPreparation = new Promise<void>((resolve) => { releaseDirectPreparation = resolve; });
 	const direct = createEditorExportService({
 		...directFixture.runtime,
