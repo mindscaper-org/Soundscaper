@@ -184,7 +184,7 @@ export async function createSoundscaperSoakPageSession({
 		await cdp.send('HeapProfiler.enable');
 		workflows = createSoundscaperSoakWorkflowDriver({
 			page: boundPage, target, outputDirectory,
-			...(typeof restartRuntime === 'function' ? { restartRuntime: restartForWorkflow } : {}),
+			...(typeof restartRuntime === 'function' && { restartRuntime: restartForWorkflow }),
 		});
 	}
 

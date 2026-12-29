@@ -53,7 +53,7 @@ for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 's
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
 			const event = raw.tempoMap.events[slot]!;
 			event.bpm = { num: slot === 0 ? 240 : 180, den: damage === 'zero-denominator' ? 0 : 2,
-				...(damage === 'unexpected-fraction-field' ? { override: true } : {}) };
+				...(damage === 'unexpected-fraction-field' && { override: true }) };
 			if (damage === 'duplicate-event') event.id = 'origin';
 			if (damage === 'contradictory-sample-position') event.samplePosition = 241;
 		});

@@ -220,11 +220,10 @@ export class SoundscaperDeliveryWrite {
 			: id(declaration.stagingName, 'staging session');
 		const admitted = Object.freeze({
 			claimId, jobId, fileName: finalName, stagingName,
-			...(declaration.size === undefined ? {} : { size: declaration.size }),
-			...(declaration.maximumSize === undefined ? {} : { maximumSize: declaration.maximumSize }),
-			...(declaration.finalPrefixByteLength === undefined ? {}
-				: { finalPrefixByteLength: declaration.finalPrefixByteLength }),
-			...(declaration.assertFence === undefined ? {} : { assertFence: declaration.assertFence }),
+			...(declaration.size !== undefined && { size: declaration.size }),
+			...(declaration.maximumSize !== undefined && { maximumSize: declaration.maximumSize }),
+			...(declaration.finalPrefixByteLength !== undefined && { finalPrefixByteLength: declaration.finalPrefixByteLength }),
+			...(declaration.assertFence !== undefined && { assertFence: declaration.assertFence }),
 		});
 		validateWriteDeclaration(admitted);
 		const fence = declaration.assertFence ?? (() => undefined);

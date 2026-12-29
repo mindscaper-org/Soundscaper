@@ -33,7 +33,7 @@ for (const conflict of ['duplicate-id', 'dangling-endpoint', 'different-endpoint
 	void test(`recovery refuses partial mixer admission when routes have a ${conflict}`, async context => {
 		const { store, base, original, dialogue } = await fixture(context);
 		const edges = original.mixer.edges.map(edge => edge.id === MUSIC ? { ...edge, level: -1,
-			...(conflict === 'different-endpoint' ? { source: { kind: 'track', id: 'dialogue' } } : {}) } : edge);
+			...(conflict === 'different-endpoint' && { source: { kind: 'track', id: 'dialogue' } }) } : edge);
 		if (conflict === 'duplicate-id') edges.push({ ...dialogue, level: 0.875, channelMap: [0, 1] });
 		if (conflict === 'dangling-endpoint') edges.push({ ...dialogue, id: 'dangling-route', source: { kind: 'track', id: 'unknown-track' } });
 		const repaired = await recover(store, { ...original, mixer: { ...original.mixer, edges } });

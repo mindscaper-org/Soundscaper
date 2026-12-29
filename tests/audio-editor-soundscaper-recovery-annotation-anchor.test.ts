@@ -44,7 +44,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 			color: 'orange', batchId: null, opaqueExtensions: {} };
 		const project = createSoundscaperProject({ id: 'saved-annotation-kind', sampleRate, masterChannels: 1,
 			sources: [source], clips: [clip], tracks: [track], primarySequenceId: sequenceId, sequences: [{ id: sequenceId, trackIds: [track.id] }],
-			...(anchor === 'musical' ? { tempoMap: { mode: 'musical', events: [{ id: 'opening-tempo', beat: beat(0), bpm: 120 }] } } : {}),
+			...(anchor === 'musical' && { tempoMap: { mode: 'musical', events: [{ id: 'opening-tempo', beat: beat(0), bpm: 120 }] } }),
 			timelineAnnotations: [region, closing, marker], selection: { annotationIds: [region.id] },
 			masteringSequences: [{ id: 'ordered-master', sequenceId, name: 'Authored order', entries: [
 				{ id: 'finale', annotationId: closing.id, gapBeforeFrames: 5 }, { id: 'opening', annotationId: region.id, gapBeforeFrames: 13 },

@@ -263,7 +263,7 @@ function testReceipt(request, result, receiptId = request.id) {
 	const command = {
 		id: receiptId, command: request.command, args: request.args,
 		expectedStatus: request.expectedStatus,
-		...(receiptId === request.id ? {} : { evidenceSourceId: request.id }),
+		...(receiptId !== request.id && { evidenceSourceId: request.id }),
 	};
 	return Object.freeze({
 		id: receiptId, status: 'passed',
@@ -274,7 +274,7 @@ function testReceipt(request, result, receiptId = request.id) {
 
 function command(command_, args, id = undefined, expectedStatus = undefined) {
 	return Object.freeze({
-		...(id === undefined ? {} : { id }), command: command_,
+		...(id !== undefined && { id }), command: command_,
 		...(id === undefined ? { argv: Object.freeze([...args]) }
 			: { args: Object.freeze([...args]), expectedStatus }),
 	});

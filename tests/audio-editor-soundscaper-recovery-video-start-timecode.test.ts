@@ -114,10 +114,10 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		const timingBytes = Uint8Array.from(timing.bytes);
 		await store.writeMediaAsset(timing.reference.storageKey,
 			new Blob([damage === 'timing-body' ? new Uint8Array(timingBytes.length) : timingBytes]));
-		const broken = { ...adoptedMain, ...(damage === 'source-geometry' ? { width: 0 } : {}),
-			...(damage === 'start-timecode-and-preview' ? { posterStorageKey: 'saved-poster-cache', thumbnailStorageKey: 7 } : {}),
+		const broken = { ...adoptedMain, ...(damage === 'source-geometry' && { width: 0 }),
+			...(damage === 'start-timecode-and-preview' && { posterStorageKey: 'saved-poster-cache', thumbnailStorageKey: 7 }),
 			characteristics: { ...reported, startTimecode: { ...reported.startTimecode, frames: 4 },
-				...(damage === 'reported-codec' ? { videoCodec: 'vp8' } : {}) } };
+				...(damage === 'reported-codec' && { videoCodec: 'vp8' }) } };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }
 			: { ...project, sources: [broken, project.sources[1]!] };
 		await store.saveProject(project);
@@ -172,7 +172,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.sources, damage === 'unrelated-metadata' ? project.sources : [{ ...adoptedMain,
 			characteristics: { ...reported, startTimecode: null },
-			...(damage === 'start-timecode-and-preview' ? { posterStorageKey: 'saved-poster-cache' } : {}),
+			...(damage === 'start-timecode-and-preview' && { posterStorageKey: 'saved-poster-cache' }),
 		}, project.sources[1]]);
 		assert.deepEqual(videoInputs, [main.id, sibling.id]);
 		const expectedFields = damage === 'unrelated-metadata' ? [] : ['characteristics.startTimecode'];

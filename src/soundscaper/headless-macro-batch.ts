@@ -55,7 +55,7 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 			let reported = 0;
 			const report = (rows: readonly MacroFileBatchRow[], _total?: number, current?: string | null): void => {
 				for (const row of rows.slice(reported)) {
-					bridge.row({ ...row, ...(row.status === 'completed' ? { output: planned.files[reported] } : {}) });
+					bridge.row({ ...row, ...(row.status === 'completed' && { output: planned.files[reported] }) });
 					reported += 1;
 				}
 				if (current) bridge.row({ name: current, status: 'started' });

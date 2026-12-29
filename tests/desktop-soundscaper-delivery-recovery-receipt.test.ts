@@ -189,7 +189,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 				},
 			},
 			readProjectIdentity: () => request.projectIdentity,
-			...(beforeFileFence === undefined ? {} : { beforeFileFence }),
+			...(beforeFileFence !== undefined && { beforeFileFence }),
 		});
 		let replacement: SoundscaperDeliveryWriterLease | undefined;
 		const first = await start(operation => {
@@ -354,7 +354,7 @@ test('reauthorizing the same directory settles an already linked delivery withou
 				return filesystem.inspectFinal(...args);
 			},
 		},
-		...(beforeFileFence === undefined ? {} : { beforeFileFence }),
+		...(beforeFileFence !== undefined && { beforeFileFence }),
 	});
 	using database = new DatabaseSync(databasePath);
 	let service = await start(operation => {

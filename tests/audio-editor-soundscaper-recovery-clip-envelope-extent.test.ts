@@ -31,7 +31,7 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 			...(damage === 'no-endpoint' ? [] : [{ frame: 64, value: 0.75 }])];
 		const dialogue = createAudioClip({ id: 'speech', sourceId: voiceSource.id, durationFrames: 64, timelineStartFrame: start,
 			sourceStartFrame: 8, fadeInFrames: 4, fadeOutFrames: 6, fadeOutShape: 3, envelope,
-			...(damage === 'musical-fixed-extent' ? { anchor: 'musical', musicalExtent: 'fixedSamples', musicalStartBeat: { num: 1, den: 1_500 } } : {}),
+			...(damage === 'musical-fixed-extent' && { anchor: 'musical', musicalExtent: 'fixedSamples', musicalStartBeat: { num: 1, den: 1_500 } }),
 		});
 		const tone = createAudioClip({ id: 'tone', sourceId: toneSource.id, durationFrames: 64, timelineStartFrame: 128, fadeOutFrames: 8 });
 		const tracks = [createAudioTrack({ id: 'voice', clipIds: [dialogue.id] }), createAudioTrack({ id: 'tone-track', clipIds: [tone.id] })];
@@ -59,12 +59,12 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 		const broken = { ...dialogue, envelope: [...(damage === 'all-points-outside' ? [] : dialogue.envelope), tail,
 			...(damage === 'duplicate-frame' ? [{ frame: 65, value: 0.25 }] : []),
 			...(damage === 'multiple-outside-points' ? [{ frame: 80, value: 0.25 }, { frame: 100, value: 0.625 }] : [])],
-			...(damage === 'bad-source-range' ? { sourceStartFrame: 128 } : {}) };
+			...(damage === 'bad-source-range' && { sourceStartFrame: 128 }) };
 		const duplicate = { ...dialogue, sourceStartFrame: 11 };
 		const competitor = createAudioTrack({ id: 'competing-owner', clipIds: [dialogue.id] });
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }
 			: { ...project, clips: [broken, ...(damage === 'duplicate-clip-id' ? [duplicate] : []), tone],
-				...(damage === 'competing-owner' ? { tracks: [...project.tracks, competitor] } : {}) };
+				...(damage === 'competing-owner' && { tracks: [...project.tracks, competitor] }) };
 		await store.saveProject(project);
 		assert.throws(() => validateSoundscaperProject(damaged));
 		store.memory.projects.set(project.id, damaged);

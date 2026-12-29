@@ -65,12 +65,12 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'missing-collapse',
 			...(damage === 'duplicate-folder-id' ? [{ ...folder, name: 'Another voice folder', mute: false }] : [])] };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } } : {
 			...broken,
-			...(damage === 'missing-parent' ? { sequences: project.sequences.map(sequence => ({ ...sequence,
+			...(damage === 'missing-parent' && { sequences: project.sequences.map(sequence => ({ ...sequence,
 				trackNodes: sequence.trackNodes.map(node => node.id === 'voice' ? { ...node, parentFolderId: 'missing-folder' } : node),
-			})) } : {}),
-			...(damage === 'mixer-owner' ? { mixer: { ...project.mixer,
+			})) }),
+			...(damage === 'mixer-owner' && { mixer: { ...project.mixer,
 				groups: project.mixer.groups.map(group => ({ ...group, name: 'Conflicting group name' })),
-			} } : {}),
+			} }),
 		};
 		await store.saveProject(project);
 		assert.throws(() => validateSoundscaperProject(damaged));

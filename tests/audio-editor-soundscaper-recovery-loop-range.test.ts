@@ -36,8 +36,8 @@ for (const damage of ['unrelated-metadata-disabled', 'unrelated-metadata-enabled
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as Record<string, unknown>;
 			if (damage.startsWith('unrelated-metadata')) raw.metadata = { damaged: true };
-			else raw.loop = { ...loop, enabled: 'paused', ...(damage === 'reversed-range' ? { endFrame: 10 } : {}),
-				...(damage === 'unsafe-range' ? { endFrame: Number.MAX_SAFE_INTEGER + 1 } : {}) };
+			else raw.loop = { ...loop, enabled: 'paused', ...(damage === 'reversed-range' && { endFrame: 10 }),
+				...(damage === 'unsafe-range' && { endFrame: Number.MAX_SAFE_INTEGER + 1 }) };
 		});
 		const runtime = createSoundscaperProjectRuntimeSelection();
 		const controller = createAudioEditorController(null, { headless: true, productId: 'soundscaper', locale: 'en', copy: COPY,

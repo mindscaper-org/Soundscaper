@@ -170,7 +170,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					const bytes = await readBodyChunk(currentBody, {
 						offset: request.offset,
 						length: request.length,
-						...(signal === undefined ? {} : { signal }),
+						...(signal !== undefined && { signal }),
 					});
 					throwIfAborted(signal);
 					if (ownedBodyReader) {

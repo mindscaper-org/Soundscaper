@@ -210,7 +210,7 @@ function createSourceProject(id: string, binClip: boolean, comments?: string) {
 	const clip = createAudioClip({ id: 'authored-clip', sourceId: live.id, durationFrames: 2 });
 	return createSoundscaperProject({
 		id, title: 'Draft recording', sources: [live, unused], clips: [clip],
-		...(comments === undefined ? {} : { metadata: { comments } }),
+		...(comments !== undefined && { metadata: { comments } }),
 		tracks: [createAudioTrack({ id: 'dialogue', clipIds: [clip.id] })],
 		projectBin: { clips: binClip ? [createAudioClip({ id: 'bin-clip', sourceId: unused.id, durationFrames: 2 })] : [] },
 	});

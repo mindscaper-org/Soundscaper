@@ -220,11 +220,9 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 				);
 				const result = await options.service.beginWrite({
 					claimId: session.claimId, fileName: leaf(request.fileName),
-					...(request.size === undefined ? {} : { size: safeInteger(request.size, 'write size') }),
-					...(request.maximumSize === undefined ? {}
-						: { maximumSize: safeInteger(request.maximumSize, 'maximum write size') }),
-					...(request.finalPrefixByteLength === undefined ? {}
-						: { finalPrefixByteLength: safeInteger(request.finalPrefixByteLength, 'final prefix size') }),
+					...(request.size !== undefined && { size: safeInteger(request.size, 'write size') }),
+					...(request.maximumSize !== undefined && { maximumSize: safeInteger(request.maximumSize, 'maximum write size') }),
+					...(request.finalPrefixByteLength !== undefined && { finalPrefixByteLength: safeInteger(request.finalPrefixByteLength, 'final prefix size') }),
 				});
 				session.writes.add(result.writeId);
 				return result;

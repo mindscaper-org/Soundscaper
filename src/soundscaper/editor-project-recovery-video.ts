@@ -232,8 +232,8 @@ function recoverableReportedCodecs(source: DataRecord): RecoveryReportedCodecs |
 		? (audioStreams as readonly unknown[]).find(value => record(value)?.index === extractedAudioStreamIndex) : null;
 	const audioCodec = record(stream)?.codec;
 	const codecs = {
-		...(typeof videoCodec === 'string' ? { videoCodec } : {}),
-		...(typeof audioCodec === 'string' ? { audioCodec } : {}),
+		...(typeof videoCodec === 'string' && { videoCodec }),
+		...(typeof audioCodec === 'string' && { audioCodec }),
 	};
 	if (!codecs.videoCodec && !codecs.audioCodec) return null;
 	try { validateVideoSourceCharacteristicsV14({ sources: [{ ...source, kind: 'video', ...codecs }] }); }

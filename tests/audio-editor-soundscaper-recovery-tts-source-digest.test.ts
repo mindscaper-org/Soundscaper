@@ -31,7 +31,7 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 			for (const [frame, sample] of pcm.entries()) packet.setFloat32(4 + frame * 4, sample, true);
 			const sourceSha256 = digestBytes(new Uint8Array(packet.buffer));
 			const source = createAudioSource({ id, sampleRate, name: id, channelCount: 1, frameCount: pcm.length,
-				...(index === 2 ? {} : { contentSha256: sourceSha256 }) });
+				...(index !== 2 && { contentSha256: sourceSha256 }) });
 			const clip = createAudioClip({ id: `${id}-clip`, sourceId: source.id, durationFrames: pcm.length, timelineStartFrame: index * 64 });
 			const track = createAudioTrack({ id: `${id}-track`, clipIds: [clip.id] });
 			const writer = await sender.beginSourceWrite(source.storageKey, source);

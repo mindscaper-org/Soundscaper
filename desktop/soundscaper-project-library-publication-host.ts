@@ -143,9 +143,9 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			appDataPath: options.appDataPath,
 			confirmFileSizeWarning: options.confirmFileSizeWarning as CreateOptions['confirmFileSizeWarning'],
 			settleCommittedMetadata: options.settleCommittedMetadata as CreateOptions['settleCommittedMetadata'],
-			...(options.checkpoint === undefined ? {} : { checkpoint: options.checkpoint as CreateOptions['checkpoint'] }),
-			...(options.now === undefined ? {} : { now: options.now as CreateOptions['now'] }),
-			...(options.randomId === undefined ? {} : { randomId: options.randomId as CreateOptions['randomId'] }),
+			...(options.checkpoint !== undefined && { checkpoint: options.checkpoint as CreateOptions['checkpoint'] }),
+			...(options.now !== undefined && { now: options.now as CreateOptions['now'] }),
+			...(options.randomId !== undefined && { randomId: options.randomId as CreateOptions['randomId'] }),
 		})) as SoundscaperDesktopProjectLibraryPublicationHost;
 	}
 

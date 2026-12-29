@@ -98,9 +98,9 @@ export function restoreSoundscaperRecoveryClipGroups(
 					...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
 					...(restoreLinearFadeOut ? { restoredLinearFadeOut: true } : {}),
 					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}),
-					...(sourceStart !== null ? { restoredSourceStart: true } : {}),
+					...(sourceStart !== null && { restoredSourceStart: true }),
 					...(restoreTimelineBinMarker ? { restoredTimelineBinMarker: true } : {}), ...(anchor ? { restoredAnchor: true } : {}),
-					...(title !== null ? { restoredTitle: true } : {}) };
+					...(title !== null && { restoredTitle: true }) };
 			}
 		}
 		return { clip, index };

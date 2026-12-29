@@ -26,9 +26,9 @@ for (const damage of ['unrelated-track', 'clip-duration', 'beat-sibling', 'confl
 		}
 		const clips = sources.map((source, index) => createAudioClip({
 			id: `${source.id}-clip`, sourceId: source.id, durationFrames: 4, timelineStartFrame: index * 64,
-			...(damage === 'beat-sibling' && index === 0 ? {
+			...(damage === 'beat-sibling' && index === 0 && {
 				anchor: 'musical', musicalExtent: 'beat', musicalStartBeat: { num: 0, den: 1 }, musicalDurationBeats: { num: 1, den: 6_000 },
-			} : {}),
+			}),
 		}));
 		const track = createAudioTrack({ id: 'voice', clipIds: clips.map(clip => clip.id) });
 		const base = createSoundscaperProject({ id: 'recovery-dormant-clip-duration', sources, clips, tracks: [track] });
@@ -42,7 +42,7 @@ for (const damage of ['unrelated-track', 'clip-duration', 'beat-sibling', 'confl
 		assert.ok(dormant && state && state.clips.length === 2);
 		const damagedClips = state.clips.map((clip, index) => {
 			if (index === 0 && damage !== 'all-durations') return clip;
-			return { ...clip, durationFrames: -1, ...(damage === 'conflicting-ids' ? { id: state.clips[0]?.id } : {}) };
+			return { ...clip, durationFrames: -1, ...(damage === 'conflicting-ids' && { id: state.clips[0]?.id }) };
 		});
 		const damaged = damage === 'unrelated-track'
 			? { ...original, tracks: original.tracks.map(track => ({ ...track, gain: -999 })) }

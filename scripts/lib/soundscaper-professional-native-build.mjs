@@ -113,7 +113,7 @@ export function createSoundscaperProfessionalNativeBuildPlan(options) {
 	const authenticatedInputs = requiredSourceIds.map((sourceId) => (
 		authenticateMilestone5NativeSourceInput({
 			repositoryRoot,
-			...(sourceManifestPath === undefined ? {} : { manifestPath: sourceManifestPath }),
+			...(sourceManifestPath !== undefined && { manifestPath: sourceManifestPath }),
 			sourceId,
 			archivePath: sourceArchives[sourceId],
 			sourceRoot: sourceRoots[sourceId],
@@ -221,10 +221,10 @@ function authenticatedBuildPlan({
 		bundledInstruments: createBundledMidiInstrumentBuildPlan({ target,
 			sourceRoots: { 'surge-xt': snapshotRoots['surge-xt'], dexed: snapshotRoots.dexed },
 			buildRoot: resolve(buildRoot, 'bundled-instruments'), installRoot,
-			...(options.macosSdkPath === undefined ? {} : { macosSdkPath: options.macosSdkPath }) }),
+			...(options.macosSdkPath !== undefined && { macosSdkPath: options.macosSdkPath }) }),
 		orbitAmp: createBundledOrbitAmpBuildPlan({ target, sourceRoots: snapshotRoots,
 			buildRoot: resolve(buildRoot, 'bundled-orbitamp'), installRoot,
-			...(options.macosSdkPath === undefined ? {} : { macosSdkPath: options.macosSdkPath }) }),
+			...(options.macosSdkPath !== undefined && { macosSdkPath: options.macosSdkPath }) }),
 		configure: Object.freeze({
 			command: 'cmake',
 			argv: Object.freeze(['-S', sourceRoot, '-B', buildRoot, ...targetSelection, ...definitions]),

@@ -469,7 +469,7 @@ async function candidateFixture(context, target = 'linux-x64', sourceRevision = 
 			isolationInstallRoot,
 			runtimeRoot,
 			target,
-			...(!target.startsWith('linux-') ? { osAudioCodecInstallRoot } : {}),
+			...(!target.startsWith('linux-') && { osAudioCodecInstallRoot }),
 			sourceRevision,
 			buildPlanSha256: BUILD_PLAN_SHA256,
 			toolchainIdentity: soundscaperProfessionalNativeToolchainIdentity(toolchainReceipt),

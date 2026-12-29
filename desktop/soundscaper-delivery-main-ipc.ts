@@ -152,15 +152,15 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 			: await admittedOwnerProject(options, worker, openProjects, owner, bound);
 		return options.service.list({
 			currentProjectIdentity,
-			...(request.limit === undefined ? {} : { limit: nonNegative(request.limit, 'list limit') }),
-			...(request.cursor === undefined ? {} : { cursor: text(request.cursor, 'cursor') }),
+			...(request.limit !== undefined && { limit: nonNegative(request.limit, 'list limit') }),
+			...(request.cursor !== undefined && { cursor: text(request.cursor, 'cursor') }),
 		});
 	});
 	register(CHANNELS.events, (_owner, value) => {
 		const request = optionalRecord(value, ['afterSequence', 'limit'], 'event list');
 		return options.service.events({
-			...(request.afterSequence === undefined ? {} : { afterSequence: nonNegative(request.afterSequence, 'event cursor') }),
-			...(request.limit === undefined ? {} : { limit: nonNegative(request.limit, 'event limit') }),
+			...(request.afterSequence !== undefined && { afterSequence: nonNegative(request.afterSequence, 'event cursor') }),
+			...(request.limit !== undefined && { limit: nonNegative(request.limit, 'event limit') }),
 		});
 	});
 	register(CHANNELS.pause, (_owner, value) => { empty(value, 'pause'); options.service.pause(); return true; });

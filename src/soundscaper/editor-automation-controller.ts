@@ -314,7 +314,7 @@ function controllerAuthority(
 		transportState,
 		positionFrame: host.engine.getPositionFrames(),
 		sampleRate: positiveIntegerOr(own(project, 'sampleRate'), 48_000),
-		...(tempoMap === undefined ? {} : { tempoMap: tempoMap as HoldTempoMap }),
+		...(tempoMap !== undefined && { tempoMap: tempoMap as HoldTempoMap }),
 	});
 }
 

@@ -21,12 +21,12 @@ function project() {
 
 function legacyDescriptor(schemaVersion: typeof LEGACY_VERSIONS[number]) {
 	return normalizeAudioEditorClipboardDescriptor({ schemaVersion, sampleRate: 48_000, durationFrames: 48_000,
-		...(schemaVersion >= 3 ? { annotations: [] } : {}),
-		...(schemaVersion >= 4 ? { takeGroups: [] } : {}), tracks: [{
+		...(schemaVersion >= 3 && { annotations: [] }),
+		...(schemaVersion >= 4 && { takeGroups: [] }), tracks: [{
 			sourceTrackId: 'audio-track', sourceTrackName: 'Audio', sourceTrackType: 'audio', sourceLaneGroupId: null,
-			...(schemaVersion >= 3 ? { sourceSequenceId: 'main-sequence' } : {}), clips: [{
+			...(schemaVersion >= 3 && { sourceSequenceId: 'main-sequence' }), clips: [{
 				key: 'legacy-clip', sourceId: 'legacy-source', offsetFrame: 0, sourceStartFrame: 0,
-				durationFrames: 48_000, ...(schemaVersion >= 2 ? { kind: 'audio' } : {}),
+				durationFrames: 48_000, ...(schemaVersion >= 2 && { kind: 'audio' }),
 			}],
 		}] });
 }

@@ -30,7 +30,7 @@ for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earl
 				contentSha256: digestBytes(new Uint8Array(packet.buffer)) });
 			const clip = createAudioClip({ id: `${id}-clip`, sourceId: source.id, durationFrames: index === 0 ? 64 : pcm.length,
 				timelineStartFrame: 128 * index,
-				...(index === 0 ? { sourceStartFrame: 12, sourceDurationFrames: 64, trimStartFrames: 12, trimEndFrames: 20 } : {}),
+				...(index === 0 && { sourceStartFrame: 12, sourceDurationFrames: 64, trimStartFrames: 12, trimEndFrames: 20 }),
 			});
 			const track = createAudioTrack({ id, name: id, clipIds: [clip.id] });
 			const writer = await sender.beginSourceWrite(source.storageKey, source);

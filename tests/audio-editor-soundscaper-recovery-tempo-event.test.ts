@@ -44,8 +44,8 @@ for (const damage of [
 		const badSlot = damage === 'first-event' ? 0 : 2;
 		const damagedEvents = project.tempoMap.events.map((event, index) => index === badSlot ? {
 			...event, bpm: { ...event.bpm, den: 0 },
-			...(damage === 'duplicate-id' ? { id: 'verse' } : {}),
-			...(damage === 'duplicate-beat' ? { beat: { num: 4, den: 1 } } : {}),
+			...(damage === 'duplicate-id' && { id: 'verse' }),
+			...(damage === 'duplicate-beat' && { beat: { num: 4, den: 1 } }),
 		} : event);
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }
 			: { ...project, tempoMap: { ...project.tempoMap, events: damagedEvents } };

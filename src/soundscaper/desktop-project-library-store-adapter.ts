@@ -350,7 +350,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			}, {
 				sourceProjectId,
 				copyProjectId,
-				...(options.title === undefined ? {} : { title: options.title }),
+				...(options.title !== undefined && { title: options.title }),
 				timestamp,
 			});
 		},
@@ -402,8 +402,8 @@ function loadOptions(value: unknown): Readonly<{ revision?: number; signal?: Abo
 		throw new TypeError('A Soundscaper desktop load AbortSignal is required.');
 	}
 	return Object.freeze({
-		...(raw.revision === undefined ? {} : { revision: Number(raw.revision) }),
-		...(raw.signal === undefined ? {} : { signal: raw.signal }),
+		...(raw.revision !== undefined && { revision: Number(raw.revision) }),
+		...(raw.signal !== undefined && { signal: raw.signal }),
 	});
 }
 
@@ -417,8 +417,8 @@ function duplicateOptions(value: unknown): Readonly<{ readonly id?: string; read
 		throw new TypeError('The Soundscaper desktop  duplicate project id is invalid.');
 	}
 	return Object.freeze({
-		...(raw.id === undefined ? {} : { id: raw.id }),
-		...(raw.title === undefined ? {} : { title: raw.title }),
+		...(raw.id !== undefined && { id: raw.id }),
+		...(raw.title !== undefined && { title: raw.title }),
 		confirmFileSizeWarning: raw.confirmFileSizeWarning as FileSizeWarningOptions['confirmFileSizeWarning'],
 		signal: raw.signal as AbortSignal | undefined, assertCurrent: raw.assertCurrent as FileSizeWarningOptions['assertCurrent'],
 	});

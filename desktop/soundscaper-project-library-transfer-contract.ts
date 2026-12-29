@@ -145,7 +145,7 @@ export function validateSoundscaperDesktopProjectLibraryBodyReadRequest(
 		body,
 		offset,
 		length,
-		...(record.signal === undefined ? {} : { signal: record.signal as AbortSignal }),
+		...(record.signal !== undefined && { signal: record.signal as AbortSignal }),
 	});
 }
 

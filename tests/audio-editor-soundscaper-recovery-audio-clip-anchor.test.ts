@@ -42,7 +42,7 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 			&& (!missingKind || damage === 'missing-audio-kind-and-anchor');
 		const clip = createAudioClip({ id: 'dialogue-clip', sourceId: dialogue.id, durationFrames: DIALOGUE.length,
 			...(musical ? { anchor: 'musical', musicalStartBeat: { num: 3, den: 500 } } : { timelineStartFrame: 24 }),
-			...(damage === 'missing-beat-anchor' ? { musicalExtent: 'beat', musicalDurationBeats: { num: 3, den: 500 } } : {}),
+			...(damage === 'missing-beat-anchor' && { musicalExtent: 'beat', musicalDurationBeats: { num: 3, den: 500 } }),
 		});
 		const bedClip = createAudioClip({ id: 'bed-clip', sourceId: bed.id, durationFrames: BED.length, timelineStartFrame: 256 });
 		const project = createSoundscaperProject({ id: 'recover-missing-audio-clip-anchor', sampleRate: SAMPLE_RATE,

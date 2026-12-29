@@ -521,7 +521,7 @@ function authority(value: SoundscaperAutomationAuthority): SoundscaperAutomation
 		transportState: value.transportState,
 		positionFrame: nonNegativeFrame(value.positionFrame),
 		sampleRate,
-		...(value.tempoMap === undefined ? {} : { tempoMap: value.tempoMap }),
+		...(value.tempoMap !== undefined && { tempoMap: value.tempoMap }),
 	});
 }
 
