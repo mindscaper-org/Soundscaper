@@ -27,7 +27,7 @@ void test('resolve a track effect lane from its owner without rereading its rack
 	});
 	const expected = resolveSoundscaperAutomationTarget(project, 'voice-cutoff');
 	assert.equal(expected?.controlValue, 1_800);
-	assert.equal(expected?.locked, true);
+	assert.equal(expected.locked, true);
 	let unrelatedIdReads = 0;
 	const observed = { ...project, tracks: project.tracks.map(item => item.id === track.id ? item : new Proxy(item, {
 		get(target, property, receiver) {

@@ -22,14 +22,14 @@ test('Soundscaper plans, qualifies, and deploys within one workflow', () => {
 	assert.ok(plan?.steps?.some(step => step.run === 'node scripts/plan-repository-quality.ts soundscaper'));
 	assert.match(qualify?.uses ?? '', /^mindscaper-org\/common\/\.github\/workflows\/quality-suites\.yml@[a-f0-9]{40}$/u);
 	assert.equal(qualify?.needs, 'plan');
-	assert.deepEqual(qualify?.with, {
+	assert.deepEqual(qualify.with, {
 		scope: 'soundscaper',
 		plan_artifact: '${{ needs.plan.outputs.artifact }}',
 		plan_run: '${{ github.run_id }}',
 		repository_scope: true,
 	});
 	assert.equal(publish?.needs, 'qualify');
-	assert.equal(publish?.uses, './.github/workflows/quality-deploy.yml');
+	assert.equal(publish.uses, './.github/workflows/quality-deploy.yml');
 });
 
 test("Soundscaper's stable release uses the same qualification before it can assemble packages", () => {

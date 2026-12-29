@@ -24,7 +24,7 @@ for (const state of ['restored', 'restored twice', 'missing'] as const) {
 		const queue = database.prepare('SELECT claim_id, staging_recovery_token FROM delivery_queue WHERE job_id = ?');
 		const liveStage = queue.get(jobId);
 		assert.equal(liveStage?.claim_id, claim.claimId);
-		assert.ok(liveStage?.staging_recovery_token);
+		assert.ok(liveStage.staging_recovery_token);
 		const currentState = () => service.list({ currentProjectIdentity: claim.description.projectIdentity })
 			.entries.find(job => job.jobId === jobId)?.state;
 

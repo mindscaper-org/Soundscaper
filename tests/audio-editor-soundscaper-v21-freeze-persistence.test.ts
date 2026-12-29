@@ -129,7 +129,7 @@ test('an unavailable audio-track-freeze capability projects only the derived fro
 		featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze
 	));
 	assert.equal(freezeItem?.availability, 'unavailable');
-	assert.equal(freezeItem?.disposition, 'rendered-fallback');
+	assert.equal(freezeItem.disposition, 'rendered-fallback');
 	const projected = projectFeatureAudioRenderedFallbackPlayback(project, report);
 	assert.equal(projected.metadata?.featureId, PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze);
 	assert.equal(projected.metadata?.sourceId, 'voice-freeze');

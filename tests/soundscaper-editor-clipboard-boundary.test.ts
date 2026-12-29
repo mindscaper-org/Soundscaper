@@ -59,8 +59,8 @@ for (const version of LEGACY_VERSIONS) {
 		assert.equal(session.serialize().schemaVersion, 1);
 		const clipboard = session.clipboardForProject(original.id);
 		assert.equal(clipboard?.schemaVersion, 1);
-		assert.deepEqual(clipboard?.descriptor, descriptor);
-		assert.deepEqual(clipboard?.sources.map(source => source.id), ['legacy-source']);
+		assert.deepEqual(clipboard.descriptor, descriptor);
+		assert.deepEqual(clipboard.sources.map(source => source.id), ['legacy-source']);
 		session.dispose();
 	});
 }

@@ -104,7 +104,7 @@ void test('native Duplicate matches many Freeze bodies without rescanning or rev
 	assert.equal(comparisons, 0);
 	const sourceDescriptors = readDescriptors.mock.calls.find(({ arguments: [id] }) => id === fixture.source.project.projectId)?.result;
 	assert.equal(sourceDescriptors?.length, bodyCount);
-	const repeatedChecks = inspectRecord.mock.calls.filter(({ arguments: [value] }) => sourceDescriptors?.some(body => body === value));
+	const repeatedChecks = inspectRecord.mock.calls.filter(({ arguments: [value] }) => sourceDescriptors.some(body => body === value));
 	assert.equal(repeatedChecks.length, 0);
 });
 

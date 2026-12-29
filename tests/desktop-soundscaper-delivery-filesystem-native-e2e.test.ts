@@ -222,7 +222,7 @@ async function assertStaleWriterCannotStartNativeRecovery(executablePath: string
 		const readStage = database.prepare('SELECT state, staging_recovery_token FROM delivery_queue WHERE job_id = ?');
 		const stage = readStage.get(jobId);
 		assert.equal(stage?.state, 'running');
-		assert.equal(typeof stage?.staging_recovery_token, 'string');
+		assert.equal(typeof stage.staging_recovery_token, 'string');
 		const expiry = database.prepare('SELECT expires_at_ms FROM delivery_writer_lease WHERE singleton = 1').get()?.expires_at_ms;
 		assert.equal(typeof expiry, 'number');
 		now = Number(expiry) + 1;

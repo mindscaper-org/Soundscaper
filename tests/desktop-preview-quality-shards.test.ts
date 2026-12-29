@@ -85,7 +85,7 @@ test('the Linux and other desktop packaging matrices share one audited pipeline 
 	] as const) {
 		const matrix = packager.strategy?.matrix;
 		assert.equal(matrix?.product, '${{ fromJSON(needs.quality.outputs.release-products) }}');
-		assert.deepEqual(matrix?.target?.map(target => `${target.platform}-${target.arch}`), expectedTargets);
+		assert.deepEqual(matrix.target?.map(target => `${target.platform}-${target.arch}`), expectedTargets);
 	}
 });
 

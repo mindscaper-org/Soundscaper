@@ -79,7 +79,7 @@ for (const damage of ['omitted', 'invalid-link', 'invalid-extent', 'competing-it
 		if (damage !== 'omitted') return;
 		const preview = controller.actions.projectBin.getVisualData(picture.id);
 		assert.equal(preview?.videoClip?.id, picture.id);
-		assert.ok(preview?.mediaUrl);
+		assert.ok(preview.mediaUrl);
 		assert.deepEqual(new Uint8Array(await (await fetch(preview.mediaUrl)).arrayBuffer()), videoBytes);
 		await controller.actions.projectBin.place(picture.id, { timelineStartFrame: 12_000 });
 		const placed: unknown = controller.project;

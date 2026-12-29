@@ -69,7 +69,7 @@ void test('playlist removal omits the inactive arrangement before taking a detac
 	const edited = applySoundscaperProjectCommand(opening, remove, { now: NOW });
 	const collection = readTrackPlaylists(edited)[0];
 	assert.equal(collection?.activeId, 'alternate');
-	assert.deepEqual(collection?.playlists.map(playlist => playlist.id), ['alternate']);
+	assert.deepEqual(collection.playlists.map(playlist => playlist.id), ['alternate']);
 	assert.deepEqual(readTrackPlaylists(opening)[0]?.playlists[0]?.state?.clips, opening.clips);
 	assert.deepEqual(edited.clips, opening.clips);
 	assert.notStrictEqual(edited.clips[0], opening.clips[0]);

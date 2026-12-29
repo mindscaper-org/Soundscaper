@@ -146,7 +146,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	} finally { observed.mock.restore(); }
 	const unavailable = main.readProjectRecoveryCandidate(currentSelection);
 	assert.equal(unavailable?.project, null);
-	assert.ok(unavailable?.diagnostic);
+	assert.ok(unavailable.diagnostic);
 	replaceDocument.run(second.document, current.id, current.revision);
 	assert.deepEqual(main.listProjectRecoverySummaries(), summary);
 	assert.deepEqual(main.readProjectRecoveryCandidate(currentSelection)?.project, current);
@@ -174,7 +174,7 @@ test('native Recovery keeps oversized document bodies out of the SQLite result',
 	assert.deepEqual(summaries, [{ id: current.id, revision: current.revision, title: 'Damaged project' }]);
 	const [damaged, intact] = readSoundscaperDesktopProjectRecoveryCandidates(database, current.id);
 	assert.equal(damaged?.project, null);
-	assert.match(damaged?.diagnostic ?? '', /document exceeds its supported size/u);
+	assert.match(damaged.diagnostic ?? '', /document exceeds its supported size/u);
 	assert.deepEqual(intact?.project, previous);
 	assert.deepEqual(readSoundscaperDesktopProjectRecoveryCandidate(database,
 		{ projectId: current.id, revision: current.revision }, null), damaged);

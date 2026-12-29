@@ -496,7 +496,7 @@ void test('recovery omits a missing stored video body and retains a readable lin
 		assert.equal(await resolveObjectURL(preview.mediaUrl)?.text(), 'original camera media');
 		const shown = controller.actions.video.getSourceVisualData(recoveredLinked.id, { sourceMonitor: true });
 		assert.equal(shown?.mediaUrl, preview.mediaUrl);
-		assert.equal(await shown?.sourceMonitorBlob?.text(), 'original camera media');
+		assert.equal(await shown.sourceMonitorBlob?.text(), 'original camera media');
 
 		const load = store.loadMediaAsset.bind(store);
 		const failure = new Error('OPFS file temporarily unavailable');

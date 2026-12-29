@@ -486,7 +486,7 @@ test('Main queue refresh reuses sealed reports while persisted text stays identi
 			update.run(changedText, jobId);
 			const updated = (await list()).entries[0];
 			assert.deepEqual(updated?.report, changed);
-			assert.deepEqual(updated?.reportHistory[0]?.report, report);
+			assert.deepEqual(updated.reportHistory[0]?.report, report);
 			update.run(JSON.stringify({ ...changed, counts: { ...changed.counts, missing: 321 } }), jobId);
 			await assert.rejects(list, /report counts/u);
 			update.run(exact, jobId);

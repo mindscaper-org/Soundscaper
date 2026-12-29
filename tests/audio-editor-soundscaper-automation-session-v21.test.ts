@@ -372,7 +372,7 @@ test('the product controller binding resolves exact targets and follows host lif
 	};
 	const target = resolveSoundscaperAutomationTarget(project, 'voice-gain');
 	assert.equal(target?.controlValue, 1);
-	assert.deepEqual(target?.descriptor.address, target?.lane.address);
+	assert.deepEqual(target.descriptor.address, target.lane.address);
 	const binding = createSoundscaperAutomationControllerBinding(host);
 	binding.actions.setMode('touch', 'voice-gain');
 	transportState = 'playing';

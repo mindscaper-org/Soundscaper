@@ -162,7 +162,7 @@ void test('creating an empty playlist resolves its mixer width without reading u
 	assert.deepEqual(edited.clips, opening.clips.slice(1));
 	const voiceEdge = edited.mixer.edges.find(edge => edge.kind === 'assignment' && edge.source.kind === 'track' && edge.source.id === voice.id);
 	assert.deepEqual(voiceEdge?.channelMap, [0, 1]);
-	assert.deepEqual(edited.mixer.edges.filter(edge => edge.id !== voiceEdge?.id), opening.mixer.edges.filter(edge => edge.id !== voiceEdge?.id));
+	assert.deepEqual(edited.mixer.edges.filter(edge => edge.id !== voiceEdge.id), opening.mixer.edges.filter(edge => edge.id !== voiceEdge.id));
 	const after = await render(FRAMES * 3);
 	assert.ok(after.every(channel => channel.subarray(0, FRAMES * 2).every(sample => sample === 0)));
 	assertPcmChannelsEqual(after.map(channel => channel.subarray(FRAMES * 2)),

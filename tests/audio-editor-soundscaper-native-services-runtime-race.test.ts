@@ -31,7 +31,7 @@ test('native-service actions publish in request order when bridge responses over
 
 	const devices = runtime.getState().devices;
 	assert.equal(devices?.status, 'described');
-	if (devices?.status === 'described') assert.equal(devices.inventory.backend, 'wasapi');
+	if (devices.status === 'described') assert.equal(devices.inventory.backend, 'wasapi');
 });
 
 function inventory(backend: string) {

@@ -113,7 +113,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 		const placements = placed.clips.map(clip => ({ clip, position: resolveRuntimeClipProjection(placed, clip).timelineStartFrame }));
 		const ambient = placements.find(({ clip }) => clip.sourceId === 'room-tone');
 		assert.equal(ambient?.position, 36_000);
-		assert.equal(ambient?.clip.avLinkId, null);
+		assert.equal(ambient.clip.avLinkId, null);
 		assert.deepEqual(reopened.projectBin.clips.find(clip => clip.id === 'bin-room-tone'), project.projectBin.clips[1]);
 		const linked = placements.filter(({ clip }) => clip.sourceId === 'camera' || clip.sourceId === 'dialogue');
 		if (damage === 'invalid-video-placement' || damage === 'conflicting-item' || damage === 'incompatible-pair' || damage === 'bad-original') {
@@ -135,7 +135,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 			damage === 'missing-bin-link' || damage === 'unrelated-bin-damage' || damage === 'missing-link-many-independent'
 			? [['projectBin.clips[0].avLinkId', 'data-reset']] : []);
 		assert.equal(view?.videoClip?.id, 'bin-video');
-		assert.ok(view?.mediaUrl);
+		assert.ok(view.mediaUrl);
 		assert.deepEqual(new Uint8Array(await (await fetch(view.mediaUrl)).arrayBuffer()), videoBytes);
 		const source = reopened.sources.find(entry => entry.id === video.id);
 		assert.ok(source?.kind === 'video');

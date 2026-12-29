@@ -217,7 +217,7 @@ test('native Duplicate only serializes and hashes the copy for publication', asy
 	using database = new DatabaseSync(databasePath);
 	const stored = database.prepare('SELECT document_json, project_sha256 FROM project_revisions WHERE project_id = ?').get(request.copyProjectId);
 	assert.equal(stored?.document_json, expectedText);
-	assert.equal(stored?.project_sha256, expectedSha);
+	assert.equal(stored.project_sha256, expectedSha);
 	await assert.rejects(session.duplicateProject({
 		...request, copyProjectId: 'refused-duplicate-copy', expectedMetadataRevision: copy.metadataRevision,
 		expectedSource: { ...request.expectedSource, projectSha256: '0'.repeat(64) },

@@ -34,7 +34,7 @@ test('a failed staging receipt rolls back the owned delivery file and allows an 
 		const prepared = stored.get(claim.jobId);
 		assert.equal(typeof prepared?.staging_name, 'string');
 		assert.equal(prepared?.staging_recovery_token, null);
-		assert.deepEqual(await readdir(fixture.privateStagingRoot), [`${String(prepared?.staging_name)}.stage`]);
+		assert.deepEqual(await readdir(fixture.privateStagingRoot), [`${String(prepared.staging_name)}.stage`]);
 	} finally {
 		fixture.releaseStageReceipt();
 		await refused;

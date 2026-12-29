@@ -228,7 +228,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		const exactQueue = selectQueue.get(queued.jobId);
 		assert.equal(exactJournal?.phase, 'prepared');
 		assert.deepEqual({ ...exactQueue }, { state: 'running', claim_id: claim.claimId, result_json: null });
-		const exactText = String(exactJournal?.result_json);
+		const exactText = String(exactJournal.result_json);
 		assert.deepEqual(JSON.parse(exactText), expected);
 		const staged = await readdir(staging);
 		assert.equal(staged.length, 1);
@@ -274,8 +274,8 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 			try {
 				const blocked = unavailable.list().entries[0];
 				assert.equal(blocked?.state, 'needs-authorization', phase);
-				assert.equal(blocked?.lastFailureCode, 'authorization-required');
-				assert.deepEqual(blocked?.reportHistory, []);
+				assert.equal(blocked.lastFailureCode, 'authorization-required');
+				assert.deepEqual(blocked.reportHistory, []);
 				assert.deepEqual({ ...selectJournal.get(queued.jobId) }, {
 					...exactJournal, phase: phase === 'stage-cleanup' ? 'published' : 'prepared',
 				});
@@ -306,8 +306,8 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 			await recovered.reauthorizeRoot(grant.grantId, output);
 			const pendingCleanup = recovered.list().entries[0];
 			assert.equal(pendingCleanup?.state, 'needs-authorization', phase);
-			assert.equal(pendingCleanup?.lastFailureCode, 'publication-cleanup-unavailable');
-			assert.deepEqual(pendingCleanup?.reportHistory, []);
+			assert.equal(pendingCleanup.lastFailureCode, 'publication-cleanup-unavailable');
+			assert.deepEqual(pendingCleanup.reportHistory, []);
 			assert.deepEqual(selectJournal.get(queued.jobId), retained);
 			assert.deepEqual(await readdir(staging), phase === 'before' ? staged : []);
 			assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
@@ -317,8 +317,8 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		await recovered.reauthorizeRoot(grant.grantId, output);
 		const completed = recovered.list().entries[0];
 		assert.equal(completed?.state, 'completed');
-		assert.deepEqual(completed?.result, expected);
-		assert.deepEqual(completed?.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report: expected.report }]);
+		assert.deepEqual(completed.result, expected);
+		assert.deepEqual(completed.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report: expected.report }]);
 		assert.equal(selectJournal.get(queued.jobId), undefined);
 		assert.deepEqual(await readdir(staging), []);
 		assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
@@ -469,9 +469,9 @@ test('reauthorizing the same directory settles an already linked delivery withou
 
 		const completed = service.list({ currentProjectIdentity: current.projectIdentity }).entries[0];
 		assert.equal(completed?.state, 'completed');
-		assert.equal(completed?.attempt, 2);
-		assert.deepEqual(completed?.result, expected);
-		assert.deepEqual(completed?.reportHistory, [
+		assert.equal(completed.attempt, 2);
+		assert.deepEqual(completed.result, expected);
+		assert.deepEqual(completed.reportHistory, [
 			{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: previousReport },
 			{ attempt: 2, outcome: 'completed', failureCode: null, report: expected.report },
 		]);

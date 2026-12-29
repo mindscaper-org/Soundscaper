@@ -325,7 +325,7 @@ test('desktop Recovery keeps a saved document with its own project and revision'
 		replace.run(misplaced.document, misplaced.project.sha256, misplaced.project.byteLength, original.id, updated.revision);
 		const rejected = main.readProjectRecoveryCandidate(selection);
 		assert.equal(rejected?.project, null);
-		assert.match(rejected?.diagnostic ?? '', mismatch);
+		assert.match(rejected.diagnostic ?? '', mismatch);
 		assert.deepEqual(select(), rejected);
 		assert.deepEqual(main.readProjectRecoveryCandidates(original.id).map(({ project }) => project), [null, original]);
 		assert.deepEqual(summary(), { id: original.id, title: 'Damaged project', revision: updated.revision });
@@ -335,7 +335,7 @@ test('desktop Recovery keeps a saved document with its own project and revision'
 	replace.run(incompleteDocument, latest.project.sha256, Buffer.byteLength(incompleteDocument), original.id, updated.revision);
 	const repairable = main.readProjectRecoveryCandidate(selection);
 	assert.deepEqual(repairable?.project, incomplete);
-	assert.match(repairable?.diagnostic ?? '', /checksum changed/u);
+	assert.match(repairable.diagnostic ?? '', /checksum changed/u);
 	assert.deepEqual(select(), repairable);
 	const divergent = { ...updated, title: 'The copied project' };
 	const divergentDocument = JSON.stringify(divergent);
@@ -345,8 +345,8 @@ test('desktop Recovery keeps a saved document with its own project and revision'
 	await assert.rejects(session.readProjectBundle(original.id), /current project revision is missing or inconsistent/u);
 	const mismatch = main.readProjectRecoveryCandidate(selection);
 	assert.equal(mismatch?.kind, 'current');
-	assert.deepEqual(mismatch?.project, divergent);
-	assert.ok(mismatch?.diagnostic);
+	assert.deepEqual(mismatch.project, divergent);
+	assert.ok(mismatch.diagnostic);
 	assert.match(mismatch.diagnostic, /current catalog checksum/u);
 	assert.deepEqual(select(), mismatch);
 	assert.deepEqual(main.readProjectRecoveryCandidates(original.id).map(({ diagnostic }) => diagnostic), [

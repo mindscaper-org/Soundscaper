@@ -81,7 +81,7 @@ test('the keyed export plan takes one fresh runtime projection', () => {
 	const plan = strategy.createPlan({ canonicalProject: project, exportProject, format: 'mp4', range: 'project',
 		includeAudio: true, canvas: undefined });
 	assert.deepEqual(plan?.activeClipIds, ['video-clip']);
-	assert.deepEqual(plan?.activeSourceIds, ['video-source']);
+	assert.deepEqual(plan.activeSourceIds, ['video-source']);
 	assert.equal(projections, 1, 'plan should verify authority and resolve inventory from one fresh runtime projection');
 });
 

@@ -53,7 +53,7 @@ void test('Duplicate Track keeps a saved effect identity when it contains signif
 	assert.deepEqual(after.tracks.find(track => track.id === trackId), originalTrack);
 	const copiedCurve = after.automationLanes.find(lane => lane.id !== 'original-curve');
 	assert.deepEqual(copiedCurve?.address, { kind: 'effect', strip: { kind: 'track', id: copied.id }, effectId: copyEffectId, parameterId: 'frequency' });
-	assert.deepEqual(copiedCurve?.points.map(({ position, value }) => [position, value]), [[0, 120]]);
+	assert.deepEqual(copiedCurve.points.map(({ position, value }) => [position, value]), [[0, 120]]);
 	controller.actions.edit.undo();
 	assert.deepEqual(controller.getSnapshot().project?.tracks, before.tracks);
 });

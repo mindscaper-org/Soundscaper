@@ -147,8 +147,8 @@ for (const restart of [false, true]) {
 		using database = new DatabaseSync(databasePath, { readOnly: true });
 		const row = database.prepare('SELECT state, attempt, report_json FROM delivery_queue WHERE job_id = ?').get(queued.jobId);
 		assert.equal(row?.state, 'queued');
-		assert.equal(row?.attempt, 2);
-		assert.deepEqual(JSON.parse(String(row?.report_json)), report);
+		assert.equal(row.attempt, 2);
+		assert.deepEqual(JSON.parse(String(row.report_json)), report);
 		assert.deepEqual(await readdir(privateStagingRoot), []);
 		context.diagnostic(`Running row transfers during recovery: ${JSON.stringify(transferred)}`);
 		assert.deepEqual(transferred, { rows: 1, description: 0, report: 0 });

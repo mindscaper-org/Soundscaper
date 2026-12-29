@@ -57,7 +57,7 @@ for (const backend of ['memory', 'indexeddb'] as const) {
 		);
 
 		assert.deepEqual(result?.durableSourceReferences, [{ kind: 'audio', sourceId: source.id }]);
-		assert.deepEqual(result?.removedLocatorReferences, []);
+		assert.deepEqual(result.removedLocatorReferences, []);
 	});
 }
 

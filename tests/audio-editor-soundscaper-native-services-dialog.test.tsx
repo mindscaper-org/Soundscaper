@@ -412,7 +412,7 @@ test('a refused scan keeps its refusal against the root that was asked for', asy
 
 	const scan = settled.scans[soundscaperNativeServicesActionKey(action)];
 	assert.equal(scan?.status, 'failed');
-	assert.match(scan?.detail ?? '', /not been allowed/u);
+	assert.match(scan.detail ?? '', /not been allowed/u);
 });
 
 test('consent and root admission go through the bridge and re-read what the tier now allows', async () => {

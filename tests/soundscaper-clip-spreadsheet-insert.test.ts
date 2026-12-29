@@ -54,9 +54,9 @@ test('spreadsheet media replacement and track moves preserve production coordina
 	assert.equal(validateSoundscaperProject(history.present), true);
 	const replaced = getClipSpreadsheetRows(history.present)[0];
 	assert.equal(replaced?.cells.source, 'replacement');
-	assert.equal(replaced?.cells.track, 'destination');
-	assert.equal(replaced?.cells.offset, '1');
-	assert.equal(replaced?.cells.duration, '2');
+	assert.equal(replaced.cells.track, 'destination');
+	assert.equal(replaced.cells.offset, '1');
+	assert.equal(replaced.cells.duration, '2');
 	assert.equal(history.undoStack.length, 1);
 	assert.deepEqual(getClipSpreadsheetRows(undoSoundscaperProjectCommand(history).present), getClipSpreadsheetRows(project));
 });

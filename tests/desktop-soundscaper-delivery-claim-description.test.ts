@@ -35,7 +35,7 @@ test('a native delivery claim reuses its exact verified description from the que
 	finally { replace.run(original, queued.jobId); }
 	const stillQueued = database.prepare('SELECT state, attempt FROM delivery_queue WHERE job_id = ?').get(queued.jobId);
 	assert.equal(stillQueued?.state, 'queued');
-	assert.equal(stillQueued?.attempt, 0);
+	assert.equal(stillQueued.attempt, 0);
 
 	const counts = { description: 0, plan: 0 };
 	const parse = JSON.parse;
