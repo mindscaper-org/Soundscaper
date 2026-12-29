@@ -88,7 +88,7 @@ for (const extraTrack of [
 			tracks: [voice, extraTrack],
 			sequences: [{
 				id: 'main-sequence', rate: { num: 30, den: 1 },
-				trackIds: ['voice', String(extraTrack.id)],
+				trackIds: ['voice', extraTrack.id],
 			}],
 			primarySequenceId: 'main-sequence',
 		});

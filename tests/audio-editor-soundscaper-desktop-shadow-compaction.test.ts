@@ -70,7 +70,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 	async function portableProject(id: string, binClip: boolean, comments?: string) {
 		const project = createSourceProject(id, binClip, comments);
 		for (const source of project.sources) {
-			const writer = await sourceStore.beginSourceWrite(String(source.id), source);
+			const writer = await sourceStore.beginSourceWrite(source.id, source);
 			await writer.write([pcm]);
 			await writer.commit();
 		}

@@ -144,9 +144,9 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 	const bytes = new TextEncoder().encode(document);
 	const currentBody = createSoundscaperDesktopProjectLibraryTransferBodies(project, projectSha256)[0]!;
 	const legacyBinding = createLegacySoundscaperDesktopLibraryFreezeMediaBinding(
-		String(project.id),
+		project.id,
 		JSON.stringify([currentBody.sourceId, currentBody.storageKey]),
-		Number(project.revision),
+		project.revision,
 		projectSha256,
 	);
 	const legacyBody = Object.freeze({ ...currentBody, bindingId: legacyBinding.id });
@@ -178,7 +178,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 
 	assert.equal(validateSoundscaperDesktopProjectLibraryHostBundle({
 		metadata, document, bodies: [legacyBody],
-	}, String(project.id)).bodies[0]?.bindingId, legacyBinding.id);
+	}, project.id).bodies[0]?.bindingId, legacyBinding.id);
 	const stringification = context.mock.method(JSON, 'stringify', JSON.stringify);
 	const currentInventory = [{
 		...metadata.media[0],
@@ -187,7 +187,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 	}];
 	assert.equal(validateSoundscaperDesktopProjectLibraryHostBundle({
 		metadata: { ...metadata, media: currentInventory }, document, bodies: [currentBody],
-	}, String(project.id)).bodies[0]?.bindingId, currentBody.bindingId);
+	}, project.id).bodies[0]?.bindingId, currentBody.bindingId);
 	assert.equal(stringification.mock.calls.filter(({ arguments: [value] }) => (
 		Array.isArray(value) && value[1] === project.id && value[2] === project.revision && value[3] === projectSha256
 	)).length, 0, 'main must use current descriptors without deriving legacy bindings');
@@ -198,13 +198,13 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 		JSON.stringify([currentBody.sourceId, currentBody.storageKey])]);
 	assert.equal(validateSoundscaperDesktopBundle(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, {
 		metadataRevision: 1, project: projectRow, document, bodies: [currentBody],
-	}, String(project.id)).bundle.bodies[0]?.bindingId, currentBody.bindingId);
+	}, project.id).bundle.bodies[0]?.bindingId, currentBody.bindingId);
 	assert.equal(encoding.mock.calls.filter(({ arguments: [value] }) => value === legacyDigestInput).length, 0,
 		'a current body must not generate the legacy digest');
 	const cloning = context.mock.method(globalThis, 'structuredClone', structuredClone);
 	assert.equal(validateSoundscaperDesktopBundle(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, {
 		metadataRevision: 1, project: projectRow, document, bodies: [legacyBody],
-	}, String(project.id)).bundle.bodies[0]?.bindingId, legacyBinding.id);
+	}, project.id).bundle.bodies[0]?.bindingId, legacyBinding.id);
 	assert.equal(encoding.mock.calls.filter(({ arguments: [value] }) => value === legacyDigestInput).length, 1,
 		'a legacy body still authenticates its distinct binding');
 	assert.equal(cloning.mock.calls.filter(({ arguments: [value] }) => (

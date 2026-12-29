@@ -102,10 +102,10 @@ test('nightly quality refuses failure, cancellation, skipped shards and missing 
 		assert.equal(result.signal, null);
 		return result.status;
 	};
-	assert.equal(execute(STATIC_JOBS.map(() => 'success').join(',')), 0);
+	assert.equal(execute(STATIC_JOBS.map(() => 'success').join()), 0);
 	for (const outcome of ['failure', 'cancelled', 'skipped']) {
 		for (const index of STATIC_JOBS.keys()) {
-			assert.notEqual(execute(STATIC_JOBS.map((_, position) => position === index ? outcome : 'success').join(',')), 0,
+			assert.notEqual(execute(STATIC_JOBS.map((_, position) => position === index ? outcome : 'success').join()), 0,
 				`${outcome} in shard ${index} must block the quality gate`);
 		}
 	}

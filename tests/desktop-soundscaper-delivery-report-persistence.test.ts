@@ -143,7 +143,7 @@ test('batch enqueue reuses destination and insert results for its fresh summarie
 		items: descriptions.map((description) => ({ description, batch: null })),
 		admission: { ...admission(descriptions[0]!), planFingerprints: descriptions.map(({ planFingerprint }) => planFingerprint) },
 	});
-	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => sql);
 	prepare.mock.restore();
 	assert.deepEqual(summaries.map(({ label, reportHistory }) => [label, reportHistory]), [
 		['One', []], ['Two', []], ['Three', []],
@@ -348,7 +348,7 @@ test('validated success and failure reports survive service restart independentl
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
 	const rows = new Map(service.list().entries.map((entry) => [entry.jobId, entry]));
 	const reportQueries = prepare.mock.calls.filter(({ arguments: [sql] }) =>
-		String(sql).includes('FROM delivery_attempt_reports'));
+		sql.includes('FROM delivery_attempt_reports'));
 	prepare.mock.restore();
 	assert.equal(reportQueries.length, 1, 'one report query covers the whole visible page');
 	const firstPage = service.list({ limit: 1 });

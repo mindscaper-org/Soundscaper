@@ -225,6 +225,6 @@ void test('desktop Scape export verifies its native state at preflight and trans
 		assert.deepEqual(copies, { request: 2, main: 1, receipt: 0 });
 	});
 	const lookups = prepare.mock.calls.filter(({ arguments: [sql] }) =>
-		String(sql).includes('SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies'));
+		sql.includes('SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies'));
 	assert.equal(lookups.length, 1, 'unchanged native state recapture and both archive reads share one prepared lookup');
 });

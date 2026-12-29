@@ -183,7 +183,7 @@ test('the Vamp peer snapshots one exact library and launches M5A1 on the authent
 		runtimeReadExecute: [],
 	});
 	await assert.rejects(peer.scanExactLibrary(libraryPath, 48_000, Object.freeze({
-		identity: Object.freeze({ dev: Number(metadata.dev), ino: Number(metadata.ino) }),
+		identity: Object.freeze({ dev: metadata.dev, ino: metadata.ino }),
 		byteLength: library.byteLength,
 		sha256: library.sha256,
 		resourcePolicy: Object.freeze({
@@ -268,6 +268,6 @@ async function descriptor(path: string): Promise<NativeChildIsolationArtifactDes
 	return Object.freeze({
 		path: await realpath(path), byteLength: bytes.byteLength,
 		sha256: fixtureSha256(bytes),
-		identity: Object.freeze({ dev: Number(metadata.dev), ino: Number(metadata.ino) }),
+		identity: Object.freeze({ dev: metadata.dev, ino: metadata.ino }),
 	});
 }

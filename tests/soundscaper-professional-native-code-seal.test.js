@@ -92,7 +92,7 @@ test('mac ad-hoc sealing covers runtime dependencies before every consumer and v
 	assert.equal(result.method, 'codesign-ad-hoc');
 	assert.deepEqual(result.artifacts.map(({ path }) => path),
 		plan.artifacts.map(({ candidatePath }) => candidatePath));
-	assert(result.artifacts.every((artifact) => Object.keys(artifact).sort().join(',')
+	assert(result.artifacts.every((artifact) => Object.keys(artifact).sort().join()
 		=== 'byteLength,libraryValidation,path,sha256'));
 	assert.deepEqual(result.artifacts.map(({ path, libraryValidation }) => ({
 		path,

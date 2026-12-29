@@ -130,7 +130,7 @@ function fixture() {
 	});
 	const freeze: AudioTrackFreezeV1 = {
 		schemaVersion: 1,
-		derivedSourceId: String(derivedSource.id),
+		derivedSourceId: derivedSource.id,
 		...digests,
 		renderStartFrame: 0,
 		renderFrameCount: 8,

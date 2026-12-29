@@ -450,7 +450,7 @@ void test('recovery omits a missing stored video body and retains a readable lin
 	const project = createSoundscaperProject({ ...initial, mixer: undefined, sequences: undefined,
 		sources: [...initial.sources, linked, missing], clips: [...initial.clips, ...clips], tracks: [...initial.tracks, videoTrack] });
 	const audio = initial.sources[0]!;
-	const writer = await store.beginSourceWrite(String(audio.storageKey), audio);
+	const writer = await store.beginSourceWrite(audio.storageKey, audio);
 	await writer.write([Float32Array.of(0, 0.5, 0, -0.5)]);
 	await writer.commit();
 	await store.bindLinkedVideoOriginal(project.id, linked, 'retained_camera_locator_01', { expectedSnapshot: blob });

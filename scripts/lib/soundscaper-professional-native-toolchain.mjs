@@ -50,7 +50,7 @@ export async function readSoundscaperProfessionalNativeToolchainReceipt(options)
 export function validateSoundscaperProfessionalNativeToolchainReceipt(value) {
 	if (!plainRecord(value) || exactKeys(value) !== [
 		'isolation', 'osAudioCodec', 'professional', 'schemaVersion', 'target',
-	].join(',') || value.schemaVersion !== 1 || !TARGETS.has(value.target)) {
+	].join() || value.schemaVersion !== 1 || !TARGETS.has(value.target)) {
 		throw new TypeError('The professional native toolchain receipt is invalid.');
 	}
 	validateToolchain(value.professional, value.target, 'professional');

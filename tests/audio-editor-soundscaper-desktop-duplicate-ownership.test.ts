@@ -103,7 +103,7 @@ test('desktop duplication keeps its inspected source and publication owner', asy
 			assert.deepEqual(await adapter.createScapeProjectIfAbsent(source), source);
 			const copy = await adapter.duplicateProject(source.id, { id: 'generated-duplicate-copy' });
 			assert.equal(copy.title, `${'🎵'.repeat(254)} copy`);
-			assert.equal((await session.readProjectBundle(String(copy.id)))?.project.name, copy.title);
+			assert.equal((await session.readProjectBundle(copy.id))?.project.name, copy.title);
 			const authored = await adapter.duplicateProject(source.id, { id: 'authored-duplicate-copy', title: 'New mix' });
 			assert.equal(authored.title, 'New mix');
 			await assert.rejects(adapter.duplicateProject(source.id, { id: 'overflow-duplicate-copy', title: `${title} authored` }),

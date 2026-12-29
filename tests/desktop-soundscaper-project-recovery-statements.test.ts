@@ -81,7 +81,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	));
 	assert.deepEqual(hashedDocuments, [1, 1]);
 	context.diagnostic(`${Buffer.byteLength(first.document) + Buffer.byteLength(second.document)} retained document bytes hashed across twelve Recovery inspections and selections`);
-	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => sql);
 	assert.deepEqual(queries.filter(sql => /FROM project_revisions/u.test(sql)).reduce((count, sql) => {
 		if (sql.includes('MAX(project_revision)')) count.projects++;
 		else if (sql.includes('project_revision IN')) count.selected++;

@@ -217,7 +217,7 @@ test('desktop queue refresh reuses page, pause, and attempt history statements w
 	const projectIdentity = second.description.projectIdentity;
 	const observed = context.mock.method(DatabaseSync.prototype, 'prepare');
 	const preparationCounts = () => {
-		const sql = observed.mock.calls.map(({ arguments: [query] }) => String(query));
+		const sql = observed.mock.calls.map(({ arguments: [query] }) => query);
 		return {
 			pages: sql.filter(query => query.includes('AS has_more')).length,
 			paused: sql.filter(query => query.includes('SELECT paused FROM delivery_queue_state')).length,
@@ -286,7 +286,7 @@ test('ordinary dispatch reuses SQLite claim statements with live pause and runni
 		}
 	} finally { prepare.mock.restore(); }
 	assert.deepEqual(service.events({ limit: 1_000 }).events.filter(({ type }) => type === 'claimed').map(({ jobId }) => jobId), jobIds);
-	const sql = prepare.mock.calls.map(({ arguments: [query] }) => String(query).replace(/\s+/gu, ' ').trim());
+	const sql = prepare.mock.calls.map(({ arguments: [query] }) => query.replace(/\s+/gu, ' ').trim());
 	assert.deepEqual({
 		eligibility: sql.filter(query => query.includes("NOT EXISTS (SELECT 1 FROM delivery_queue WHERE state = 'running')")).length,
 		claim: sql.filter(query => query.startsWith("UPDATE delivery_queue SET state = 'running', claim_id = ?, attempt = attempt + 1")).length,

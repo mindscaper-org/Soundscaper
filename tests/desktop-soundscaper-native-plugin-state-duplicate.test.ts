@@ -22,7 +22,7 @@ test('duplicate native state writes admit exact BLOBs without materializing pers
 	});
 	try {
 		const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
-		const stateWriteStatements = () => prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+		const stateWriteStatements = () => prepare.mock.calls.map(({ arguments: [sql] }) => sql);
 		const insertState = /INSERT OR IGNORE INTO native_plugin_state_bodies/u;
 		const compareState = /SELECT 1 FROM native_plugin_state_bodies\s+WHERE body_id = \? AND sha256 = \? AND byte_length = \? AND bytes = \?/u;
 		const preparationCounts = () => ({

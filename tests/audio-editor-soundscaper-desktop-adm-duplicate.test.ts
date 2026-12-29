@@ -56,7 +56,7 @@ for (const edited of [false, true]) {
 			const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 			const original = await importedProject();
 			const source = original.sources[0]!;
-			const writer = await store.beginSourceWrite(String(source.storageKey), source);
+			const writer = await store.beginSourceWrite(source.storageKey, source);
 			await writer.write([SAMPLES]);
 			await writer.commit();
 			const before = edited ? applySoundscaperProjectCommand(original, { type: 'project/rename', title: 'Edited programme' }) : original;

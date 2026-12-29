@@ -270,7 +270,7 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 			projectFiles: retired.length, mediaFiles: retired.length,
 		});
 	} finally { probe.mock.restore(); syncBuiltinESMExports(); transfers.mock.restore(); }
-	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => sql);
 	prepare.mock.restore();
 	for (const [project, body] of retired) {
 		await assert.rejects(access(join(paths.projectsRoot, project.metadataFile)), { code: 'ENOENT' });
@@ -305,7 +305,7 @@ test('current media selection reads all exact retained revisions with one prepar
 		database, metadata(1, projects, media), excluded.projectId,
 	), media.filter((_, index) => index !== 4));
 	const ownershipQueries = prepare.mock.calls.filter(({ arguments: [sql] }) =>
-		String(sql).includes('project_revisions') || String(sql).includes('project_revision_bodies'));
+		sql.includes('project_revisions') || sql.includes('project_revision_bodies'));
 	assert.equal(ownershipQueries.length, 1);
 	prepare.mock.restore();
 	const nonexistent = { ...projects[0]!, projectRevision: 7, metadataFile: `entry-00/7-${projects[0]!.sha256}.json` };

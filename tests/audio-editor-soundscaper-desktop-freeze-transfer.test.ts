@@ -268,14 +268,14 @@ test('desktop catalog delete keeps its intent until the exact shadow is gone', a
 			listProjects: async () => ({ metadataRevision: 4, projects: [catalogSummary(project)] }),
 			deleteProject: async (request: unknown) => {
 				assert.deepEqual(request, {
-					projectId: String(project.id),
+					projectId: project.id,
 					expectedMetadataRevision: 4,
 					expectedProject: {
-						projectRevision: Number(project.revision),
+						projectRevision: project.revision,
 						projectSha256: snapshot.bundle.project.sha256,
 					},
 				});
-				return { projectId: String(project.id), metadataRevision: 5, deleted: true };
+				return { projectId: project.id, metadataRevision: 5, deleted: true };
 			},
 		} as unknown as SoundscaperDesktopRendererBridge,
 		ledger,
@@ -283,13 +283,13 @@ test('desktop catalog delete keeps its intent until the exact shadow is gone', a
 		reconcile: async (value) => value.project,
 	});
 	assert.deepEqual(await catalog.listProjects(), [catalogSummary(project)]);
-	assert.equal(await catalog.cleanupDeletedProject(String(project.id)), false);
-	await catalog.deleteProject(String(project.id));
+	assert.equal(await catalog.cleanupDeletedProject(project.id), false);
+	await catalog.deleteProject(project.id);
 	assert.equal(shadow, null);
 	assert.equal(pending.size, 1);
-	assert.equal(await catalog.settleDeletedProject(String(project.id)), true);
+	assert.equal(await catalog.settleDeletedProject(project.id), true);
 	assert.equal(pending.size, 0);
-	assert.equal(await catalog.settleDeletedProject(String(project.id)), false);
+	assert.equal(await catalog.settleDeletedProject(project.id), false);
 });
 
 test('desktop publication recovery distinguishes committed, unchanged, and divergent outcomes', async () => {
@@ -360,23 +360,23 @@ function catalogBundle(project: SoundscaperProject, metadataRevision: number): S
 	return validateSoundscaperDesktopBundle(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, {
 		metadataRevision,
 		project: {
-			id: entryId, projectId: String(project.id), name: String(project.title),
+			id: entryId, projectId: project.id, name: project.title,
 			metadataFile: `${entryId}/${project.revision}-${snapshot.sha256}.json`,
-			preferredProduct: 'soundscaper', updatedAtMs: Date.parse(String(project.updatedAt)),
+			preferredProduct: 'soundscaper', updatedAtMs: Date.parse(project.updatedAt),
 			schemaFamily: project.schemaFamily, schemaVersion: project.schemaVersion,
-			projectRevision: Number(project.revision), byteLength: snapshot.byteLength,
+			projectRevision: project.revision, byteLength: snapshot.byteLength,
 			sha256: snapshot.sha256,
 		},
 		document: snapshot.document,
 		bodies: [],
-	}, String(project.id));
+	}, project.id);
 }
 
 function catalogSummary(project: SoundscaperProject) {
 	return {
 		schemaFamily: project.schemaFamily, schemaVersion: project.schemaVersion,
-		id: String(project.id), title: String(project.title),
-		revision: Number(project.revision), updatedAt: String(project.updatedAt),
+		id: project.id, title: project.title,
+		revision: project.revision, updatedAt: project.updatedAt,
 	};
 }
 

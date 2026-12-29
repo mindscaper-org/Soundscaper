@@ -73,7 +73,7 @@ test('native Delivery Queue polling reuses its event query and observes live cur
 		prepare.mock.restore();
 	}
 	assert.deepEqual(observedReads, expectedReads);
-	assert.equal(prepare.mock.calls.filter(({ arguments: [sql] }) => query.test(String(sql))).length, 1);
+	assert.equal(prepare.mock.calls.filter(({ arguments: [sql] }) => query.test(sql)).length, 1);
 });
 
 test('native Delivery Queue keeps a valid event page readable before a damaged later row', async context => {

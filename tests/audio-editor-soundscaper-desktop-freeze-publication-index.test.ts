@@ -48,7 +48,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 	const { pcm, bytes, project } = frozenProject();
 	const nativeSources = project.sources.slice(0, 25);
 	for (const source of nativeSources) {
-		const writer = await store.beginSourceWrite(String(source.storageKey), {
+		const writer = await store.beginSourceWrite(source.storageKey, {
 			name: source.name, mimeType: 'audio/wav', sampleRate: 48_000, channelCount: 1, chunkFrames: pcm.length,
 		});
 		await writer.write([pcm]);

@@ -399,7 +399,7 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			});
 			const frozen = createAudioSource({ ...source, id: 'freeze-output', storageKey: 'derived:freeze-output' });
 			for (const part of [source, frozen]) {
-				const writer = await store.beginSourceWrite(String(part.storageKey), {
+				const writer = await store.beginSourceWrite(part.storageKey, {
 					name: part.name, mimeType: 'audio/wav', sampleRate: 48_000, channelCount: 1, chunkFrames: pcm.length,
 				});
 				await writer.write([pcm]);
@@ -440,7 +440,7 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 				{ store: reopenedStore as unknown as SoundscaperDesktopProjectLibraryShadowStore },
 			);
 			assert.ok(reopened);
-			const storageKey = String(frozen.storageKey);
+			const storageKey = frozen.storageKey;
 			replyFaults.readBodyChunk = 'before';
 			await assert.rejects(reopened.readProject(project.id), error => error === LOST_REPLY);
 			assert.equal(await reopenedStore.getSourceMetadata(storageKey), null);
@@ -486,7 +486,7 @@ async function publishDirectly(
 	project: SoundscaperProject,
 	publicationId: string,
 ): Promise<void> {
-	const current = await session.readProjectBundle(String(project.id));
+	const current = await session.readProjectBundle(project.id);
 	await session.beginPublication({
 		publicationId,
 		expectedMetadataRevision: current?.metadataRevision ?? (await session.listProjects()).metadataRevision,

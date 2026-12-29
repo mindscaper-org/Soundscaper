@@ -174,28 +174,28 @@ test('desktop renderer confirms large media before publication and again after n
 		const entryId = 'largefreeze';
 		const bundle = { metadataRevision: 1, document: snapshot.document, bodies, project: {
 			id: entryId, projectId: project.id, name: project.title, metadataFile: `${entryId}/0-${snapshot.sha256}.json`,
-			preferredProduct: 'soundscaper', updatedAtMs: Date.parse(String(project.updatedAt)), schemaFamily: project.schemaFamily,
+			preferredProduct: 'soundscaper', updatedAtMs: Date.parse(project.updatedAt), schemaFamily: project.schemaFamily,
 			schemaVersion: project.schemaVersion, projectRevision: 0, byteLength: snapshot.byteLength, sha256: snapshot.sha256 } };
 		remote = bundle;
 		renderer.setFileSizeWarningConfirmation(async () => false);
-		await assert.rejects(renderer.readProject(String(project.id)), { name: 'AbortError' });
+		await assert.rejects(renderer.readProject(project.id), { name: 'AbortError' });
 		assert.equal(bodyReads, 0);
-		assert.equal(await store.loadProject(String(project.id)), null);
+		assert.equal(await store.loadProject(project.id), null);
 		let prompts = 0;
 		renderer.setFileSizeWarningConfirmation(async () => {
 			prompts += 1;
 			return prompts === 1;
 		});
-		await assert.rejects(renderer.readProject(String(project.id)), /body acquisition reached/u);
+		await assert.rejects(renderer.readProject(project.id), /body acquisition reached/u);
 		assert.equal(bodyReads, 1);
 		remote = { ...bundle, metadataRevision: 2 };
-		await assert.rejects(renderer.readProject(String(project.id)), /body acquisition reached/u);
+		await assert.rejects(renderer.readProject(project.id), /body acquisition reached/u);
 		assert.equal(bodyReads, 2);
 		assert.equal(prompts, 1);
 		const replacement = 'replacement';
 		remote = { ...bundle, metadataRevision: 4, project: { ...bundle.project,
 			id: replacement, metadataFile: `${replacement}/0-${snapshot.sha256}.json` } };
-		await assert.rejects(renderer.readProject(String(project.id)), { name: 'AbortError' });
+		await assert.rejects(renderer.readProject(project.id), { name: 'AbortError' });
 		assert.equal(prompts, 2);
 		assert.equal(bodyReads, 2);
 	} finally {

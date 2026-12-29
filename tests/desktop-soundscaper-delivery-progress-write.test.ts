@@ -43,7 +43,7 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 				assert.equal(await request(channel.port2, sequence++, 'progress', { progress: index / packets }), true);
 			}
 		} finally { prepare.mock.restore(); }
-		const queries = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql).replace(/\s+/gu, ' ').trim());
+		const queries = prepare.mock.calls.map(({ arguments: [sql] }) => sql.replace(/\s+/gu, ' ').trim());
 		const reads = queries.filter(sql => sql.startsWith('SELECT progress FROM delivery_queue'));
 		const writes = queries.filter(sql => sql.startsWith('UPDATE delivery_queue SET progress = ?'));
 		const eventsBefore = fixture.service.events();

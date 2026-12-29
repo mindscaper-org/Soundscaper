@@ -194,7 +194,7 @@ test('approved large desktop document metadata still requires exact bytes and di
 			updatedAtMs: 0, schemaFamily: 'soundscaper', schemaVersion: 1, projectRevision: 0,
 			byteLength: threshold + 1, sha256: digest },
 		document: '{}', bodies: [],
-	}, String(project.id)), /changed bytes or digest/);
+	}, project.id), /changed bytes or digest/);
 });
 
 test('desktop reads reject impossible UTF-8 lengths without allocating the document encoding', context => {
@@ -208,7 +208,7 @@ test('desktop reads reject impossible UTF-8 lengths without allocating the docum
 				metadataFile: `documentwarning/0-${digest}.json`, preferredProduct: 'soundscaper',
 				updatedAtMs: 0, schemaFamily: 'soundscaper', schemaVersion: 1, projectRevision: 0, byteLength, sha256: digest },
 			document, bodies: [],
-		}, String(project.id)), /changed bytes or digest/);
+		}, project.id), /changed bytes or digest/);
 	}
 	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === document).length, 0);
 });

@@ -258,9 +258,9 @@ function deletionFixture(
 	const intent = Object.freeze({
 		kind: 'soundscaper-desktop-v1-delete-intent' as const,
 		version: 1 as const,
-		projectId: String(project.id),
+		projectId: project.id,
 		metadataRevision: 4,
-		projectRevision: Number(project.revision),
+		projectRevision: project.revision,
 		projectSha256: snapshot.sha256,
 	});
 	const witness = Object.freeze({
@@ -318,8 +318,8 @@ function bridge(catalog: unknown): SoundscaperDesktopRendererBridge {
 function projectSummary(project: SoundscaperProject) {
 	return {
 		schemaFamily: 'soundscaper', schemaVersion: 1,
-		id: String(project.id), title: String(project.title), revision: Number(project.revision),
-		updatedAt: String(project.updatedAt),
+		id: project.id, title: project.title, revision: project.revision,
+		updatedAt: project.updatedAt,
 	};
 }
 

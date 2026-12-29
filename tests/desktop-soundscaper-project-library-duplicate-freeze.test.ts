@@ -158,7 +158,7 @@ void test('native Open reuses both live revision queries for plain and frozen pr
 	assert.deepEqual(await session.readProjectBundle(frozen.project.projectId), frozen);
 	update.run(plain.project.sha256, plain.project.projectId);
 	assert.deepEqual(await session.readProjectBundle(plain.project.projectId), plain);
-	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => sql);
 	assert.deepEqual({
 		revisions: statements.filter(sql => sql.includes('document_json AS document')).length,
 		bodies: statements.filter(sql => sql.includes('FROM project_revision_bodies AS ownership')).length,

@@ -250,7 +250,7 @@ function nativeFrameHex(body: Uint8Array): string {
 
 function contextFor(candidate: NativeChildIsolationArtifactDescriptor, metadata: { dev: number; ino: number }): ProfessionalPluginPeerContext {
 	return Object.freeze({
-		identity: Object.freeze({ dev: Number(metadata.dev), ino: Number(metadata.ino) }),
+		identity: Object.freeze({ dev: metadata.dev, ino: metadata.ino }),
 		byteLength: candidate.byteLength,
 		sha256: candidate.sha256,
 		resourcePolicy: Object.freeze({
@@ -269,6 +269,6 @@ async function descriptor(path: string): Promise<NativeChildIsolationArtifactDes
 	return Object.freeze({
 		path: await realpath(path), byteLength: bytes.byteLength,
 		sha256: fixtureSha256(bytes),
-		identity: Object.freeze({ dev: Number(metadata.dev), ino: Number(metadata.ino) }),
+		identity: Object.freeze({ dev: metadata.dev, ino: metadata.ino }),
 	});
 }

@@ -251,7 +251,7 @@ test('native queue claims reuse the statements for ordered and targeted jobs', a
 			}
 		}
 	} finally { prepare.mock.restore(); }
-	const sql = prepare.mock.calls.map(({ arguments: [query] }) => String(query));
+	const sql = prepare.mock.calls.map(({ arguments: [query] }) => query);
 	const orderedReads = sql.filter(query => query.startsWith("SELECT job_id FROM delivery_queue WHERE state = 'queued'"));
 	const candidateReads = sql.filter(query => query.includes('project_id, description_json FROM delivery_queue WHERE job_id = ?'));
 	assert.deepEqual([orderedReads.length, candidateReads.length], [1, 1]);

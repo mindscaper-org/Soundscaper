@@ -76,7 +76,7 @@ test('a migrated SQLite library reopens with its exact catalog, project and froz
 	hosts.push(reopened);
 	const session = reopened.openSession(handshake);
 	assert.deepEqual(await session.listProjects(), catalog);
-	const restored = await session.readProjectBundle(String(project.id));
+	const restored = await session.readProjectBundle(project.id);
 	assert.deepEqual(restored, committed);
 	assert.ok(restored);
 	assert.equal(restored.document, document);

@@ -35,7 +35,7 @@ function macroDepth(history: SoundscaperProjectHistory): number {
 }
 
 function trackNames(history: SoundscaperProjectHistory): readonly string[] {
-	return history.present.tracks.map(({ name }) => String(name));
+	return history.present.tracks.map(({ name }) => name);
 }
 
 function commit(history: SoundscaperProjectHistory, name: string): SoundscaperProjectHistory {
@@ -91,7 +91,7 @@ test('a macro that opens on a full undo stack rolls back to the project it began
 	assert.deepEqual(trackNames(rolled), started, 'the work the macro applied is gone');
 	assert.equal(rolled.undoStack.length, LIMIT - 2, 'and so are the entries it committed');
 	assert.deepEqual(rolled.redoStack, []);
-	assert.equal(Number(rolled.present.revision), Number(history.present.revision) + 1);
+	assert.equal(rolled.present.revision, history.present.revision + 1);
 });
 
 test('a macro that fills the last free slot rolls back past its own steps', () => {
