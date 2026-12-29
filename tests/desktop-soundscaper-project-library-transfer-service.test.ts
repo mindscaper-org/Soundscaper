@@ -26,7 +26,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { soundscaperDesktopBodiesForProject } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { deferred } from './helpers/async-test-control.ts';
+import { deferred, deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 for (const delayedMissing of [false, true]) test(delayedMissing
 	? 'an earlier missing-project read cannot evict a newer transfer snapshot'
@@ -34,8 +34,7 @@ for (const delayedMissing of [false, true]) test(delayedMissing
 	const project = createSoundscaperProject({ id: 'transfer-cache-project', title: 'Transfer cache project' });
 	const hostBundle = transferHostBundle(project);
 	let bundleReads = 0;
-	let releaseMissing!: () => void;
-	const missing = new Promise<void>((resolve) => { releaseMissing = resolve; });
+	const { promise: missing, resolve: releaseMissing } = createTestDeferred<void>();
 	const service = SoundscaperDesktopProjectLibraryTransferService.create({
 		host: {
 			async readProjectBundle() {

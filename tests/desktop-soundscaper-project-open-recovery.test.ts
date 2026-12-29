@@ -120,7 +120,7 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 			assert.deepEqual(await readBody(), Uint8Array.from(bytes));
 			const reopenedPcm: number[] = [];
 			for await (const chunk of shadow.readSourceChunks(source.id)) reopenedPcm.push(...chunk.channels[0]!);
-			assert.deepEqual(reopenedPcm, Array.from(PCM));
+			assert.deepEqual(reopenedPcm, [...PCM]);
 			return;
 		}
 		if (failure === 'revision-row-size') {

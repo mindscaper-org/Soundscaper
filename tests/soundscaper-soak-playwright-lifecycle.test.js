@@ -9,6 +9,7 @@ import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { validateSoundscaperSoakConfig } from '../scripts/lib/soundscaper-soak-debug-config.mjs';
 import { createSoundscaperSoakPageSession } from '../scripts/lib/soundscaper-soak-playwright.mjs';
 import { runSoundscaperSoak } from '../scripts/run-soundscaper-soak.mjs';
+import { fixtureError } from './helpers/fixture-error.ts';
 
 const CONFIG = validateSoundscaperSoakConfig(JSON.parse(await readFile(
 	new URL('../config/soundscaper-soak-debug.json', import.meta.url), 'utf8',
@@ -27,7 +28,7 @@ test('runtime sampling waits for an intentional restart to finish', async () => 
 		outputDirectory: '/tmp/soundscaper-soak-restart-race',
 		assertRuntime() {
 			if (transitioning) {
-				throw Object.assign(new Error('the intentionally stopped runtime looked crashed'), {
+				throw fixtureError('the intentionally stopped runtime looked crashed', {
 					code: 'SOAK_RUNTIME_CRASH',
 				});
 			}

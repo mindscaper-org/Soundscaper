@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { fixtureSha256 } from './helpers/fixture-sha256.ts';
+import { fixtureSha256 as digest } from './helpers/fixture-sha256.ts';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -284,8 +284,6 @@ async function packagedAppFixture(context, sourceRevision = REVISION) {
 		`${JSON.stringify(manifest, null, 2)}\n`);
 	return { root, executable, resource };
 }
-
-function digest(value) { return fixtureSha256(value); }
 
 function probeArtifact(path) {
 	return Object.freeze({

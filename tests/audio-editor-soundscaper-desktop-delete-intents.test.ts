@@ -21,6 +21,7 @@ import type { SoundscaperDesktopProjectRecoveryBridge } from '../src/soundscaper
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { captureTestProperty } from './helpers/test-property-override.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { fixtureError } from './helpers/fixture-error.ts';
 
 const PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
 
@@ -207,7 +208,7 @@ test('desktop startup defers a damaged pending delete without changing its inten
 		intents: fixture.intents,
 	});
 	await reconcile(error);
-	const unrelated = Object.assign(new Error('ENOENT: unrelated runtime file unavailable'), { code: 'ENOENT' });
+	const unrelated = fixtureError('ENOENT: unrelated runtime file unavailable', { code: 'ENOENT' });
 	await assert.rejects(reconcile(unrelated), (failure: unknown) => failure === unrelated);
 	assert.equal(cleanupCalls, 0);
 	assert.deepEqual(await fixture.intents.list(), [fixture.intent]);

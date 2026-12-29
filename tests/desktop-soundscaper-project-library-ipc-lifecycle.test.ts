@@ -15,7 +15,7 @@ import {
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import type { SoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { deferred, remainsPending } from './helpers/async-test-control.ts';
+import { deferred, remainsPending, deferred as createTestDeferred } from './helpers/async-test-control.ts';
 
 test('revoking a renderer before it connects prevents a later library handshake', async (context) => {
 	const fixture = await ipcFixture(context);
@@ -28,10 +28,8 @@ test('revoking a renderer before it connects prevents a later library handshake'
 test('repeated renderer revocation and IPC disposal wait for the in-flight session close', async (context) => {
 	const fixture = await ipcFixture(context);
 	const renderer = {};
-	let closeStarted!: () => void;
-	const closing = new Promise<void>((resolve) => { closeStarted = resolve; });
-	let unblock!: () => void;
-	const blocked = new Promise<void>((resolve) => { unblock = resolve; });
+	const { promise: closing, resolve: closeStarted } = createTestDeferred<void>();
+	const { promise: blocked, resolve: unblock } = createTestDeferred<void>();
 	const open = SoundscaperDesktopProjectLibraryMain.prototype.openSession;
 	let closedSessions = 0;
 	let reentrant: Promise<void> | undefined;

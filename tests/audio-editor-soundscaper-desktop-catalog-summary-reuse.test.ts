@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { fixtureSha256 } from './helpers/fixture-sha256.ts';
+import { fixtureSha256 as hash } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -128,7 +128,3 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	assert.equal((await session.readProjectBundle(fresh.id))?.document, JSON.stringify(fresh));
 	assert.equal(await adapter.createProjectIfAbsent(fresh), null);
 });
-
-function hash(value: string): string {
-	return fixtureSha256(value);
-}

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { fixtureSha256 } from './helpers/fixture-sha256.ts';
+import { fixtureSha256 as digest } from './helpers/fixture-sha256.ts';
 import { readdirSync, renameSync, writeFileSync } from 'node:fs';
 import filesystem from 'node:fs/promises';
 import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
@@ -34,9 +34,10 @@ import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { fixtureError } from './helpers/fixture-error.ts';
 
 test('Windows project reads retry descriptor exhaustion within a fixed bound', async () => {
-	const error = Object.assign(new Error('too many open files'), { code: 'EMFILE' });
+	const error = fixtureError('too many open files', { code: 'EMFILE' });
 	let attempts = 0;
 	const probe = async () => { attempts += 1; if (attempts === 1) throw error; return 'opened'; };
 	assert.equal(await retrySoundscaperProjectReadOpen(probe, 'win32'), 'opened');
@@ -55,7 +56,7 @@ test('cancelling Windows project read backoff stops further attempts to open the
 	const reading = retrySoundscaperProjectReadOpen(async () => {
 		attempts += 1;
 		controller.abort();
-		throw Object.assign(new Error('too many open files'), { code: 'EMFILE' });
+		throw fixtureError('too many open files', { code: 'EMFILE' });
 	}, 'win32', controller.signal);
 	await assert.rejects(reading, { name: 'AbortError' });
 	assert.equal(attempts, 1);
@@ -128,7 +129,7 @@ test('a rename publication reuses PCM and copies only its metadata when hard lin
 	const links: Array<readonly [string, string]> = [];
 	const unavailableLink: typeof link = async (source, destination): Promise<void> => {
 		links.push([String(source), String(destination)]);
-		throw Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+		throw fixtureError('hard links unavailable', { code: 'EOPNOTSUPP' });
 	};
 	const renamed = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Renamed project' });
 	const renamedBody = createSoundscaperDesktopProjectLibraryTransferBodies(renamed,
@@ -182,7 +183,7 @@ test('unsupported staging links reuse authenticated bytes only while the origina
 		if (length === unchanged.bodyBytes.byteLength) bodyReads++;
 		return read.call(this, buffer, offset, length, position);
 	});
-	const unavailable = Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+	const unavailable = fixtureError('hard links unavailable', { code: 'EOPNOTSUPP' });
 
 	await stageSoundscaperDesktopProjectLibraryPublication(
 		unchanged.paths, unchanged.transactionId, unchanged.plan, undefined, new Set([0]),
@@ -223,8 +224,8 @@ test('a refused publication preserves every stage it did not create', async (con
 
 test('publication staging reports its original failure when retiring an owned stage also fails', async (context) => {
 	const fixture = await publicationFixture(context);
-	const original = Object.assign(new Error('Cannot link the reused PCM'), { code: 'EIO' });
-	const cleanup = Object.assign(new Error('Cannot retire the owned project stage'), { code: 'EACCES' });
+	const original = fixtureError('Cannot link the reused PCM', { code: 'EIO' });
+	const cleanup = fixtureError('Cannot retire the owned project stage', { code: 'EACCES' });
 	const projectStage = join(fixture.paths.libraryRoot, 'stage', `${fixture.transactionId}-0000.stage`);
 	const unlink = filesystem.unlink;
 	const refusingUnlink = context.mock.method(filesystem, 'unlink', (path: Parameters<typeof unlink>[0]) => (
@@ -249,7 +250,7 @@ test('publication staging reports its original failure when retiring an owned st
 
 test('materialization and crash recovery synchronize a copy before removing its stage', async (context) => {
 	const fixture = await publicationFixture(context);
-	const unavailable = Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+	const unavailable = fixtureError('hard links unavailable', { code: 'EOPNOTSUPP' });
 	const refuseLink = () => Promise.reject(unavailable);
 	const [stage] = await stageSoundscaperDesktopProjectLibraryPublication(
 		fixture.paths, fixture.transactionId, fixture.plan, undefined, new Set([0]), refuseLink,
@@ -262,7 +263,7 @@ test('materialization and crash recovery synchronize a copy before removing its 
 	const prototype = Object.getPrototypeOf(probe) as { sync(): Promise<void> };
 	const sync = prototype.sync;
 	await probe.close();
-	const storageFailure = Object.assign(new Error('copy flush failed'), { code: 'EIO' });
+	const storageFailure = fixtureError('copy flush failed', { code: 'EIO' });
 	let attempts = 0;
 	context.mock.method(prototype, 'sync', async function (this: FileHandle) {
 		assert.equal((await this.stat()).ino, (await filesystem.stat(published)).ino);
@@ -293,7 +294,7 @@ for (const identical of [true, false]) {
 		const materialize = materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], {
 			linkFile: async () => {
 				await writeFile(published, installed, { flag: 'wx' });
-				throw Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+				throw fixtureError('hard links unavailable', { code: 'EOPNOTSUPP' });
 			},
 		});
 		if (identical) {
@@ -334,7 +335,7 @@ for (const mode of ['publish', 'recover', 'copy'] as const) {
 			await host.recover({ lease: request.lease });
 		} else {
 			const missingLinks = mode === 'copy' ? () => Promise.reject(
-				Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' }),
+				fixtureError('hard links unavailable', { code: 'EOPNOTSUPP' }),
 			) : undefined;
 			await host.publish(request, undefined, undefined, undefined, { linkFile: missingLinks });
 		}
@@ -501,10 +502,6 @@ async function publicationFixture(context: { after(callback: () => Promise<void>
 		}],
 	} as unknown as SoundscaperDesktopProjectLibraryPublicationPlan;
 	return { paths, plan, mediaPath, bodyBytes, document, transactionId: 'a'.repeat(48) };
-}
-
-function digest(bytes: Uint8Array): string {
-	return fixtureSha256(bytes);
 }
 
 function frozenProject(contentSha256: string) {

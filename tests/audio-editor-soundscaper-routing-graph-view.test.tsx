@@ -158,7 +158,7 @@ test('folder-owned groups and canonical assignments remain selectable without gr
 		}
 		await act(async () => reactProps(edgeForm).onSubmit?.({ preventDefault() {}, currentTarget: edgeForm }));
 		await act(async () => reactProps(edgeHandle).onKeyDown?.({ key: 'Delete', preventDefault() {} }));
-		assert.equal(Array.from(edgeInspector.querySelectorAll('button')).some(({ textContent }) => (
+		assert.equal([...edgeInspector.querySelectorAll('button')].some(({ textContent }) => (
 			textContent?.includes(SOUNDSCAPER_ROUTING_GRAPH_COPY.confirmDelete)
 		)), false);
 		assert.equal(commits.length, 0);

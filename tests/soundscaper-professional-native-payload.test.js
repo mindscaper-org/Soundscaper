@@ -3,7 +3,7 @@
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
-import { fixtureSha256 } from './helpers/fixture-sha256.ts';
+import { fixtureSha256, fixtureSha256 as hash } from './helpers/fixture-sha256.ts';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -415,8 +415,6 @@ function architectureReceipt(target) {
 		schemaVersion: 1, target, format: 'elf64-le', architecture: 'x64', machine: 'EM_X86_64',
 	};
 }
-
-function hash(bytes) { return fixtureSha256(bytes); }
 
 function sourceAuthentication(target) {
 	const sourceRegister = JSON.parse(readFileSync(join(ROOT,

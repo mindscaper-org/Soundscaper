@@ -25,7 +25,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 		const packets = damage === 'unrelated-track'
 			? [...createFixtureArray(64, () => fullPacket), Float32Array.of(0.25)]
 			: [fullPacket];
-		const samples = Float32Array.from(packets.flatMap(plane => Array.from(plane)));
+		const samples = Float32Array.from(packets.flatMap(plane => [...plane]));
 		const sourceOptions = { frameCount: samples.length, sampleRate: 48_000, channelCount: 1, chunkFrames: fullPacket.length };
 		const pcm = new DataView(new ArrayBuffer(packets.length * 4 + samples.byteLength));
 		let cursor = 0;

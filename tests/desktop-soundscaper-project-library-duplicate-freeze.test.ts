@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { fixtureSha256 } from './helpers/fixture-sha256.ts';
+import { fixtureSha256 as hash } from './helpers/fixture-sha256.ts';
 import { readdirSync, statSync } from 'node:fs';
 import { link, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -528,8 +528,4 @@ async function installLegacyBinding(fixture: Awaited<ReturnType<typeof published
 function fileIdentity(path: string) {
 	const { dev, ino, size } = statSync(path);
 	return { dev, ino, size };
-}
-
-function hash(bytes: string | Buffer) {
-	return fixtureSha256(bytes);
 }

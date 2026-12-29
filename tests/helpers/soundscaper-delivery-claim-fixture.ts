@@ -215,6 +215,5 @@ export function admission(value: ReturnType<typeof deliveryDescription>) {
 }
 
 export function deferred<Value>() {
-	const { promise, resolve, reject } = createTestDeferred<Value>();
-	return { promise, resolve, reject };
+	return createTestDeferred<Value>();
 }

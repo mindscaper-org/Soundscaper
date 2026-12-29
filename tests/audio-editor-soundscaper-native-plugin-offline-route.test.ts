@@ -227,8 +227,8 @@ test('ordinary renderMix sends an active native rack through bounded realtime PC
 	assert.equal(buffer.sampleRate, 48_000, 'the export encoder can inspect the captured rate');
 	assert.equal(buffer.length, 4);
 	assert.equal(buffer.numberOfChannels, 2);
-	assert.deepEqual(Array.from(buffer.getChannelData(0)), [1, 2, 5, 6]);
-	assert.deepEqual(Array.from(buffer.getChannelData(1)), [3, 4, 7, 8]);
+	assert.deepEqual([...buffer.getChannelData(0)], [1, 2, 5, 6]);
+	assert.deepEqual([...buffer.getChannelData(1)], [3, 4, 7, 8]);
 	assert.strictEqual(buffer.getChannelData(0), buffer.channels[0], 'the buffer view does not copy the render');
 	assert.throws(() => buffer.getChannelData(2), /no channel 2/iu);
 	assert.equal(calls.length, 1);
