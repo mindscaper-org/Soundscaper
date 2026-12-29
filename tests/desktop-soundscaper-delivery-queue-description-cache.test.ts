@@ -42,9 +42,9 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 			await handlers.get(CHANNELS.projectIdentity)!(owner, { projectId: PROJECT.projectId });
 			const grant = await handlers.get(CHANNELS.selectRoot)!(owner) as { grantId: string };
 			const descriptions = createFixtureArray(32, (index) => createSoundscaperDeliveryDescriptionV1({
-				label: `Master ${String(index + 1)}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
+				label: `Master ${index + 1}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
 				plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-					settings: { format: 'wav', programmeNotes: `${String(index)}-verified-${'x'.repeat(32 * 1_024)}` },
+					settings: { format: 'wav', programmeNotes: `${index}-verified-${'x'.repeat(32 * 1_024)}` },
 					exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
 				}),
 			}));
@@ -224,7 +224,7 @@ test('a queue-wide claim does not load plans after the first eligible delivery',
 		const first = await service.claimNext(current);
 		assert.ok(first);
 		assert.equal(first.jobId, jobs[0]);
-		context.diagnostic(`Later delivery description bytes returned for the first claim: ${String(pendingPlanBytes)}`);
+		context.diagnostic(`Later delivery description bytes returned for the first claim: ${pendingPlanBytes}`);
 		assert.equal(pendingPlanBytes, 0);
 		await service.cancel(first.jobId);
 		const next = await service.claimNext(authority(deferred));
@@ -425,7 +425,7 @@ test('claiming a delivery retry reads its exact plan without transferring the pr
 	assert.ok(targeted);
 	assert.deepEqual(targeted.description, first.description);
 	assert.equal(transferred.description, Buffer.byteLength(JSON.stringify(first.description)));
-	context.diagnostic(`Prior report bytes read while claiming a retry: ${String(transferred.report)}`);
+	context.diagnostic(`Prior report bytes read while claiming a retry: ${transferred.report}`);
 	assert.equal(transferred.report, 0);
 	await service.releaseClaim(targeted.claimId);
 	const queued = await service.claimNext(authority(deliveryDescription(grantId)));
@@ -449,7 +449,7 @@ test('completed queue results parse once while exact persisted result and descri
 		const admitted = await claim(jobId);
 		assert.ok(admitted);
 		originalDescription ??= JSON.stringify(admitted.description);
-		const fileName = `master-${String(index)}.wav`;
+		const fileName = `master-${index}.wav`;
 		const bytes = Uint8Array.of(1, 2, 3, 4);
 		const { writeId } = await service.beginWrite({ claimId: admitted.claimId, fileName, size: bytes.byteLength });
 		await service.writeChunk({ writeId, offset: 0, bytes });

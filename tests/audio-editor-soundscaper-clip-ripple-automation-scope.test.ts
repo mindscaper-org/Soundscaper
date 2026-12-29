@@ -20,7 +20,7 @@ import { createFixtureArray, createFixtureSamples } from './helpers/generated-fi
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
 for (const ripple of [false, true]) {
-	void test(`clip deletion resolves only its removed automation geometry (ripple ${String(ripple)})`, async context => {
+	void test(`clip deletion resolves only its removed automation geometry (ripple ${ripple})`, async context => {
 		const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: context.name });
 		const runtime = createSoundscaperProjectRuntimeSelection();
 		const archiveRuntime = createSoundscaperScapeNativeRuntime();
@@ -34,7 +34,7 @@ for (const ripple of [false, true]) {
 			await writer.commit();
 		}
 		const guides = createFixtureArray(64, (index) => createAudioClip({
-			id: `guide-${String(index)}`, sourceId: guide.id, anchor: 'musical',
+			id: `guide-${index}`, sourceId: guide.id, anchor: 'musical',
 			musicalStartBeat: { num: index, den: 8 }, durationFrames: guide.frameCount,
 		}));
 		const cameraBytes = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
@@ -44,7 +44,7 @@ for (const ripple of [false, true]) {
 		await store.writeMediaAsset(camera.storageKey, new Blob([cameraBytes], { type: camera.mimeType }));
 		const sequence = { id: base.primarySequenceId, rate };
 		const pictures = [0, 16].map((sequenceStartFrame, index) => createVideoClip({
-			id: `picture-${String(index)}`, sourceId: camera.id, sequenceId: sequence.id, sequenceStartFrame,
+			id: `picture-${index}`, sourceId: camera.id, sequenceId: sequence.id, sequenceStartFrame,
 			sequenceFrameCount: 4, sourceInFrame: 0, sourceFrameCount: 4, avLinkId: index === 0 ? 'sync-first' : 'sync-later',
 		}, { source: camera, sequence, projectSampleRate: 48_000 }));
 		const tracks = [createVideoTrack({ id: 'camera-track', clipIds: pictures.map(({ id }) => id), laneGroupId: 'synchronized' }),

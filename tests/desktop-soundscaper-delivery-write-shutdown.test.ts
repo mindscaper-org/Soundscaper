@@ -87,7 +87,7 @@ for (const state of ['cancelled', 'queued', 'failed'] as const) {
 }
 
 for (const restart of [false, true]) {
-	void test(`delivery recovery reads only staging fields for interrupted claims, restart=${String(restart)}`, async context => {
+	void test(`delivery recovery reads only staging fields for interrupted claims, restart=${restart}`, async context => {
 		let now = 15_000;
 		const { service, grantId, outputRoot, privateStagingRoot } = await deliveryClaimFixture(context, 0, () => now);
 		const description = createSoundscaperDeliveryDescriptionV1({
@@ -310,7 +310,7 @@ void test('shutdown joins destination revocation cleanup after another job fails
 });
 
 for (const observedBeforeClose of [false, true]) {
-	void test(`delivery does not claim another job during shutdown, observation already started=${String(observedBeforeClose)}`, async context => {
+	void test(`delivery does not claim another job during shutdown, observation already started=${observedBeforeClose}`, async context => {
 		const fixture = await deliveryClaimFixture(context, 1);
 		const { service } = fixture;
 		const claim = await fixture.claim(fixture.jobs[0]);

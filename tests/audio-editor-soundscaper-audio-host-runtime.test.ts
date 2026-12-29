@@ -285,7 +285,7 @@ for (const mode of ['ready', 'failed', 'superseded', 'disposed'] as const) test(
 	const outcomes: string[] = [];
 	let prepared = 0;
 	const fixture = hostFixture('wasapi', false, undefined, {
-		prepareInputReplacement: () => { const id = ++prepared; return { finish: async outcome => { outcomes.push(`${String(id)}:${outcome}`); } }; },
+		prepareInputReplacement: () => { const id = ++prepared; return { finish: async outcome => { outcomes.push(`${id}:${outcome}`); } }; },
 		bind: async id => { if (id === 'session-4' && mode !== 'failed') { entered.resolve(); await release.promise; } },
 		refuseOpen: request => mode === 'failed' && request.sampleRate === 44_100 && request.direction === 'input',
 	});
@@ -512,9 +512,9 @@ function hostFixture(host = 'electron', failOutput = false, devices?: readonly N
 		openNativeAudioSession: async (request: NativeAudioSessionOpenRequestV1) => {
 			opened.push(request);
 			if (meter.refuseOpen?.(request)) return { status: 'refused', code: 'format-refused',
-				message: `Cannot open ${String(request.candidates[0]?.deviceHandle)}. (Error code: 0x0)`, attempts: [] };
+				message: `Cannot open ${request.candidates[0]?.deviceHandle}. (Error code: 0x0)`, attempts: [] };
 			if (failOutput && request.direction === 'output') return { status: 'refused', message: 'The audio device is busy.' };
-			return { status: 'opened', sessionId: `session-${String(++sequence)}`, backend: request.candidates[0]?.backend,
+			return { status: 'opened', sessionId: `session-${++sequence}`, backend: request.candidates[0]?.backend,
 				deviceHandle: request.candidates[0]?.deviceHandle, format: request, attempts: [] };
 		},
 		bindNativeAudioSession: async ({ sessionId }: { sessionId: string }) => { bound.push(sessionId); await meter.bind?.(sessionId); },

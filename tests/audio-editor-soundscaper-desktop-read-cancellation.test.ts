@@ -249,7 +249,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 			const label = identical ? 'an identical document' : 'a different document';
 			await context.test(`an unchanged save rejects a recreated entry with ${label} and the same revision`, async () => {
 				const metadata = await connection.listProjects();
-				const newProject = createSoundscaperProject({ id: `native-recreated-${String(identical)}` });
+				const newProject = createSoundscaperProject({ id: `native-recreated-${identical}` });
 				const initialId = (identical ? '31' : '30').repeat(24);
 				await connection.beginPublication({ publicationId: initialId, expectedMetadataRevision: metadata.metadataRevision,
 					expectedProject: null, project: newProject, bodies: [] });
@@ -261,7 +261,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 					expectedMetadataRevision: original.metadataRevision,
 					expectedProject: { projectRevision: original.project.projectRevision, projectSha256: original.project.sha256 } });
 				// Publication history retains 32 completed writes before reclaiming old revisions.
-				const retainedHistory = createSoundscaperProject({ id: `later-publication-history-${String(identical)}` });
+				const retainedHistory = createSoundscaperProject({ id: `later-publication-history-${identical}` });
 				let metadataRevision = deleted.metadataRevision;
 				let expectedProject: { projectRevision: number; projectSha256: string } | null = null;
 				for (let revision = 0; revision < 32; revision += 1) {

@@ -19,9 +19,9 @@ void test('renaming a reopened project with only first-party inserts skips nativ
 	const frames = 256;
 	const source = createAudioSource({ id: 'dialogue-recording', sampleRate, frameCount: frames, channelCount: 1 });
 	const clip = createAudioClip({ id: 'pickup', sourceId: source.id, durationFrames: frames });
-	const tracks = createFixtureArray(64, (index) => createAudioTrack({ id: `dialogue-${String(index)}`,
+	const tracks = createFixtureArray(64, (index) => createAudioTrack({ id: `dialogue-${index}`,
 		clipIds: index === 0 ? [clip.id] : [],
-		effects: [createEffect('highpass', { id: `first-party-${String(index)}`, params: { frequency: 500 + index } })],
+		effects: [createEffect('highpass', { id: `first-party-${index}`, params: { frequency: 500 + index } })],
 	}));
 	const project = createSoundscaperProject({ id: 'native-rack-scope', title: 'Rough assembly', sampleRate,
 		sources: [source], clips: [clip], tracks,

@@ -58,7 +58,7 @@ void test('recovery batches valid markers around damage and reports the original
 			'timelineAnnotations[2]', 'timelineAnnotations[72]',
 		]);
 		const intermediate = sizes.filter(size => size > 0 && size < 94);
-		assert.ok(intermediate.length <= 40, `cloned ${String(intermediate.length)} partial marker drafts`);
+		assert.ok(intermediate.length <= 40, `cloned ${intermediate.length} partial marker drafts`);
 	} finally { restore(); }
 });
 
@@ -92,10 +92,10 @@ function observeAnnotationDrafts(context: TestContext, projectId: string) {
 function markerProject(count: number) {
 	const base = createSoundscaperProject({ id: 'annotation-repair-batch' });
 	const timelineAnnotations = createFixtureArray(count, (index) => ({
-		id: `marker-${String(index)}`, kind: 'marker', anchor: 'sample', sequenceId: base.primarySequenceId,
-		name: `Field note ${String(index)}`, color: 'blue', positionFrame: index * 64, batchId: null, opaqueExtensions: {},
+		id: `marker-${index}`, kind: 'marker', anchor: 'sample', sequenceId: base.primarySequenceId,
+		name: `Field note ${index}`, color: 'blue', positionFrame: index * 64, batchId: null, opaqueExtensions: {},
 	}));
 	return createSoundscaperProject({ ...base, timelineAnnotations,
-		selection: { ...base.selection, annotationIds: ['marker-0', 'marker-2', `marker-${String(count - 1)}`] },
+		selection: { ...base.selection, annotationIds: ['marker-0', 'marker-2', `marker-${count - 1}`] },
 	});
 }

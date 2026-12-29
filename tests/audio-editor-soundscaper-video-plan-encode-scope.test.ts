@@ -31,7 +31,7 @@ void test('controller video export reuses its sealed plan while refusing unowned
 		contentSha256: digestBytes(media.bytes), timingDecision: { mode: 'conform-cfr-at-ingest', rate: RATE } });
 	const sequence = { id: 'programme', rate: RATE, trackIds: ['picture-track'] };
 	const clips = createFixtureArray(FRAMES, (index) => createVideoClip({
-		id: `picture-${String(index)}`, sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: index,
+		id: `picture-${index}`, sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: index,
 		sequenceFrameCount: 1, sourceInFrame: index, sourceFrameCount: 1,
 	}, { source, sequence, projectSampleRate: SAMPLE_RATE }));
 	const project = createSoundscaperProject({ id: 'sealed-picture-delivery', sampleRate: SAMPLE_RATE,
@@ -112,7 +112,7 @@ void test('controller video export reuses its sealed plan while refusing unowned
 	await assert.rejects(strategy.encode({ ...request, plan: { ...request.plan, outputFrameCount: 0 } }), /outputFrameCount/u);
 	await assert.rejects(strategy.encode({ ...request, canonicalProject: { ...request.canonicalProject } }), /not owned/u);
 	assert.equal(encoderCalls, 1);
-	context.diagnostic(`${String(repeatedClipChecks)} repeated clip plan field reads at encoder admission`);
+	context.diagnostic(`${repeatedClipChecks} repeated clip plan field reads at encoder admission`);
 	assert.equal(repeatedClipChecks, 0);
 });
 

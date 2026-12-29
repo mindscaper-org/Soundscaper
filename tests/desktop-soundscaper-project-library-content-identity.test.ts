@@ -153,7 +153,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 		id: 'contentidentity',
 		projectId: project.id,
 		name: project.title,
-		metadataFile: `contentidentity/${String(project.revision)}-${projectSha256}.json`,
+		metadataFile: `contentidentity/${project.revision}-${projectSha256}.json`,
 		preferredProduct: 'soundscaper',
 		updatedAtMs: 0,
 		schemaFamily: 'soundscaper',

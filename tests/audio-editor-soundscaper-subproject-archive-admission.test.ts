@@ -104,9 +104,9 @@ void test('Insert Scape Subproject admits private decoded documents without dupl
 	assert.deepEqual(readSubprojectLinks(await store.loadProject(parent.id)), [link]);
 	assert.equal(await store.loadProject(child.id), null);
 	assert.equal(await store.getSourceMetadata(source.storageKey), null, 'the child PCM staging was removed');
-	context.diagnostic(`${String(admissionCopyBytes)} bytes copied in subproject archive admission`);
+	context.diagnostic(`${admissionCopyBytes} bytes copied in subproject archive admission`);
 	assert.equal(admissionCopyBytes, 0);
-	context.diagnostic(`${String(returnedCopyBytes)} bytes copied while returning admitted subproject documents`);
+	context.diagnostic(`${returnedCopyBytes} bytes copied while returning admitted subproject documents`);
 	assert.equal(returnedCopyBytes, 0);
 });
 

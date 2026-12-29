@@ -212,7 +212,7 @@ test('final file inspection sizes its read buffer to the artifact', async contex
 		authorizedAtMs: 1, revokedAtMs: null,
 	};
 	const artifacts = [0, 4, 192 * 1024, 1024 * 1024 + 17].map((length, index) => ({
-		name: `output-${String(index)}.wav`, bytes: Buffer.alloc(length, index + 1),
+		name: `output-${index}.wav`, bytes: Buffer.alloc(length, index + 1),
 	}));
 	for (const { name, bytes } of artifacts) await writeFile(join(rootPath, name), bytes);
 	const allocated: number[] = [];
@@ -252,7 +252,7 @@ test('a fence failure immediately after open does not leak delivery file handles
 		}), /fenced/iu);
 	}
 	const after = (await readdir('/proc/self/fd')).length;
-	assert.ok(after <= before + 2, `delivery fence failures leaked ${String(after - before)} descriptors`);
+	assert.ok(after <= before + 2, `delivery fence failures leaked ${after - before} descriptors`);
 });
 
 function deliveryDescription(destinationGrantId: string) {

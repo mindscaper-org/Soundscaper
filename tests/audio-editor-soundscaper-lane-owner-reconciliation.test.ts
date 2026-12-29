@@ -27,8 +27,8 @@ void test('reopened clip rename with Master automation skips unrelated lane owne
 	const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: [reference.id] });
 	const base = createSoundscaperProject({ id: 'master-lane-owner-scope', sampleRate: RATE,
 		sources: [voice, guide], clips: [scene, reference], tracks: [dialogueTrack, guideTrack] });
-	const groups = Array.from({ length: 64 }, (_, index): MixerStripV21 => ({ id: `group-${String(index)}`,
-		name: `Unrelated group ${String(index)}`, color: '#808080', channelCount: 2, gain: 1, pan: 0,
+	const groups = Array.from({ length: 64 }, (_, index): MixerStripV21 => ({ id: `group-${index}`,
+		name: `Unrelated group ${index}`, color: '#808080', channelCount: 2, gain: 1, pan: 0,
 		mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] }));
 	const returns = groups.map((group): MixerEdgeV21 => ({
 		id: `return-${group.id}`, kind: 'assignment', source: { kind: 'mixer-node', id: group.id },
@@ -91,7 +91,7 @@ void test('reopened clip rename with Master automation skips unrelated lane owne
 	assert.deepEqual(edited.mixer.edges, opening.mixer.edges.filter(edge => edge.id !== retiredReturn.id));
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact automated mix with unrelated bus retired');
 	assert.equal(unrelatedRouteCopies, 0);
-	context.diagnostic(`${String(validationOwnerEntries)} unrelated owner index entries during production lane validation`);
+	context.diagnostic(`${validationOwnerEntries} unrelated owner index entries during production lane validation`);
 	assert.equal(validationOwnerEntries, 0);
 });
 

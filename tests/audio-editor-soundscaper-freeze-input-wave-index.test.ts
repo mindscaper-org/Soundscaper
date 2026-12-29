@@ -24,7 +24,7 @@ void test('initial Track Freeze inventories saved legacy speech receipts once', 
 	const generate = (index: number) => Float32Array.from({ length: frames }, (_, frame) => ((frame + index) % 31 - 15) / 32);
 	const sources = Array.from({ length: receipts }, (_, index) => {
 		const wav = encodeWav([generate(index)], { sampleRate: 24_000, bitDepth: 16, dither: false });
-		return createAudioSource({ id: `speech-${String(index)}`, frameCount: frames, sampleRate: 24_000,
+		return createAudioSource({ id: `speech-${index}`, frameCount: frames, sampleRate: 24_000,
 			originalSampleRate: 24_000, channelCount: 1, mimeType: 'audio/wav', byteLength: wav.length, contentSha256: digestBytes(wav) });
 	});
 	const scripts = sources.map(source => createAssistanceTtsScriptBodyPublicationV1({
@@ -111,6 +111,6 @@ void test('initial Track Freeze inventories saved legacy speech receipts once', 
 	await replacement.write([generate(1)]);
 	await replacement.commit({}, { ifAbsent: false, expectedSourceToken: generation.sourceToken });
 	await assert.rejects(playback.hashSourceContent(reopened.id, replaceable, undefined, reopened), /does not match its project digest/u);
-	context.diagnostic(`${String(inspectedReceipts)} full-inventory receipt visits while freezing ${String(clipCount)} original sources`);
+	context.diagnostic(`${inspectedReceipts} full-inventory receipt visits while freezing ${clipCount} original sources`);
 	assert.equal(inspectedReceipts, receipts);
 });

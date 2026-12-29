@@ -20,8 +20,8 @@ test('ordinary Desktop Save avoids reindexing an empty validated feature manifes
 		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-empty-manifest' },
 	});
 	try {
-		const sources = createFixtureArray(1_024, (index) => createAudioSource({ id: `save-audio-${String(index)}`,
-			name: `Field recording ${String(index + 1)}`, frameCount: 48_000, sampleRate: 48_000, channelCount: 1 }));
+		const sources = createFixtureArray(1_024, (index) => createAudioSource({ id: `save-audio-${index}`,
+			name: `Field recording ${index + 1}`, frameCount: 48_000, sampleRate: 48_000, channelCount: 1 }));
 		const first = sources[0];
 		assert.ok(first);
 		const clip = createAudioClip({ id: 'clip', sourceId: first.id, durationFrames: 48_000 });
@@ -55,7 +55,7 @@ test('ordinary Desktop Save avoids reindexing an empty validated feature manifes
 		const { projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 		assert.equal(await readFile(join(projectsRoot, saved.project.metadataFile), 'utf8'), saved.document);
 		assert.deepEqual(await main.openSession(handshake).readProjectBundle(project.id), saved);
-		context.diagnostic(`Feature manifest source-index entries during Begin: ${String(sourceIndexPasses * project.sources.length)} (${String(featureValidationPasses)} validation passes)`);
+		context.diagnostic(`Feature manifest source-index entries during Begin: ${sourceIndexPasses * project.sources.length} (${featureValidationPasses} validation passes)`);
 		assert.equal(featureValidationPasses, 3);
 	} finally { await main.close(); }
 });

@@ -92,7 +92,7 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 			assert.deepEqual(envelopeReports, []);
 			return;
 		}
-		assert.equal(rendered[start + 32], originalRender[start + 32], `Dialogue after reopen is ${String(rendered[start + 32])}, expected ${String(originalRender[start + 32])}`);
+		assert.equal(rendered[start + 32], originalRender[start + 32], `Dialogue after reopen is ${rendered[start + 32]}, expected ${originalRender[start + 32]}`);
 		assert.deepEqual(rendered, originalRender);
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.sources, project.sources);

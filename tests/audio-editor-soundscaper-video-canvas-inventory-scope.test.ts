@@ -88,8 +88,8 @@ for (const multiplePictures of [false, true]) void test(`keyed selection export 
 	const activeClipIds = overlay ? [picture.id, overlay.id] : [picture.id];
 	const activeSourceIds = overlayCamera ? [camera.id, overlayCamera.id] : [camera.id];
 	const guides = createFixtureArray(32, (index) => {
-		const source = createAudioSource({ id: `guide-source-${String(index)}`, sampleRate: SAMPLE_RATE, channelCount: 1, frameCount: 32 });
-		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: source.id, durationFrames: 32,
+		const source = createAudioSource({ id: `guide-source-${index}`, sampleRate: SAMPLE_RATE, channelCount: 1, frameCount: 32 });
+		const clip = createAudioClip({ id: `guide-clip-${index}`, sourceId: source.id, durationFrames: 32,
 			timelineStartFrame: SAMPLE_RATE + 32 * index });
 		return { source, clip };
 	});
@@ -205,6 +205,6 @@ for (const multiplePictures of [false, true]) void test(`keyed selection export 
 		assert.deepEqual(solo.activeClipIds, [overlay.id]);
 		assert.deepEqual([solo.canvas.referenceClipId, solo.canvas.referenceSourceId], [overlay.id, overlayCamera.id]);
 	}
-	context.diagnostic(`Unrelated records indexed for the canvas: ${String(unrelated)}`);
+	context.diagnostic(`Unrelated records indexed for the canvas: ${unrelated}`);
 	assert.equal(unrelated, 0);
 });

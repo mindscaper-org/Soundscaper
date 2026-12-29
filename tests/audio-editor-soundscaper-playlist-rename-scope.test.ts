@@ -23,7 +23,7 @@ void test('renaming a recalled Scape playlist only reads its previous name after
 	const guideSource = createAudioSource({ id: 'dormant-guide', frameCount: guidePcm.length, sampleRate, channelCount: 1 });
 	const active = createAudioClip({ id: 'active-voice', sourceId: activeSource.id, timelineStartFrame: 0, durationFrames: 8 });
 	const alternate = createAudioClip({ id: 'alternate-voice', sourceId: alternateSource.id, timelineStartFrame: 24, durationFrames: 8 });
-	const guides = createFixtureArray(64, (index) => createAudioClip({ id: `guide-note-${String(index)}`,
+	const guides = createFixtureArray(64, (index) => createAudioClip({ id: `guide-note-${index}`,
 		sourceId: guideSource.id, timelineStartFrame: index * 16, durationFrames: 8 }));
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [active.id] });
 	const guideTrack = createAudioTrack({ id: 'guide' });

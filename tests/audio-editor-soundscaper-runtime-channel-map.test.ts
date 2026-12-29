@@ -112,13 +112,13 @@ for (const mappedTrackCount of [1, 2, 3]) void test(`reopened playback and deliv
 	const voice = createAudioSource({ id: 'dialogue-stereo', frameCount: FRAMES, channelCount: 2, sampleRate: SAMPLE_RATE });
 	const guide = createAudioSource({ id: 'review-guide', frameCount: FRAMES, channelCount: 1, sampleRate: SAMPLE_RATE });
 	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voice.id, durationFrames: FRAMES });
-	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-clip-${String(index)}`,
+	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-clip-${index}`,
 		sourceId: guide.id, timelineStartFrame: FRAMES * (index + 1), durationFrames: FRAMES,
 	}));
 	const base = createSoundscaperProject({ id: 'reopened-route-width-scope', sampleRate: SAMPLE_RATE,
 		sources: [voice, guide], clips: [voiceClip, ...guideClips], tracks: [
 			createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] }),
-			...guideClips.map((clip, index) => createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] })),
+			...guideClips.map((clip, index) => createAudioTrack({ id: `guide-track-${index}`, clipIds: [clip.id] })),
 		],
 	});
 	const mapped = new Set(['voice', ...guideClips.slice(0, mappedTrackCount - 1).map((_, index) => `guide-track-${index}`)]);
@@ -167,7 +167,7 @@ for (const mappedTrackCount of [1, 2, 3]) void test(`reopened playback and deliv
 	)) } });
 	const additionalProjection = createSoundscaperPlaybackProjectService().projectForPlayback(multipleMappedTracks).project;
 	assert.deepEqual(additionalProjection.mixer.edges.find(({ id }) => id === additionalMap.id)?.channelMap, [-1, 0]);
-	context.diagnostic(`${String(guideWidths)} unrelated track widths computed while opening, playing and planning both deliveries`);
+	context.diagnostic(`${guideWidths} unrelated track widths computed while opening, playing and planning both deliveries`);
 	assert.equal(guideWidths, 0, 'unrelated mono guides need no track width projection');
 });
 

@@ -187,7 +187,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 }
 
 for (const [externalMedia, damagedPreview] of [[false, false], [true, false], [false, true], [true, true]] as const) {
-	void test(`Scape start timecode repair requires the original body, externalMedia=${String(externalMedia)}, damagedPreview=${String(damagedPreview)}`, async context => {
+	void test(`Scape start timecode repair requires the original body, externalMedia=${externalMedia}, damagedPreview=${damagedPreview}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); await recipient.close(); });

@@ -17,7 +17,7 @@ const GUIDE_START = 768;
 const SCRATCH_TRACK_COUNT = 96;
 
 for (const ripple of [false, true]) {
-	void test(`deleting a clip indexes only mixer edges with automation (track ripple ${String(ripple)})`, async context => {
+	void test(`deleting a clip indexes only mixer edges with automation (track ripple ${ripple})`, async context => {
 		const { controller, open, render, store } = await audioRenderCustody(context);
 		const dialogue = createAudioSource({ id: 'dialogue-source', sampleRate: RATE, frameCount: LENGTH, channelCount: 1 });
 		const guide = createAudioSource({ id: 'guide-source', sampleRate: RATE, frameCount: LENGTH, channelCount: 1 });
@@ -25,7 +25,7 @@ for (const ripple of [false, true]) {
 		const later = createAudioClip({ id: 'later-dialogue', sourceId: dialogue.id, timelineStartFrame: LATER_START, durationFrames: LENGTH });
 		const cue = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: LENGTH });
 		const tracks = [createAudioTrack({ id: 'dialogue', clipIds: [first.id, later.id] }), createAudioTrack({ id: 'guide', clipIds: [cue.id] }),
-			...createFixtureArray(SCRATCH_TRACK_COUNT, (index) => createAudioTrack({ id: `scratch-track-${String(index)}` }))];
+			...createFixtureArray(SCRATCH_TRACK_COUNT, (index) => createAudioTrack({ id: `scratch-track-${index}` }))];
 		const original = createSoundscaperProject({ id: 'ripple-edge-owners', sampleRate: RATE,
 			sources: [dialogue, guide], clips: [first, later, cue], tracks });
 		const edgeFor = (id: string) => {
@@ -80,7 +80,7 @@ for (const ripple of [false, true]) {
 		assert.deepEqual(clipboardProject(controller.project).automationLanes, opening.automationLanes);
 		await controller.actions.edit.redo();
 		assert.deepEqual(clipboardProject(controller.project).automationLanes, edited.automationLanes);
-		context.diagnostic(`${String(unrelatedEdges)} unrelated track edge owner index entries`);
+		context.diagnostic(`${unrelatedEdges} unrelated track edge owner index entries`);
 		assert.equal(unrelatedEdges, 0);
 	});
 }

@@ -79,7 +79,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		hashing.mock.calls.filter(({ arguments: [text] }) => text === document).length
 	));
 	assert.deepEqual(hashedDocuments, [1, 1]);
-	context.diagnostic(`${String(Buffer.byteLength(first.document) + Buffer.byteLength(second.document))} retained document bytes hashed across twelve Recovery inspections and selections`);
+	context.diagnostic(`${Buffer.byteLength(first.document) + Buffer.byteLength(second.document)} retained document bytes hashed across twelve Recovery inspections and selections`);
 	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
 	assert.deepEqual(queries.filter(sql => /FROM project_revisions/u.test(sql)).reduce((count, sql) => {
 		if (sql.includes('MAX(project_revision)')) count.projects++;
@@ -149,7 +149,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	replaceDocument.run(second.document, current.id, current.revision);
 	assert.deepEqual(main.listProjectRecoverySummaries(), summary);
 	assert.deepEqual(main.readProjectRecoveryCandidate(currentSelection)?.project, current);
-	context.diagnostic(`${String(malformedParses)} parses of ${String(Buffer.byteLength(unreadable))} unchanged damaged document bytes`);
+	context.diagnostic(`${malformedParses} parses of ${Buffer.byteLength(unreadable)} unchanged damaged document bytes`);
 	assert.equal(malformedParses, 1);
 });
 

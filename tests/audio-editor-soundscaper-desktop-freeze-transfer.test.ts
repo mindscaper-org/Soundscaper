@@ -361,7 +361,7 @@ function catalogBundle(project: SoundscaperProject, metadataRevision: number): S
 		metadataRevision,
 		project: {
 			id: entryId, projectId: String(project.id), name: String(project.title),
-			metadataFile: `${entryId}/${String(project.revision)}-${snapshot.sha256}.json`,
+			metadataFile: `${entryId}/${project.revision}-${snapshot.sha256}.json`,
 			preferredProduct: 'soundscaper', updatedAtMs: Date.parse(String(project.updatedAt)),
 			schemaFamily: project.schemaFamily, schemaVersion: project.schemaVersion,
 			projectRevision: Number(project.revision), byteLength: snapshot.byteLength,

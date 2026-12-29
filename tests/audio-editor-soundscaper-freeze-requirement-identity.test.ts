@@ -23,9 +23,9 @@ void test('renaming a reopened Freeze session reuses the exact track requirement
 	const contentSha256 = independentlyHashPcm(pcm);
 	const source = createAudioSource({ id: 'authored-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1, contentSha256 });
 	const records = createFixtureArray(16, (index) => {
-		const derived = createAudioSource({ id: `sealed-${String(index)}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1, contentSha256 });
-		const clip = createAudioClip({ id: `line-${String(index)}`, sourceId: source.id, timelineStartFrame: index * FRAMES, durationFrames: FRAMES });
-		const track = createAudioTrack({ id: `ligne-🎙-${String(index)}`, clipIds: [clip.id] });
+		const derived = createAudioSource({ id: `sealed-${index}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1, contentSha256 });
+		const clip = createAudioClip({ id: `line-${index}`, sourceId: source.id, timelineStartFrame: index * FRAMES, durationFrames: FRAMES });
+		const track = createAudioTrack({ id: `ligne-🎙-${index}`, clipIds: [clip.id] });
 		const range = { renderStartFrame: index * FRAMES, renderFrameCount: FRAMES };
 		const digests = computeAudioTrackFreezeDigestsV1({ ...range, sampleRate: RATE, track, clips: [clip],
 			sourceContentIdentities: [{ sourceId: source.id, contentSha256 }], automationLanes: [], tempoMap: null });

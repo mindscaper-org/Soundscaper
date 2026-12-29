@@ -181,7 +181,7 @@ test('destination reauthorization requeues other deliveries when one queue updat
 });
 
 for (const oldCleanupFailed of [false, true]) {
-	test(`reauthorization keeps waiting for its own cleanup after an older receipt, failed=${String(oldCleanupFailed)}`, { timeout: 10_000 }, async context => {
+	test(`reauthorization keeps waiting for its own cleanup after an older receipt, failed=${oldCleanupFailed}`, { timeout: 10_000 }, async context => {
 		const root = await mkdtemp(join(tmpdir(), 'soundscaper-overlapping-reauthorization-'));
 		const output = join(root, 'output');
 		await mkdir(output);

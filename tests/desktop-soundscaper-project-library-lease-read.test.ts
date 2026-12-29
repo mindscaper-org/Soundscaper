@@ -52,7 +52,7 @@ test('ordinary native saves reuse the writer lease query while reading the curre
 			let project = initial;
 			for (let index = 1; index <= 6; index++) {
 				const editId = index.toString(16).padStart(48, 'd');
-				project = applySoundscaperProjectCommand(project, { type: 'project/rename', title: `Saved title ${String(index)}` });
+				project = applySoundscaperProjectCommand(project, { type: 'project/rename', title: `Saved title ${index}` });
 				await session.beginPublication({ publicationId: editId, expectedMetadataRevision: saved.metadataRevision,
 					expectedProject: { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 },
 					project, bodies: [] });
@@ -61,7 +61,7 @@ test('ordinary native saves reuse the writer lease query while reading the curre
 			}
 			assert.deepEqual(await session.readProjectBundle(initial.id), saved);
 			assert.ok(readings >= 6 * 4, 'each save rechecks ownership at its publication phases');
-			assert.equal(preparations, 0, `the same live statement serves ${String(readings)} warm lease checks`);
+			assert.equal(preparations, 0, `the same live statement serves ${readings} warm lease checks`);
 		} finally {
 			reading.mock.restore();
 			preparation.mock.restore();

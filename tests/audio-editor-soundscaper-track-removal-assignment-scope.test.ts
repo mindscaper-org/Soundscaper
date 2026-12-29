@@ -20,7 +20,7 @@ void test('removing the last Auxiliary feeder does not allocate per-route assign
 	const auxClip = createAudioClip({ id: 'aux-clip', sourceId: auxPcm.id, durationFrames: frames });
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
 	const auxTrack = createAudioTrack({ id: 'aux-voice', clipIds: [auxClip.id] });
-	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${String(index)}` }));
+	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${index}` }));
 	const base = createSoundscaperProject({ id: 'track-removal-assignment-scope', sampleRate: 48_000,
 		sources: [voice, auxPcm], clips: [voiceClip, auxClip], tracks: [voiceTrack, auxTrack, ...guides] });
 	const output = { id: 'aux-stems', name: 'Stems', role: 'auxiliary', channelCount: 2 } as const;

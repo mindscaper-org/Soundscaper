@@ -150,8 +150,8 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		assert.deepEqual((await raw.readProjectBundle(project.id))?.bodies, bodies);
 		rawBodies = Object.freeze([Object.freeze({ ...first, extraField: true }), ...bodies.slice(1)]);
 		await assert.rejects(raw.readProjectBundle(project.id), /freeze body descriptor has missing or unsupported fields/u);
-		context.diagnostic(`Document bytes parsed over six exact native Opens: ${String(exactDocumentParses * saved.project.byteLength)}`);
-		context.diagnostic(`Freeze descriptor checks in native Opens: ${String(exactOpenDescriptorChecks)} initial session, ${String(changedCatalogDescriptorChecks)} after another Save`);
+		context.diagnostic(`Document bytes parsed over six exact native Opens: ${exactDocumentParses * saved.project.byteLength}`);
+		context.diagnostic(`Freeze descriptor checks in native Opens: ${exactOpenDescriptorChecks} initial session, ${changedCatalogDescriptorChecks} after another Save`);
 		assert.deepEqual({ exactDocumentParses, newAuthorityParses }, { exactDocumentParses: 1, newAuthorityParses: 1 });
 		assert.ok(exactOpenDescriptorChecks <= FREEZE_BODIES);
 		assert.equal(changedCatalogDescriptorChecks, 0);
@@ -182,10 +182,10 @@ test('native Freeze identity bounds count exact UTF-8 bytes at each admitted bou
 function frozenProject(sha: string) {
 	const input = createAudioSource({ id: 'input', frameCount: 4, channelCount: 1 });
 	const frozen = createFixtureArray(FREEZE_BODIES, (index) => {
-		const source = createAudioSource({ ...input, id: `freeze-source-${String(index)}`,
-			storageKey: `freeze-storage-${String(index)}`, chunkFrames: 4, contentSha256: sha });
-		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: input.id, durationFrames: 4 });
-		const track = createAudioTrack({ id: `track-${String(index)}`, clipIds: [clip.id], audioFreeze: {
+		const source = createAudioSource({ ...input, id: `freeze-source-${index}`,
+			storageKey: `freeze-storage-${index}`, chunkFrames: 4, contentSha256: sha });
+		const clip = createAudioClip({ id: `clip-${index}`, sourceId: input.id, durationFrames: 4 });
+		const track = createAudioTrack({ id: `track-${index}`, clipIds: [clip.id], audioFreeze: {
 			schemaVersion: 1, capturePosition: 'post-insert-pre-strip', derivedSourceId: source.id, renderStartFrame: 0,
 			renderFrameCount: 4, inputDigestSha256: sha, automationDigestSha256: sha, rackDigestSha256: sha, freshnessDigestSha256: sha,
 		} });

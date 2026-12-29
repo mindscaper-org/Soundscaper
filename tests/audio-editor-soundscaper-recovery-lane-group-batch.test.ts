@@ -43,17 +43,17 @@ for (const damage of ['unrelated-metadata', 'conflicting-lane', 'crossed-ownersh
 
 		const sequence = { id: 'programme', rate: { num: FPS, den: 1 } };
 		const pairs = createFixtureArray(PAIR_COUNT, (index) => {
-			const laneGroupId = `synchronized-${String(index)}`;
-			const avLinkId = `linked-${String(index)}`;
+			const laneGroupId = `synchronized-${index}`;
+			const avLinkId = `linked-${index}`;
 			const video = createVideoClip({
-				id: `picture-clip-${String(index)}`, sourceId: picture.id, sequenceId: sequence.id, avLinkId,
+				id: `picture-clip-${index}`, sourceId: picture.id, sequenceId: sequence.id, avLinkId,
 				sequenceStartFrame: index * 2, sequenceFrameCount: 1, sourceInFrame: 1, sourceFrameCount: 1,
 			}, { source: picture, sequence, projectSampleRate: SAMPLE_RATE });
-			const audio = createAudioClip({ id: `dialogue-clip-${String(index)}`, sourceId: dialogue.id,
+			const audio = createAudioClip({ id: `dialogue-clip-${index}`, sourceId: dialogue.id,
 				timelineStartFrame: index * 2 * SPAN, durationFrames: SPAN, avLinkId });
 			return {
-				tracks: [createVideoTrack({ id: `picture-${String(index)}`, clipIds: [video.id], laneGroupId }),
-					createAudioTrack({ id: `dialogue-${String(index)}`, clipIds: [audio.id], laneGroupId })],
+				tracks: [createVideoTrack({ id: `picture-${index}`, clipIds: [video.id], laneGroupId }),
+					createAudioTrack({ id: `dialogue-${index}`, clipIds: [audio.id], laneGroupId })],
 				clips: [video, audio],
 			};
 		});
@@ -104,10 +104,10 @@ for (const damage of ['unrelated-metadata', 'conflicting-lane', 'crossed-ownersh
 		const originalPicture = canonicalMediaContentBlob(await receiver.loadMediaAsset(picture.storageKey));
 		assert.deepEqual(new Uint8Array(await originalPicture.arrayBuffer()), pictureBytes);
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
-		const refusedGroups = [...damagedPairs].map(index => `tracks.laneGroupId[synchronized-${String(index)}]`);
+		const refusedGroups = [...damagedPairs].map(index => `tracks.laneGroupId[synchronized-${index}]`);
 		if (damage === 'conflicting-lane') refusedGroups.push('tracks.laneGroupId[conflicting-lane]');
 		assert.deepEqual(changes.filter(({ path }) => path.startsWith('tracks.laneGroupId')).map(({ path }) => path), refusedGroups);
-		context.diagnostic(`${String(partialLaneClones)} full-track cloned drafts with partially restored lane groups`);
+		context.diagnostic(`${partialLaneClones} full-track cloned drafts with partially restored lane groups`);
 		if (damage !== 'crossed-ownership') assert.equal(partialLaneClones, 0);
 	});
 }

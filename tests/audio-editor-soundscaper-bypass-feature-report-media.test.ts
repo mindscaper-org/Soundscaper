@@ -21,10 +21,10 @@ void test('Scape Open with authored automation skips media indexing for the bypa
 	const source = createAudioSource({ id: 'report-audio', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 1 });
 	const guide = createAudioSource({ id: 'report-guide', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 1 });
 	const clips = Array.from({ length: TRACKS }, (_, index) => createAudioClip({
-		id: `report-clip-${String(index)}`, sourceId: source.id, timelineStartFrame: index * 128, durationFrames: FRAMES,
+		id: `report-clip-${index}`, sourceId: source.id, timelineStartFrame: index * 128, durationFrames: FRAMES,
 	}));
 	const guideClip = createAudioClip({ id: 'report-guide-clip', sourceId: guide.id, timelineStartFrame: TRACKS * 128, durationFrames: FRAMES });
-	const tracks = [...clips, guideClip].map(({ id }, index) => createAudioTrack({ id: `report-track-${String(index)}`, clipIds: [id] }));
+	const tracks = [...clips, guideClip].map(({ id }, index) => createAudioTrack({ id: `report-track-${index}`, clipIds: [id] }));
 	const project = createSoundscaperProject({ id: 'bypass-feature-report', sampleRate: SAMPLE_RATE, sources: [source, guide],
 		clips: [...clips, guideClip], tracks, automationLanes: [{
 			id: 'master-level', address: { kind: 'strip', strip: { kind: 'master' }, parameterId: 'gain' },

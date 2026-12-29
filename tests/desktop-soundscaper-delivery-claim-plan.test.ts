@@ -31,8 +31,8 @@ test('ordinary desktop delivery claims the authenticated persistent plan without
 		tracks: [
 			{ id: 'audio', type: 'audio', clipIds: ['programme-clip'] },
 			{ id: 'labels', type: 'label', labels: createFixtureArray(cueCount, (index) => ({
-				id: `cue-${String(index)}`, startFrame: index * 48_000, endFrame: index * 48_000,
-				title: `Chapter ${String(index)} — ${'field recordings and spoken notes '.repeat(5)}`,
+				id: `cue-${index}`, startFrame: index * 48_000, endFrame: index * 48_000,
+				title: `Chapter ${index} — ${'field recordings and spoken notes '.repeat(5)}`,
 			})) },
 		],
 	});

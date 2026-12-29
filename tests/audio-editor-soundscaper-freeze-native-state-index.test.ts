@@ -58,17 +58,17 @@ void test('verified playback indexes native state once across frozen tracks', co
 		channelCount: 1, contentSha256: LIVE_CONTENT });
 	const sourceContentIdentities = [{ sourceId: source.id, contentSha256: LIVE_CONTENT }];
 	const nativePluginStates = createFixtureArray(INSERT_COUNT, (index) => ({
-		instanceId: `native-voice-${String(index)}`, format: 'clap', stablePluginId: 'org.example.clap',
+		instanceId: `native-voice-${index}`, format: 'clap', stablePluginId: 'org.example.clap',
 		binarySha256: VENDOR_BINARY, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
 		stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${VENDOR_STATE}`,
 			sha256: VENDOR_STATE, byteLength: 1 },
 	}));
 	const entries = nativePluginStates.map(({ instanceId }, index) => {
-		const clip = createAudioClip({ id: `native-clip-${String(index)}`, sourceId: source.id, durationFrames: 128 });
-		const derivedSource = createAudioSource({ id: `native-render-${String(index)}`, sampleRate: 48_000, frameCount: 128,
+		const clip = createAudioClip({ id: `native-clip-${index}`, sourceId: source.id, durationFrames: 128 });
+		const derivedSource = createAudioSource({ id: `native-render-${index}`, sampleRate: 48_000, frameCount: 128,
 			channelCount: 1, contentSha256: RENDERED_CONTENT });
-		const track = createAudioTrack({ id: `frozen-voice-${String(index)}`, clipIds: [clip.id], effects: [{
-			id: `effect-${String(index)}`, type: 'native-plugin', enabled: true, bypassed: false,
+		const track = createAudioTrack({ id: `frozen-voice-${index}`, clipIds: [clip.id], effects: [{
+			id: `effect-${index}`, type: 'native-plugin', enabled: true, bypassed: false,
 			params: { instanceId, latencyFrames: 0 },
 			context: { format: 'clap', stablePluginId: 'org.example.clap', binarySha256: VENDOR_BINARY },
 		}] });
@@ -116,9 +116,9 @@ void test('verified playback indexes native state once across frozen tracks', co
 	const expectedRenders = entries.map(entry => entry.derivedSource.id);
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, expectedRenders);
 	assert.ok(stateMapReads - controlMapReads <= 1,
-		`native state rows were mapped ${String(stateMapReads - controlMapReads)} times`);
+		`native state rows were mapped ${stateMapReads - controlMapReads} times`);
 	assert.ok(stateIdReads - controlIdReads <= 1,
-		`the last native state ID was reread ${String(stateIdReads - controlIdReads)} times`);
+		`the last native state ID was reread ${stateIdReads - controlIdReads} times`);
 
 	const firstTrack = entries[0]!.track;
 	const firstState = project.nativePluginStates[0]!;

@@ -99,7 +99,7 @@ void test('changing musical Touch values at one frame reuses the captured beat a
 	await controller.actions.edit.undo();
 	assert.deepEqual(clipboardProject(controller.project).automationLanes, original.automationLanes);
 	assertPcmChannelsEqual(await render(GUIDE_START + GUIDE_FRAMES), originalMix, 'Undo restores exact readback');
-	context.diagnostic(`Musical beat searches at a held frame: ${String(repeatedBeatSearches)}; after the playhead moves: ${String(newFrameBeatSearches)}`);
+	context.diagnostic(`Musical beat searches at a held frame: ${repeatedBeatSearches}; after the playhead moves: ${newFrameBeatSearches}`);
 	assert.equal(newFrameBeatSearches, 2);
 	assert.equal(repeatedBeatSearches, 0);
 });

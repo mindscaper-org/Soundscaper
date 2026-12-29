@@ -45,9 +45,9 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 		VALUES (?, 0, ?, ?, ?, ?, ?, ?)`);
 	database.exec('BEGIN IMMEDIATE');
 	const projects = createFixtureArray(count, (index) => {
-		const projectId = `project-${String(index)}`;
-		const id = `catalog-entry-${String(index)}`;
-		const name = `Field recording ${String(index)} ${'é'.repeat(380)}`;
+		const projectId = `project-${index}`;
+		const id = `catalog-entry-${index}`;
+		const name = `Field recording ${index} ${'é'.repeat(380)}`;
 		const updatedAtMs = 1_700_000_000_000 + index;
 		const document = JSON.stringify({ ...project, id: projectId, title: name });
 		const sha256 = hash(document);

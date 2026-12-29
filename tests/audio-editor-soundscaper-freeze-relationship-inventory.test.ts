@@ -19,13 +19,13 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 	const fixture = await audioRenderCustody(context);
 	const { controller, store, playback, native } = fixture;
 	const sources = createFixtureArray(64, (index) => createAudioSource({
-		id: `source-${String(index)}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1,
+		id: `source-${index}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1,
 	}));
-	const clips = sources.map(({ id }, index) => createAudioClip({ id: `scene-${String(index)}`, sourceId: id,
-		title: `Scene ${String(index)}`, timelineStartFrame: index * FRAMES, durationFrames: FRAMES }));
-	const binClips = sources.map(({ id }, index) => createAudioClip({ id: `bin-${String(index)}`, sourceId: id,
-		title: `Bin ${String(index)}`, durationFrames: FRAMES }));
-	const tracks = clips.map(({ id }, index) => createAudioTrack({ id: `track-${String(index)}`, clipIds: [id] }));
+	const clips = sources.map(({ id }, index) => createAudioClip({ id: `scene-${index}`, sourceId: id,
+		title: `Scene ${index}`, timelineStartFrame: index * FRAMES, durationFrames: FRAMES }));
+	const binClips = sources.map(({ id }, index) => createAudioClip({ id: `bin-${index}`, sourceId: id,
+		title: `Bin ${index}`, durationFrames: FRAMES }));
+	const tracks = clips.map(({ id }, index) => createAudioTrack({ id: `track-${index}`, clipIds: [id] }));
 	const project = createSoundscaperProject({ id: 'plain-edit-freeze-relationships',
 		sampleRate: RATE, sources, clips, tracks, projectBin: { clips: binClips },
 		automationLanes: [{

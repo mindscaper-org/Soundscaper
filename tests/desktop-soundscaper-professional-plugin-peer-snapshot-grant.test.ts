@@ -223,8 +223,8 @@ function closingPeerFrames(refused: boolean): readonly string[] {
 }
 
 const PARAMETERS = Array.from({ length: 96 }, (_, index) => ({
-	index, id: `effect-control-${String(index)}`,
-	name: index === 0 ? '🎚'.repeat(128) : `音形 ${String(index)} · Égalisation`,
+	index, id: `effect-control-${index}`,
+	name: index === 0 ? '🎚'.repeat(128) : `音形 ${index} · Égalisation`,
 	label: index % 2 === 0 ? '' : 'Δ dB', defaultValue: index / 128, minimumValue: 0, maximumValue: 1, flags: index % 16,
 }));
 

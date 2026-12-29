@@ -70,7 +70,7 @@ for (const rack of ['empty', 'bypassed', 'disabled-insert'] as const) {
 				enabled: rack !== 'disabled-insert', params: { time: 0.025, feedback: 0, mix: 1 },
 			})],
 		});
-		const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+		const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${index}`,
 			clipIds: index === 0 ? [guideClip.id] : [],
 		}));
 		const project = createSoundscaperProject({ id: `freeze-tail-${rack}`, sampleRate,

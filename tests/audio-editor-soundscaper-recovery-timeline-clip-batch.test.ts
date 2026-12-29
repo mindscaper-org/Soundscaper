@@ -14,10 +14,10 @@ for (const damage of ['duration', 'duplicate-id'] as const) {
 		const damagedIndex = 95;
 		const source = createAudioSource({ id: 'recording', frameCount: 48_000, channelCount: 1 });
 		const clips = createFixtureArray(clipCount, (index) => createAudioClip({
-			id: `clip-${String(index)}`, sourceId: source.id, durationFrames: 64, timelineStartFrame: index * 64,
+			id: `clip-${index}`, sourceId: source.id, durationFrames: 64, timelineStartFrame: index * 64,
 		}));
 		const tracks = createFixtureArray(8, (index) => createAudioTrack({
-			id: `track-${String(index)}`, clipIds: clips.slice(index * 24, (index + 1) * 24).map(clip => clip.id),
+			id: `track-${index}`, clipIds: clips.slice(index * 24, (index + 1) * 24).map(clip => clip.id),
 		}));
 		const original = createSoundscaperProject({ id: 'recover-timeline-clip-runs', sources: [source], clips, tracks });
 		const clipId = original.clips[damagedIndex]?.id;
@@ -46,14 +46,14 @@ for (const damage of ['duration', 'duplicate-id'] as const) {
 			assert.deepEqual(clipChanges.map(({ path, reasonCode }) => [path, reasonCode]), [['clips[95]', 'data-reset']]);
 			assert.match(clipChanges[0]?.reason ?? '', damage === 'duration' ? /durationFrames/u : /duplicate/iu);
 			const intermediate = clipCounts.filter(size => size > 0 && size < clipCount - 1);
-			assert.ok(intermediate.length <= 30, `cloned ${String(intermediate.length)} partial timeline drafts`);
+			assert.ok(intermediate.length <= 30, `cloned ${intermediate.length} partial timeline drafts`);
 		} finally { observation.mock.restore(); }
 	});
 }
 
 void test('fallback batches preserve the admission order of an interleaved camera pair and independent clips', () => {
-	const before = createFixtureArray(10, (index) => ({ id: `before-${String(index)}` }));
-	const after = createFixtureArray(10, (index) => ({ id: `after-${String(index)}` }));
+	const before = createFixtureArray(10, (index) => ({ id: `before-${index}` }));
+	const after = createFixtureArray(10, (index) => ({ id: `after-${index}` }));
 	const picture = { id: 'picture', avLinkId: 'camera' };
 	const sound = { id: 'sound', avLinkId: 'camera' };
 	const music = { id: 'music' };

@@ -84,7 +84,7 @@ test('warm immutable reads inspect the path once and reject replacements before 
 test('cold immutable ranges reuse the first path observation for hashing and still check the opened file', async context => {
 	const root = await createTestTempDirectory(context, 'soundscaper-cold-ranges-');
 	const files = createFixtureArray(16, (index) => {
-		const relativeFile = `body-${String(index)}.scaf`;
+		const relativeFile = `body-${index}.scaf`;
 		const bytes = new Uint8Array(256 * 1024).fill(index + 1);
 		bytes[0] = 100 + index;
 		bytes[bytes.length - 1] = 200 + index;

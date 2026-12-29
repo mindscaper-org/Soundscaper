@@ -56,7 +56,7 @@ for (const [microfades, reversed] of [[true, false], [true, true], [false, false
 			original.map(channel => channel.subarray(0, CUT - 96)), 'exact material before the new cut fade');
 		assertPcmChannelsEqual(rendered.map(channel => channel.subarray(GUIDE_START)),
 			original.map(channel => channel.subarray(GUIDE_START)), 'independent guide rendering');
-		if (microfades) assert.ok(Math.abs(rendered[0]![CUT - 1]!) < 0.004, `the earlier clip tapers to its new boundary, got ${String(rendered[0]![CUT - 1])}`);
+		if (microfades) assert.ok(Math.abs(rendered[0]![CUT - 1]!) < 0.004, `the earlier clip tapers to its new boundary, got ${rendered[0]![CUT - 1]}`);
 		else assert.equal(rendered[0]![CUT - 1], original[0]![CUT - 1]);
 		const amount = microfades ? 96 : 0;
 		assert.deepEqual(fragments.map(({ fadeInFrames, fadeOutFrames }) => [fadeInFrames, fadeOutFrames]), [[0, amount], [amount, amount]]);

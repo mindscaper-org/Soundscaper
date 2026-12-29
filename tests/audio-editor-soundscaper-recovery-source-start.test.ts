@@ -111,6 +111,6 @@ for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earl
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.selection, project.selection);
 		assert.deepEqual(offsetRepairs.map(({ path, reasonCode }) => [path, reasonCode]), sourceSlot === null
-			? [] : [[`clips[${String(sourceSlot)}].sourceStartFrame`, 'data-reset']]);
+			? [] : [[`clips[${sourceSlot}].sourceStartFrame`, 'data-reset']]);
 	});
 }

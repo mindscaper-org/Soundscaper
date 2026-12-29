@@ -23,12 +23,12 @@ void test('multi-track Freeze playback checks a shared effect ID against each si
 	const source = createAudioSource({ id: 'dialogue-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const effectId = 'common-rack-id';
 	const voices = createFixtureArray(4, (index) => {
-		const clip = createAudioClip({ id: `dialogue-${String(index)}`, sourceId: source.id, durationFrames: FRAMES, timelineStartFrame: FRAMES * index });
-		const track = createAudioTrack({ id: `voice-${String(index)}`, clipIds: [clip.id], effectsActive: true,
+		const clip = createAudioClip({ id: `dialogue-${index}`, sourceId: source.id, durationFrames: FRAMES, timelineStartFrame: FRAMES * index });
+		const track = createAudioTrack({ id: `voice-${index}`, clipIds: [clip.id], effectsActive: true,
 			effects: [createEffect('gate', { id: effectId, params: { threshold: -45, attack: 0, hold: 0.02, release: 0.01 } })] });
 		return { clip, track };
 	});
-	const guides = createFixtureArray(32, (index) => createAudioTrack({ id: `keyed-guide-${String(index)}`,
+	const guides = createFixtureArray(32, (index) => createAudioTrack({ id: `keyed-guide-${index}`,
 		effects: [createEffect('gate', { id: effectId })] }));
 	const key = createAudioTrack({ id: 'key' });
 	const base = createSoundscaperProject({ id: 'frozen-sidechain-owner-index', sampleRate: RATE, sources: [source],

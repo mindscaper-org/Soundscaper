@@ -50,7 +50,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			? createAudioSource({ id: 'guide-recording', frameCount: guidePcm.length, sampleRate: SAMPLE_RATE, channelCount: 1 }) : null;
 		if (guide) {
 			const guides = createFixtureArray(128, (index) => createAudioClip({
-				id: `guide-${String(index)}`, sourceId: guide.id, anchor: 'musical',
+				id: `guide-${index}`, sourceId: guide.id, anchor: 'musical',
 				musicalStartBeat: { num: index, den: 128 }, durationFrames: guidePcm.length,
 			}));
 			const writer = await sender.beginSourceWrite(guide.storageKey, guide);
@@ -80,7 +80,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			}, { source, sequence, projectSampleRate: SAMPLE_RATE });
 			const alternateClips = [clip];
 			if (variant === 'overlapping-secondary') for (let index = 1; index <= 128; index += 1) {
-				alternateClips.push(createVideoClip({ id: `other-picture-${String(index)}`, sourceId: source.id, sequenceId: sequence.id,
+				alternateClips.push(createVideoClip({ id: `other-picture-${index}`, sourceId: source.id, sequenceId: sequence.id,
 					sequenceStartFrame: index * 8, sequenceFrameCount: 8, sourceInFrame: 0, sourceFrameCount: source.sourceFrameCount,
 				}, { source, sequence, projectSampleRate: SAMPLE_RATE }));
 			}
@@ -93,7 +93,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		}
 		const folders = [
 			{ id: 'programme-folder', name: 'Selected picture' },
-			...createFixtureArray(31, (index) => ({ id: `review-folder-${String(index)}`, name: `Review ${String(index + 1)}` })),
+			...createFixtureArray(31, (index) => ({ id: `review-folder-${index}`, name: `Review ${index + 1}` })),
 		];
 		const hierarchy = sequences.map(sequence => sequence.id === main.id ? { ...sequence, trackNodes: [
 			{ kind: 'folder' as const, id: 'programme-folder', parentFolderId: null },
@@ -239,7 +239,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			Object.assign(alternate, { name: replacementName });
 			assert.throws(() => strategy.createPlan(planRequest), /diverge|stale|snapshot/u);
 		}
-		assert.equal(planClipFreezes, 0, `${String(clips.length)} fresh plan clips need no second freeze pass`);
+		assert.equal(planClipFreezes, 0, `${clips.length} fresh plan clips need no second freeze pass`);
 		assert.equal(coordinateReprojections, 0, 'the freshly resolved coordinates should be reused through the plan');
 		assert.equal(folderProjectionReads, folders.length, 'canonical proof and plan share one folder projection');
 	});

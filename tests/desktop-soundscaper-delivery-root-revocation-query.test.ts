@@ -38,7 +38,7 @@ test('revoking a native destination reads only jobs it can still change', async 
 		const job = await enqueue();
 		const winner = await service.claimNext(current, job.jobId);
 		assert.ok(winner);
-		const fileName = `master-${String(index)}.wav`;
+		const fileName = `master-${index}.wav`;
 		const bytes = Uint8Array.of(index, 2, 3, 4);
 		const stage = await service.beginWrite({ claimId: winner.claimId, fileName, size: bytes.length });
 		await service.writeChunk({ writeId: stage.writeId, offset: 0, bytes });
@@ -106,7 +106,7 @@ test('revoking a native destination reads only jobs it can still change', async 
 		assert.equal(await service.revokeRoot(grantId), true);
 		assert.equal(await service.revokeRoot(grantId), false);
 	} finally { selection.mock.restore(); attempts.mock.restore(); }
-	context.diagnostic(`Queue payload bytes returned during revocation: ${String(selectedPayloadBytes)}`);
+	context.diagnostic(`Queue payload bytes returned during revocation: ${selectedPayloadBytes}`);
 	assert.equal(terminalBytes, 0);
 	assert.equal(selectedPayloadBytes, 0);
 	assert.deepEqual(new Set(selected), new Set(affected));

@@ -20,13 +20,13 @@ void test('snapshot source rebinding scans the shared archive media once in orig
 	const second = createAudioSource({ id: 'snapshot-second', channelCount: 1, frameCount: 96, sampleRate: 48_000 });
 	const spare = createAudioSource({ id: 'snapshot-spare', channelCount: 1, frameCount: 96, sampleRate: 48_000 });
 	const clips = [second, first].map((source, index) => createAudioClip({
-		id: `clip-${String(index)}`, sourceId: source.id, durationFrames: 96, timelineStartFrame: index * 96,
+		id: `clip-${index}`, sourceId: source.id, durationFrames: 96, timelineStartFrame: index * 96,
 	}));
 	const tracks = [createAudioTrack({ id: 'voice', clipIds: clips.map(clip => clip.id) })];
 	const project = createSoundscaperProject({ id: 'archive-snapshot-rebind', now, sources: [first, spare, second], clips, tracks });
 	const snapshots = Array.from({ length: 8 }, (_, index) => {
 		const snapshot = captureSessionSnapshot(project,
-			{ id: `snapshot-${String(index)}`, name: `Take ${String(index)}`, createdAt: now }, [second.id, first.id]);
+			{ id: `snapshot-${index}`, name: `Take ${index}`, createdAt: now }, [second.id, first.id]);
 		return index === 0 ? { ...snapshot, sourceIds: ['retained-second', first.id],
 			sourceBindings: { 'retained-second': second.id } } : snapshot;
 	});
@@ -63,7 +63,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
 	const held = Float32Array.of(0.5, -0.25, 0, 0.25);
 	const sources = Array.from({ length: 64 }, (_, index) => createAudioSource({
-		id: `archive-source-${String(index)}`, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
+		id: `archive-source-${index}`, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
 	}));
 	const clips = sources.map(({ id }, index) => createAudioClip({
 		id: `clip-${id}`, sourceId: id, durationFrames: pcm.length, timelineStartFrame: index * pcm.length,
@@ -75,7 +75,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 	for (let index = 0; index < 8; index += 1) {
 		saved = applySoundscaperProjectCommand(saved, {
 			type: 'project/snapshot-create',
-			id: `archive-snapshot-${String(index)}`, name: `Take ${String(index)}`, createdAt: now,
+			id: `archive-snapshot-${index}`, name: `Take ${index}`, createdAt: now,
 		}, { now });
 	}
 	const untouchedIds = ids.slice(1);
@@ -161,7 +161,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 		assert.deepEqual(recalled.clips.map(({ sourceId }) => sourceId), untouchedIds);
 		assert.deepEqual(cleanScans, [ids.length], 'an exact Open checks source identities only for its root project');
 		assert.deepEqual(visited, Array<number>(snapshots.length).fill(1), 'the unaffected arrangement needs no Freeze rebinding');
-		context.diagnostic(`${String(archiveLookups)} shared archive source lookups across eight remapped snapshots`);
+		context.diagnostic(`${archiveLookups} shared archive source lookups across eight remapped snapshots`);
 		assert.equal(archiveLookups, ids.length * 8);
 	} finally {
 		probe.mock.restore();

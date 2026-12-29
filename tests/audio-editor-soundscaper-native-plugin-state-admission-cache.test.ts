@@ -10,7 +10,7 @@ void test('native plug-in state already admitted by the project keeps its detach
 	const sha256 = 'a'.repeat(64);
 	const body = { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: 4, sha256 };
 	const input = createFixtureArray(64, (index) => ({
-		instanceId: `channel-insert-${String(index)}`, format: 'clap', stablePluginId: 'org.example.dynamics',
+		instanceId: `channel-insert-${index}`, format: 'clap', stablePluginId: 'org.example.dynamics',
 		binarySha256: 'b'.repeat(64), stateBody: body, enabled: true, bypassed: false, continuity: 'live', latencySamples: index,
 	}));
 	const project = createSoundscaperProject({ id: 'admitted-native-states', nativePluginStates: input });

@@ -32,8 +32,8 @@ test('desktop recovery reads retained SQLite snapshots independently of missing 
 		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0)`);
 	for (const [revision, document] of [good, damaged].entries()) {
-		insert.run(original.id, revision, createHash('sha256').update(document).digest('hex'), `entry-${String(revision)}`,
-			`nonexistent-${String(revision)}.json`, Buffer.byteLength(document), document);
+		insert.run(original.id, revision, createHash('sha256').update(document).digest('hex'), `entry-${revision}`,
+			`nonexistent-${revision}.json`, Buffer.byteLength(document), document);
 	}
 	const candidates = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id);
 	assert.deepEqual(candidates.map(({ revision }) => revision), [1, 0]);
@@ -56,7 +56,7 @@ test('desktop recovery reports a malformed latest JSON without hiding the earlie
 		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0)`);
 	for (const [revision, document] of [JSON.stringify(original), '{broken'].entries()) {
-		insert.run(original.id, revision, 'a'.repeat(64), `entry-${String(revision)}`, `missing-${String(revision)}.json`, document.length, document);
+		insert.run(original.id, revision, 'a'.repeat(64), `entry-${revision}`, `missing-${revision}.json`, document.length, document);
 	}
 	const candidates = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id);
 	assert.equal(candidates[0]!.project, null);
@@ -81,11 +81,11 @@ test('desktop recovery lists only the latest document of each project and inspec
 	for (const id of ids) {
 		const original = createSoundscaperProject({ id });
 		for (const revision of [1, 2, 3]) {
-			const title = `${id} cut ${String(revision)}`;
+			const title = `${id} cut ${revision}`;
 			const document = JSON.stringify({ ...original, title, revision });
 			documents.set(document, { id, title, revision });
 			insert.run(id, revision, createHash('sha256').update(document).digest('hex'), id,
-				`${id}-${String(revision)}.json`, Buffer.byteLength(document), document);
+				`${id}-${revision}.json`, Buffer.byteLength(document), document);
 		}
 	}
 	const parse = JSON.parse;
@@ -146,7 +146,7 @@ test('one historical Recovery selection respects the same bounded revision order
 		const revision = 2 * index;
 		const document = JSON.stringify({ ...project, revision });
 		insert.run(projectId, revision, createHash('sha256').update(document).digest('hex'),
-			`history-entry-${String(index)}`, `history-${String(index)}.json`, Buffer.byteLength(document), document);
+			`history-entry-${index}`, `history-${index}.json`, Buffer.byteLength(document), document);
 	}
 	const selected = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!;
 	const inspect = () => main.readProjectRecoveryCandidates(projectId);
@@ -181,7 +181,7 @@ test('desktop Recovery isolates SQLite revisions outside the exact selection ran
 	const beyond = BigInt(highest) + 1n;
 	const retain = (source: typeof project, revision: number | bigint) => {
 		const document = JSON.stringify({ ...source, revision: typeof revision === 'number' ? revision : null });
-		const id = `${source.id}-${String(revision)}`;
+		const id = `${source.id}-${revision}`;
 		insert.run(source.id, revision, createHash('sha256').update(document).digest('hex'), id, `${id}.json`,
 			Buffer.byteLength(document), document);
 	};
@@ -233,8 +233,8 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 		{ projectId: original.id, revision: updated.revision });
 	const list = () => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!(owner);
 	const inspectable = [
-		{ key: `desktop:${original.id}:${String(updated.revision)}`, kind: 'revision', revision: updated.revision, project: updated },
-		{ key: `desktop:${original.id}:${String(original.revision)}`, kind: 'revision', revision: original.revision, project: original },
+		{ key: `desktop:${original.id}:${updated.revision}`, kind: 'revision', revision: updated.revision, project: updated },
+		{ key: `desktop:${original.id}:${original.revision}`, kind: 'revision', revision: original.revision, project: original },
 	];
 	const healthy = [{ ...inspectable[0], kind: 'current' }, inspectable[1]];
 	assert.deepEqual(inspect(), healthy);
@@ -288,12 +288,12 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 	assert.deepEqual(selectLatest(), healthy[0]);
 	assert.deepEqual(await session.readProjectBundle(original.id), latest);
 
-	database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1)}`);
+	database.exec(`PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1}`);
 	try {
 		assert.throws(inspect, /database identity is invalid/u);
 		assert.throws(selectLatest, /database identity is invalid/u);
 	}
-	finally { database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION)}`); }
+	finally { database.exec(`PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION}`); }
 	database.exec('ALTER TABLE library_metadata RENAME TO unavailable_catalog');
 	try { assert.throws(inspect, /no such table/u); }
 	finally { database.exec('ALTER TABLE unavailable_catalog RENAME TO library_metadata'); }
@@ -378,7 +378,7 @@ test('desktop Recovery lists healthy and addressable damaged projects beside una
 	const healthySummary = { id: healthy.id, title: healthy.title, revision: healthy.revision };
 	assert.deepEqual(list(owner), [healthySummary]);
 	const healthyRevision = read(owner, healthy.id);
-	assert.deepEqual(healthyRevision, [{ key: `desktop:${healthy.id}:${String(healthy.revision)}`,
+	assert.deepEqual(healthyRevision, [{ key: `desktop:${healthy.id}:${healthy.revision}`,
 		kind: 'current', revision: healthy.revision, project: healthy }]);
 
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
@@ -396,7 +396,7 @@ test('desktop Recovery lists healthy and addressable damaged projects beside una
 
 	const unreadableKeys = ['\u2003', 'é'.repeat(2_049)];
 	for (const [index, key] of unreadableKeys.entries()) {
-		insert.run(key, saved.project.sha256, `bad-entry-${String(index)}`, `unaddressable-${String(index)}.json`,
+		insert.run(key, saved.project.sha256, `bad-entry-${index}`, `unaddressable-${index}.json`,
 			saved.project.byteLength, saved.document);
 		assert.throws(() => read(owner, key), /project identity is invalid/u);
 	}
@@ -422,7 +422,7 @@ test('desktop Recovery bounds the list by addressable summaries and stops before
 	const ids = Array.from({ length: limit + 1 }, (_, index) => `retained-${String(index).padStart(4, '0')}`);
 	const inaccessible = ['', ' ', '\u2003'];
 	for (const [index, id] of [...inaccessible, ...ids].entries()) {
-		insert.run(id, sha256, `entry-${String(index)}`, `file-${String(index)}.json`, Buffer.byteLength(document), document);
+		insert.run(id, sha256, `entry-${index}`, `file-${index}.json`, Buffer.byteLength(document), document);
 	}
 	const parse = context.mock.method(JSON, 'parse');
 	const summaries = listSoundscaperDesktopProjectRecoverySummaries(database);
@@ -440,7 +440,7 @@ test('desktop Recovery reuses titles only for exact latest saved documents', asy
 	let metadataRevision = 0;
 	for (let index = 0; index < 8; index++) {
 		const project = createSoundscaperProject({
-			id: `retained-studio-${String(index)}`, title: `Saved title ${String(index)}`,
+			id: `retained-studio-${index}`, title: `Saved title ${index}`,
 			metadata: { comments: '音形.wav · '.repeat(8_192) },
 		});
 		const publicationId = index.toString(16).padStart(48, 'a');

@@ -177,6 +177,6 @@ function freezeTree<Document extends object>(document: Document): Readonly<Docum
 
 function addMacroSteps(opened: SoundscaperProjectHistory): SoundscaperProjectHistory {
 	let current = opened;
-	for (let index = 0; index < LIMIT + 2; index += 1) current = commit(current, `macro-${String(index)}`);
+	for (let index = 0; index < LIMIT + 2; index += 1) current = commit(current, `macro-${index}`);
 	return current;
 }

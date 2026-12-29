@@ -60,8 +60,8 @@ test('desktop startup reuses validated plug-in states when only named snapshots 
 		const source = main.openSession(handshake)
 		let document = project('native-snapshot-history', 0, retained)
 		for (let index = 0; index < 16; index += 1) {
-			document = applySoundscaperProjectCommand(document, { type: 'project/snapshot-create', id: `take-${String(index)}`,
-				name: `Saved Take ${String(index)}`, createdAt: '2026-12-01T10:00:00.000Z' })
+			document = applySoundscaperProjectCommand(document, { type: 'project/snapshot-create', id: `take-${index}`,
+				name: `Saved Take ${index}`, createdAt: '2026-12-01T10:00:00.000Z' })
 		}
 		document = applySoundscaperProjectCommand(document, { type: 'native-plugin-state/remove', instanceId: 'native-instance-1' })
 		assert.deepEqual(document.nativePluginStates, [])
@@ -209,9 +209,9 @@ test('native plug-in state persistence rolls back an interrupted insert and refu
 
 	const refused = Uint8Array.of(10, 11)
 	const refusedSha256 = createHash('sha256').update(refused).digest('hex')
-	database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1)}`)
+	database.exec(`PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1}`)
 	try { assert.throws(() => main.persistNativePluginState(refused), /database identity is invalid/u) }
-	finally { database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION)}`) }
+	finally { database.exec(`PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION}`) }
 	assert.equal(stored.get(refusedSha256), undefined)
 
 	elapse()
@@ -469,8 +469,8 @@ function insertRevision(
 		projectValue.id,
 		projectValue.revision,
 		String(projectValue.revision).padStart(64, '0'),
-		`entry-${String(projectValue.revision)}`,
-		`${String(projectValue.revision)}.json`,
+		`entry-${projectValue.revision}`,
+		`${projectValue.revision}.json`,
 		Buffer.byteLength(document),
 		document,
 	)

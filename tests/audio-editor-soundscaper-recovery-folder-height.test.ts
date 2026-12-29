@@ -93,7 +93,7 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'missing-collapse',
 			assert.deepEqual(presentationReports, []);
 			return;
 		}
-		assert.equal(rendered[30], expected[30], `Scratch voice frame 30 after recovery was ${String(rendered[30])}, expected ${String(expected[30])}`);
+		assert.equal(rendered[30], expected[30], `Scratch voice frame 30 after recovery was ${rendered[30]}, expected ${expected[30]}`);
 		assert.deepEqual(rendered, expected);
 		const repairs = damage === 'folder-height' ? { height: TRACK_FOLDER_V12_DEFAULTS.height }
 			: damage === 'missing-collapse' || damage === 'invalid-collapse' ? { collapsed: TRACK_FOLDER_V12_DEFAULTS.collapsed } : {};

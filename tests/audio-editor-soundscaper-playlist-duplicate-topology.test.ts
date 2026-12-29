@@ -27,7 +27,7 @@ void test('Duplicate current playlist preserves the reopened mix without rescann
 			params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } })] });
 	const keyClip = createAudioClip({ id: 'detector', sourceId: detector.id, durationFrames: FRAMES });
 	const guides = createFixtureArray(64, (index) => {
-		const id = `guide-${String(index)}`;
+		const id = `guide-${index}`;
 		const clip = createAudioClip({ id: `${id}-clip`, sourceId: guide.id, timelineStartFrame: FRAMES + index * GUIDE_FRAMES,
 			durationFrames: GUIDE_FRAMES });
 		return { clip, track: createAudioTrack({ id, clipIds: [clip.id] }) };

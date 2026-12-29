@@ -27,6 +27,6 @@ test('one POSIX staged I/O and cross-platform identity authority preserves offse
 	assert.equal(compilation.status, 0, compilation.stderr || compilation.stdout);
 	const file = join(directory, 'stage.bin');
 	const executed = spawnSync(executable, [file], { cwd: ROOT, encoding: 'utf8' });
-	assert.equal(executed.status, 0, executed.stderr || `fixture exited ${String(executed.status)}`);
+	assert.equal(executed.status, 0, executed.stderr || `fixture exited ${executed.status}`);
 	assert.deepEqual(await readFile(file), Buffer.from([0, 0, 0, 0x11, 0x22, 0x33, 0x44]));
 });

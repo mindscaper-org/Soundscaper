@@ -50,7 +50,7 @@ test('ordinary delivery reuses the destination grant query while reading live gr
 				const current = authority(request);
 				const claim = await service.claimNext(current, queued.jobId);
 				assert.ok(claim);
-				const fileName = `master-${String(index)}.wav`;
+				const fileName = `master-${index}.wav`;
 				const bytes = Uint8Array.of(index, 2, 3, 4);
 				const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: bytes.byteLength });
 				await service.writeChunk({ writeId, offset: 0, bytes });
@@ -64,7 +64,7 @@ test('ordinary delivery reuses the destination grant query while reading live gr
 			assert.equal((await readdir(outputDirectories[0]!)).length, 3);
 			assert.equal((await readdir(outputDirectories[1]!)).length, 3);
 			assert.ok(reads >= 6 * 4, 'both grants are read at live claim, stage, and publication boundaries');
-			assert.equal(preparations, 0, `one warm statement serves ${String(reads)} live grant reads`);
+			assert.equal(preparations, 0, `one warm statement serves ${reads} live grant reads`);
 		} finally {
 			reading.mock.restore();
 			preparation.mock.restore();

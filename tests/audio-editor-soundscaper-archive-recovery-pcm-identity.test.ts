@@ -98,7 +98,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 		});
 		try { assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(recipient, reopened), new Set(expected.map(({ id }) => id))); }
 		finally { globalThis.DataView = dataView; }
-		if (damage === 'unrelated-track') assert.ok(packetHeaders <= 4, `${String(packetHeaders)} four-byte header views created`);
+		if (damage === 'unrelated-track') assert.ok(packetHeaders <= 4, `${packetHeaders} four-byte header views created`);
 		for (const source of expected) {
 			const chunks: (readonly Float32Array[])[] = [];
 			for await (const { channels } of recipient.readSourceChunks(source.storageKey)) chunks.push(channels);
@@ -108,7 +108,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 			reasonCode === 'media-unavailable' || reasonCode === 'clip-media-unavailable');
 		const slot = sources.findIndex(({ id }) => id === damage);
 		assert.deepEqual(omissions?.map(({ path, reasonCode }: ProjectRecoveryChange) => [path, reasonCode]), slot < 0 ? [] : [
-			[`sources[${String(slot)}]`, 'media-unavailable'], [`clips[${String(slot)}]`, 'clip-media-unavailable'],
+			[`sources[${slot}]`, 'media-unavailable'], [`clips[${slot}]`, 'clip-media-unavailable'],
 		]);
 		if (slot >= 0) assert.equal(await recipient.getSourceMetadata(damage), null);
 	});

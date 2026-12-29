@@ -116,7 +116,7 @@ void test('recalling an audio playlist measures the replacement width only for i
 	const stereoSource = createAudioSource({ id: 'guide-source', frameCount: 48, channelCount: 2 });
 	const voiceClip = createAudioClip({ id: 'voice-line', sourceId: voiceSource.id, durationFrames: 48 });
 	const guides = createFixtureArray(64, (index) => {
-		const id = `guide-${String(index)}`;
+		const id = `guide-${index}`;
 		const clip = createAudioClip({ id: `${id}-clip`, sourceId: stereoSource.id, durationFrames: 48 });
 		return { clip, track: createAudioTrack({ id, clipIds: [clip.id] }) };
 	});

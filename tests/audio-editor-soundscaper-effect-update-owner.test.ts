@@ -24,7 +24,7 @@ void test('reopened rack effect replacement checks automation descriptors only o
 	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: FRAMES });
 	const filter = createEffect('highpass', { id: 'shared-filter', params: { frequency: 6_000, q: 1 } });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [dialogueClip.id], effectsActive: true, effects: [filter] });
-	const guides = createFixtureArray(32, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const guides = createFixtureArray(32, (index) => createAudioTrack({ id: `guide-track-${index}`,
 		clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false, effects: [filter] }));
 	const lane = (trackId: string, value: number) => ({
 		id: `${trackId}:cutoff`, timebase: 'absolute-samples',

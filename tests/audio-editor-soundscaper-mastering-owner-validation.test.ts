@@ -24,16 +24,16 @@ void test('repeated WAV delivery keeps the mastering order without indexing unre
 	const clip = createAudioClip({ id: 'album-source', sourceId: source.id, durationFrames: pcm.length });
 	const track = createAudioTrack({ id: 'programme', clipIds: [clip.id] });
 	const sequenceId = 'original-clock';
-	const alternateTimelines = createFixtureArray(128, (index) => ({ id: `alternate-timeline-${String(index)}`, trackIds: [] }));
+	const alternateTimelines = createFixtureArray(128, (index) => ({ id: `alternate-timeline-${index}`, trackIds: [] }));
 	const unrelatedTimelineIds = new Set(alternateTimelines.map(({ id }) => id));
 	const timelineAnnotations = ['part-a', 'part-b'].map((id, index) => ({
 		id, kind: 'region', anchor: 'sample', sequenceId, name: id, color: 'auto', batchId: null, opaqueExtensions: {},
 		startFrame: index * REGION_FRAMES, endFrame: (index + 1) * REGION_FRAMES,
 	}));
 	const entries = createFixtureArray(ORDER_ENTRIES, (index) => ({
-		id: `track-${String(index)}`, annotationId: index % 2 === 0 ? 'part-b' : 'part-a',
-		title: `Master ${String(index + 1)}`, gapBeforeFrames: 2,
-		metadata: { recordingCode: `SOUND-${String(index + 1)}`, producer: 'Programme' },
+		id: `track-${index}`, annotationId: index % 2 === 0 ? 'part-b' : 'part-a',
+		title: `Master ${index + 1}`, gapBeforeFrames: 2,
+		metadata: { recordingCode: `SOUND-${index + 1}`, producer: 'Programme' },
 	}));
 	const add = Set.prototype.add;
 	let normalizedEntryIds = 0;
@@ -92,7 +92,7 @@ void test('repeated WAV delivery keeps the mastering order without indexing unre
 		}
 	} finally { observed.mock.restore(); }
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'stored signed-zero programme');
-	context.diagnostic(`${String(unrelatedIndexEntries)} unrelated timeline index entries across two mastering WAV deliveries`);
+	context.diagnostic(`${unrelatedIndexEntries} unrelated timeline index entries across two mastering WAV deliveries`);
 	assert.equal(unrelatedIndexEntries, 0);
 	assert.equal(normalizedEntryIds, ORDER_ENTRIES, 'initial project validation reuses the newly admitted immutable mastering order');
 });

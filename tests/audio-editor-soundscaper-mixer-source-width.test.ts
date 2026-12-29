@@ -57,9 +57,9 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	const voiceClip = createAudioClip({ id: 'voice-line', sourceId: source.id, durationFrames: frames });
 	const voice = createAudioTrack({ id: 'dialogue', clipIds: [voiceClip.id] });
 	const guides = createFixtureArray(32, (index) => {
-		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guideSource.id,
+		const clip = createAudioClip({ id: `guide-clip-${index}`, sourceId: guideSource.id,
 			timelineStartFrame: (index + 1) * frames, durationFrames: frames });
-		return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
+		return { clip, track: createAudioTrack({ id: `guide-track-${index}`, clipIds: [clip.id] }) };
 	});
 	const base = createSoundscaperProject({ id: 'reopened-route-width', sampleRate: rate, sources: [source, guideSource],
 		metadata: { comments: 'Recorder note. '.repeat(2_000) },

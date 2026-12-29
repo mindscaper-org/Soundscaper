@@ -20,11 +20,11 @@ void test('a mixer gain gesture on reopened audio shares track widths across the
 	const voice = createAudioSource({ id: 'mixer-voice-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const guide = createAudioSource({ id: 'mixer-guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voice.id, durationFrames: FRAMES });
-	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `mixer-guide-clip-${String(index)}`,
+	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `mixer-guide-clip-${index}`,
 		sourceId: guide.id, timelineStartFrame: GUIDE_START + index * FRAMES, durationFrames: FRAMES,
 	}));
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
-	const guideTracks = guideClips.map((clip, index) => createAudioTrack({ id: `mixer-guide-${String(index)}`, clipIds: [clip.id] }));
+	const guideTracks = guideClips.map((clip, index) => createAudioTrack({ id: `mixer-guide-${index}`, clipIds: [clip.id] }));
 	const base = createSoundscaperProject({ id: 'mixer-fader-width-scope', sampleRate: RATE,
 		sources: [voice, guide], clips: [voiceClip, ...guideClips], tracks: [voiceTrack, ...guideTracks],
 	});

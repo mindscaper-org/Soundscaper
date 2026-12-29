@@ -382,7 +382,7 @@ function rendererFixture(options: Readonly<{
 		} }),
 		listNativePlugins: async () => ({ entries: [] }),
 		openNativeAudioSession: async (request: NativeAudioSessionOpenRequestV1) => {
-			const sessionId = `audio-session-${String(++audioSequence)}`;
+			const sessionId = `audio-session-${++audioSequence}`;
 			audio.add(sessionId);
 			audioRequests.set(sessionId, request);
 			return { status: 'opened' as const, sessionId, backend: request.candidates[0].backend,
@@ -463,7 +463,7 @@ function rendererFixture(options: Readonly<{
 				add: (request: Readonly<Record<string, unknown>>) => {
 					const options = request.options as Readonly<Record<string, unknown>>;
 					project.tracks[0]!.effects.push({
-						id: `effect-${String(project.tracks[0]!.effects.length + 1)}`,
+						id: `effect-${project.tracks[0]!.effects.length + 1}`,
 						type: request.type, enabled: options.enabled, bypassed: options.bypassed,
 						params: options.params, context: options.context,
 					});
@@ -481,7 +481,7 @@ function rendererFixture(options: Readonly<{
 				}>) => {
 					bindingCommits.push(request);
 					const effectId = typeof request.effect.id === 'string'
-						? request.effect.id : `effect-${String(project.tracks[0]!.effects.length + 1)}`;
+						? request.effect.id : `effect-${project.tracks[0]!.effects.length + 1}`;
 					const effect = { id: effectId, type: 'native-plugin', ...request.effect };
 					const effects = project.tracks[0]!.effects;
 					if (request.operation === 'author') effects.push(effect);

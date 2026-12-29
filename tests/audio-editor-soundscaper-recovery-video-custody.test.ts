@@ -408,7 +408,7 @@ void test('File Recover Project rechecks each viable timing body and skips a dis
 	const withReplacement = await inspectSoundscaperProjectRecovery(store, project.id).finally(() => { replace.mock.restore(); });
 	assert.deepEqual(withReplacement.candidates.slice(0, 3).map(({ status }) => status), ['usable', 'repairable', 'usable']);
 	assert.ok(withReplacement.candidates[1]?.changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
-	context.diagnostic(`${String(decodedClocks)} timing indices decoded from ${String(reads)} fresh historical body reads`);
+	context.diagnostic(`${decodedClocks} timing indices decoded from ${reads} fresh historical body reads`);
 	assert.equal(decodedClocks, 1);
 });
 
@@ -441,7 +441,7 @@ void test('recovery checks a previously decoded timing asset in bounded reads', 
 	});
 	try { assert.equal(await available(), true); }
 	finally { reads.mock.restore(); }
-	context.diagnostic(`Largest repeat read: ${String(Math.max(...lengths))} of ${String(timing.reference.byteLength)} timing bytes`);
+	context.diagnostic(`Largest repeat read: ${Math.max(...lengths)} of ${timing.reference.byteLength} timing bytes`);
 	assert.deepEqual(lengths, [chunkBytes, chunkBytes, timing.reference.byteLength - 2 * chunkBytes]);
 	const changed = Uint8Array.from(timing.bytes);
 	changed[changed.length - 1] = changed[changed.length - 1]! ^ 1;
@@ -462,7 +462,7 @@ void test('retained revisions reuse a verified clock shared by distinct managed 
 		const timing = createVideoTimingAssetPublication(contentSha256, {
 			timescale: 30_000, presentationTicks: [0n, 1_000n, 2_000n], finalFrameDurationTicks: 1_000n,
 		});
-		const source = createVideoSource({ id: `camera-${String(revision)}`, mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
+		const source = createVideoSource({ id: `camera-${revision}`, mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
 			sampleFrameCount: 4_800, sourceFrameCount: 3, frameRate: CAMERA_RATE, contentSha256,
 			timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } });
 		const sequence = { id: 'programme', rate: CAMERA_RATE, trackIds: ['picture-track'] };

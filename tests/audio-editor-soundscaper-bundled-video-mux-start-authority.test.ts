@@ -188,7 +188,7 @@ void test('bundled video updates finalized movie metadata without copying it int
 		assert.deepEqual((await new EncodedPacketSink(video).getFirstPacket())?.data, originalPacket);
 		assert.deepEqual(await audioPackets(reopened), await audioPackets(original));
 	} finally { reopened.dispose(); original.dispose(); }
-	context.diagnostic(`${String(copiedMetadataBytes)} bytes copied into a metadata Blob and ${String(metadataReads)} header reads from it`);
+	context.diagnostic(`${copiedMetadataBytes} bytes copied into a metadata Blob and ${metadataReads} header reads from it`);
 	assert.deepEqual({ copiedMetadataBytes, metadataReads }, { copiedMetadataBytes: 0, metadataReads: 0 });
 });
 

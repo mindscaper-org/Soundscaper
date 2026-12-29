@@ -106,6 +106,6 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 			slots.length === 1 ? 708_000 : slots.length === 2 ? 684_000 : 648_000);
 		const damagedField = damage === 'invalid-final-numerator' ? 'numerator' : 'denominator';
 		assert.deepEqual(removedMeters.map(({ path, reasonCode }) => [path, reasonCode]), slots.map(slot =>
-			[`signatureMap.events[${String(slot)}].${damagedField}`, 'data-reset']));
+			[`signatureMap.events[${slot}].${damagedField}`, 'data-reset']));
 	});
 }

@@ -24,7 +24,7 @@ void test('Copy of reopened take comps reuses the admitted take rows to verify s
 	const destination = createAudioTrack({ id: 'paste-destination' });
 	const sources = ['take-a', 'take-b'].map(id => createAudioSource({ id, sampleRate: RATE, channelCount: 1, frameCount: 128 }));
 	const takeGroups = createFixtureArray(COUNT, (index) => {
-		const id = `comp-${String(index)}`;
+		const id = `comp-${index}`;
 		const lanes = [`${id}-a`, `${id}-b`];
 		const startSample = index * WINDOW;
 		const endSample = startSample + WINDOW;

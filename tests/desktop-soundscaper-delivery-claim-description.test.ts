@@ -67,8 +67,8 @@ test('a native delivery claim reuses its exact verified description from the que
 	assert.equal(finished.state, 'completed');
 	assert.equal(finished.planFingerprint, description.planFingerprint);
 	assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
-	context.diagnostic(`Parsed claim bytes: ${String(counts.description * Buffer.byteLength(original) + counts.plan * Buffer.byteLength(description.planPayload))}`);
+	context.diagnostic(`Parsed claim bytes: ${counts.description * Buffer.byteLength(original) + counts.plan * Buffer.byteLength(description.planPayload)}`);
 	assert.deepEqual(counts, { description: 0, plan: 3 });
-	context.diagnostic(`Delivery completion parsed ${String(completion.description)} descriptions and ${String(completion.plan)} plans`);
+	context.diagnostic(`Delivery completion parsed ${completion.description} descriptions and ${completion.plan} plans`);
 	assert.deepEqual(completion, { description: 0, plan: 4 });
 });

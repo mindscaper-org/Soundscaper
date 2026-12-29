@@ -114,7 +114,7 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 		assert.ok(delivered.has('cart'), 'The BWF must still contain the verified CART metadata');
 		assert.deepEqual(delivered.get('cart'), goldenCart);
 		assert.deepEqual(reopened.metadata.cart, expectedProject.metadata.cart);
-		const repairedPaths = clearedInventory ? ['metadata.cart.postTimers'] : removed.map(slot => `metadata.cart.postTimers[${String(slot)}]`);
+		const repairedPaths = clearedInventory ? ['metadata.cart.postTimers'] : removed.map(slot => `metadata.cart.postTimers[${slot}]`);
 		assert.deepEqual(timerRepairs.map(({ path, reasonCode }) => [path, reasonCode]), repairedPaths.map(path => [path, 'data-reset']));
 	});
 }

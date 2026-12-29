@@ -31,11 +31,11 @@ for (const damage of ['unrelated-metadata', 'conflicting-body'] as const) {
 		const source = createAudioSource({ id: 'authored-dialogue', frameCount: FRAMES, sampleRate: RATE, channelCount: 1, contentSha256: digest(live) });
 		const groups = createFixtureArray(TRACKS, (index) => {
 			const pcm = live.map(sample => sample * (index + 1) / 32);
-			const derived = createAudioSource({ id: `verified-freeze-${String(index)}`, frameCount: FRAMES, sampleRate: RATE,
+			const derived = createAudioSource({ id: `verified-freeze-${index}`, frameCount: FRAMES, sampleRate: RATE,
 				channelCount: 1, contentSha256: digest(pcm) });
-			const clip = createAudioClip({ id: `dialogue-${String(index)}`, sourceId: source.id, durationFrames: FRAMES,
+			const clip = createAudioClip({ id: `dialogue-${index}`, sourceId: source.id, durationFrames: FRAMES,
 				timelineStartFrame: index * FRAMES });
-			return { pcm, derived, clip, track: createAudioTrack({ id: `track-${String(index)}`, clipIds: [clip.id] }) };
+			return { pcm, derived, clip, track: createAudioTrack({ id: `track-${index}`, clipIds: [clip.id] }) };
 		});
 		for (const { descriptor, pcm } of [{ descriptor: source, pcm: live }, ...groups.map(({ derived, pcm }) => ({ descriptor: derived, pcm }))]) {
 			const writer = await sender.beginSourceWrite(descriptor.storageKey, descriptor);
@@ -93,8 +93,8 @@ for (const damage of ['unrelated-metadata', 'conflicting-body'] as const) {
 		}
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
 		assert.deepEqual(changes.filter(({ path }) => path.endsWith('.audioFreeze')).map(({ path }) => path),
-			damage === 'conflicting-body' ? [`tracks[${String(DAMAGED_TRACK)}].audioFreeze`] : []);
-		context.diagnostic(`${String(partialFreezeClones)} cloned drafts with a partial Freeze inventory`);
+			damage === 'conflicting-body' ? [`tracks[${DAMAGED_TRACK}].audioFreeze`] : []);
+		context.diagnostic(`${partialFreezeClones} cloned drafts with a partial Freeze inventory`);
 		assert.ok(partialFreezeClones <= (damage === 'conflicting-body' ? 8 : 0));
 	});
 }

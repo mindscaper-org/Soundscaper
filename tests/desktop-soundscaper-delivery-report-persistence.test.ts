@@ -173,9 +173,9 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	const { grantId } = await service.authorizeRoot(root);
 	const items = createFixtureArray(24, (index) => {
 		const batchId = 'album-masters';
-		const memberId = `track-${String(index)}`;
+		const memberId = `track-${index}`;
 		const presetId = 'wave-master';
-		const label = `Track ${String(index + 1)}`;
+		const label = `Track ${index + 1}`;
 		const target = { kind: 'project' } as const;
 		const mode = 'mix' as const;
 		const settings = { format: 'wav', programmeNotes: `${memberId} checked ${'x'.repeat(32 * 1_024)}` };
@@ -231,10 +231,10 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	} finally { releaseProject.resolve(); }
 	const summaries = await enqueued.finally(() => { observe.mock.restore(); observeInsert.mock.restore(); });
 	assert.deepEqual({ descriptionParses, planParses }, { descriptionParses: 0, planParses: 4 * items.length });
-	context.diagnostic(`Persisted plan and batch bytes returned with new queue rows: ${String(returnedBytes)}`);
+	context.diagnostic(`Persisted plan and batch bytes returned with new queue rows: ${returnedBytes}`);
 	assert.equal(returnedBytes, 0);
 	const summaryBytes = [...descriptions, ...plans].reduce((size, text) => size + Buffer.byteLength(text), 0);
-	context.diagnostic(`Enqueue summaries reuse admitted descriptions and plans covering ${String(summaryBytes)} JSON bytes`);
+	context.diagnostic(`Enqueue summaries reuse admitted descriptions and plans covering ${summaryBytes} JSON bytes`);
 	assert.deepEqual(summaries.map(({ batchId, batchMember }) => ({ batchId, member: batchMember })), expected);
 	const list = () => service.list({ currentProjectIdentity: projectIdentity }).entries;
 	const queued = summaries.map(summary => ({ ...summary, state: 'queued' }));
@@ -253,7 +253,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	try {
 		for (let refresh = 0; refresh < 6; refresh++) assert.deepEqual(list(), queued);
 	} finally { memberObserver.mock.restore(); }
-	assert.equal(memberParses, 0, `warm queue refreshes reparsed ${String(parsedBytes)} batch member bytes`);
+	assert.equal(memberParses, 0, `warm queue refreshes reparsed ${parsedBytes} batch member bytes`);
 
 	const firstJob = summaries[0]!;
 	const settings = list()[0]?.batchMember?.settings;
@@ -417,7 +417,7 @@ test('Main queue refresh reuses sealed reports while persisted text stays identi
 	try {
 		const grant = await publisher.authorizeRoot(root);
 		for (let index = 0; index < 8; index++) {
-			const request = queuedDescription(grant.grantId, `Master ${String(index + 1)}`);
+			const request = queuedDescription(grant.grantId, `Master ${index + 1}`);
 			const job = await publisher.enqueue(request, null, admission(request));
 			const claim = await publisher.claimNext(authority(request), job.jobId);
 			assert.ok(claim);

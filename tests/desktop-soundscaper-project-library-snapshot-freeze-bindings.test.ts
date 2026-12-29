@@ -36,7 +36,7 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 	const snapshotSetup = { createdAt: project.updatedAt };
 	const sourceIds = project.sources.map(source => source.id);
 	const snapshots = createFixtureArray(snapshotCount, (index) => captureSessionSnapshot(project, {
-		...snapshotSetup, id: `snapshot-${String(index)}`, name: `Saved arrangement ${String(index + 1)}`,
+		...snapshotSetup, id: `snapshot-${index}`, name: `Saved arrangement ${index + 1}`,
 	}, sourceIds));
 	for (const [alternateIndex, body] of currentBodies.slice(0, 2).entries()) {
 		const aliased = createSoundscaperDesktopLibraryFreezeMediaBinding(alias, body.storageKey, bytes.length, sha256);
@@ -44,8 +44,8 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 		const aliasView = { ...project, tracks: project.tracks.map((track, index) => index === alternateIndex
 			? { ...track, audioFreeze: { ...normalizeAudioTrackFreezeV1(track.audioFreeze), derivedSourceId: alias } } : track) };
 		snapshots.push({
-			...captureSessionSnapshot(aliasView, { ...snapshotSetup, id: `alternate-${String(alternateIndex)}`,
-				name: `Alternate arrangement ${String(alternateIndex + 1)}` }, sourceIds),
+			...captureSessionSnapshot(aliasView, { ...snapshotSetup, id: `alternate-${alternateIndex}`,
+				name: `Alternate arrangement ${alternateIndex + 1}` }, sourceIds),
 			sourceBindings: { [body.sourceId]: alias },
 		});
 	}
@@ -80,7 +80,7 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 	const publicationBindingCount = bindingCount();
 	update.mock.resetCalls();
 	assert.deepEqual(await session.readProjectBundle(project.id), finished);
-	context.diagnostic(`Freeze binding hashes for Save: ${String(publicationBindingCount)}; Open: ${String(bindingCount())}`);
+	context.diagnostic(`Freeze binding hashes for Save: ${publicationBindingCount}; Open: ${bindingCount()}`);
 	assert.equal(bindingCount(), expected.length);
 	assert.equal(publicationBindingCount, 3 * expected.length);
 	assert.deepEqual(await session.readBodyChunk({

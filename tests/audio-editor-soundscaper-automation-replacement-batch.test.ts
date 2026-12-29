@@ -72,11 +72,11 @@ void test('programme automation compares large replacement batches without seria
 	assert.throws(() => applySoundscaperProjectCommand(project, { type: 'batch', commands: [commands[0]!, incompatible, ...commands.slice(2)] }),
 		/All-track automation cannot reconcile distinct sequence interval maps/u);
 	assert.deepEqual(project.automationLanes[0]?.points.map(({ position }) => position), [0, 50, 100]);
-	context.diagnostic(`${String(serializedMaps)} interval map serializations and ${String(serializedBytes)} serialized bytes`);
+	context.diagnostic(`${serializedMaps} interval map serializations and ${serializedBytes} serialized bytes`);
 	assert.deepEqual({ serializedMaps, serializedBytes }, { serializedMaps: 0, serializedBytes: 0 });
 });
 
 function stableIds(...values: string[]): (prefix?: string) => string {
 	let index = 0;
-	return (prefix = 'id') => values[index++] ?? `${prefix}-${String(index)}`;
+	return (prefix = 'id') => values[index++] ?? `${prefix}-${index}`;
 }

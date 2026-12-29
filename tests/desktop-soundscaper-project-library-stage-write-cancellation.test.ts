@@ -69,7 +69,7 @@ test('native Save cancellation cleans up completed stage writes before hashing o
 		assert.deepEqual(new Uint8Array(await readFile(join(paths.managedMediaRoot,
 			freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)))), pcm);
 		assert.deepEqual(await readdir(join(paths.libraryRoot, 'stage')), []);
-		context.diagnostic(`After retirement, ${String(plainBytes)} document bytes and ${String(pcm.byteLength)} PCM bytes had completed native writes`);
+		context.diagnostic(`After retirement, ${plainBytes} document bytes and ${pcm.byteLength} PCM bytes had completed native writes`);
 		assert.deepEqual({ documentWork, pcmWork }, {
 			documentWork: { hashedBytes: 0, syncs: 0 }, pcmWork: { hashedBytes: 0, syncs: 0 },
 		});

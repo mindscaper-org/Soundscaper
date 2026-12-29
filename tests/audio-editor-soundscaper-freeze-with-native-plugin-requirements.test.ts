@@ -60,7 +60,7 @@ test('a frozen track and a hosted native plug-in reconcile to a manifest that va
 
 test('full feature validation derives the hosted native requirements once', () => {
 	const frozen = installFreeze(fixture().project);
-	const native = Array.from({ length: 16 }, (_, index) => ({ ...state(), instanceId: `validation-native-${String(index)}` }));
+	const native = Array.from({ length: 16 }, (_, index) => ({ ...state(), instanceId: `validation-native-${index}` }));
 	const hosted = { ...frozen, nativePluginStates: native };
 	const manifest = reconcileSoundscaperProjectFeatureRequirements(hosted, hosted.featureRequirements);
 	let idReads = 0;

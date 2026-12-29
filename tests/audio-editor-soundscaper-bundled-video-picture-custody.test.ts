@@ -105,7 +105,7 @@ for (const phase of ['audio encoding', 'size approval'] as const) void test(`bun
 		assert.equal(accountedVideo, VIDEO_FRAMES);
 		assert.equal(accountedAudio, audioPacketCount);
 	} finally { output.dispose(); }
-	context.diagnostic(`${String(streamedPictureBytes)} of ${String(picture.bytes.byteLength)} encoded picture bytes copied through Blob reads`);
+	context.diagnostic(`${streamedPictureBytes} of ${picture.bytes.byteLength} encoded picture bytes copied through Blob reads`);
 	assert.equal(streamedPictureBytes, 0);
 });
 

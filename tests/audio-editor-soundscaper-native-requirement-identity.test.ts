@@ -11,7 +11,7 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 function nativeStates(count: number) {
 	const sha256 = 'f'.repeat(64);
 	return createFixtureArray(count, (index) => ({
-		instanceId: `rack-unit-${String(index)}`, format: index % 2 ? 'vst3' as const : 'clap' as const,
+		instanceId: `rack-unit-${index}`, format: index % 2 ? 'vst3' as const : 'clap' as const,
 		stablePluginId: 'test.native', binarySha256: 'a'.repeat(64),
 		enabled: true, bypassed: false, continuity: 'live' as const, latencySamples: 0,
 		stateBody: { kind: 'native-plugin-state' as const, bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: 4 },

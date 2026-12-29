@@ -21,9 +21,9 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 	const { controller, store } = fixture;
 	const source = createAudioSource({ id: 'group-recording', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 1 });
 	const rows = Array.from({ length: 16 }, (_, index) => {
-		const clip = createAudioClip({ id: `spoken-${String(index)}`, sourceId: source.id, durationFrames: FRAMES });
-		const effect = createEffect('highpass', { id: `mic-filter-${String(index)}`, params: { frequency: 800 + index * 100, q: 1 } });
-		const track = createAudioTrack({ id: `mic-${String(index)}`, clipIds: [clip.id], effects: [effect] });
+		const clip = createAudioClip({ id: `spoken-${index}`, sourceId: source.id, durationFrames: FRAMES });
+		const effect = createEffect('highpass', { id: `mic-filter-${index}`, params: { frequency: 800 + index * 100, q: 1 } });
+		const track = createAudioTrack({ id: `mic-${index}`, clipIds: [clip.id], effects: [effect] });
 		return { clip, track, effect };
 	});
 	const guides = Array.from({ length: 16 }, (_, trackIndex) => createAudioTrack({
@@ -32,9 +32,9 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 	}));
 	const project = createSoundscaperProject({ id: 'duplicate-reopened-multitrack', sampleRate: SAMPLE_RATE,
 		sources: [source], clips: rows.map(({ clip }) => clip), tracks: [...rows.map(({ track }) => track), ...guides],
-		automationLanes: rows.map(({ track, effect }, index) => ({ id: `cutoff-${String(index)}`, timebase: 'absolute-samples',
+		automationLanes: rows.map(({ track, effect }, index) => ({ id: `cutoff-${index}`, timebase: 'absolute-samples',
 			address: { kind: 'effect', strip: { kind: 'track', id: track.id }, effectId: effect.id, parameterId: 'frequency' },
-			points: [{ id: `punch-${String(index)}`, position: 0, value: 800 + index * 100 }], segments: [],
+			points: [{ id: `punch-${index}`, position: 0, value: 800 + index * 100 }], segments: [],
 		})),
 	});
 	await fixture.open(project, new Map([[source.id, [PCM]]]));

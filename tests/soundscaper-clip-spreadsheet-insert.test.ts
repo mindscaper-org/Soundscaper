@@ -15,7 +15,7 @@ test('spreadsheet rows and prepared sources satisfy the production document sche
 	const command = planClipSpreadsheetInsert(project, [
 		{ source: 'Fresh.wav', name: 'Verse', track: 'Imported', offset: '1', duration: '2', speed: '1.5', pitch: '3', fadeIn: '0.1' },
 		{ source: 'Fresh.wav', position: '3' },
-	], { createId: prefix => `${prefix}-${String(++sequence)}`, additionalSources: [source] });
+	], { createId: prefix => `${prefix}-${++sequence}`, additionalSources: [source] });
 	assert.ok(command);
 	const history = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(project), command);
 	assert.equal(validateSoundscaperProject(history.present), true);
@@ -35,7 +35,7 @@ test('spreadsheet media replacement and track moves preserve production coordina
 	const initial = createSoundscaperProject({ id: 'spreadsheet-replace-production', sampleRate: 48_000 });
 	let sequence = 0;
 	const insertion = planClipSpreadsheetInsert(initial, [{ source: 'original', offset: '1', duration: '2' }], {
-		createId: prefix => `${prefix}-${String(++sequence)}`, additionalSources: [original],
+		createId: prefix => `${prefix}-${++sequence}`, additionalSources: [original],
 	});
 	assert.ok(insertion);
 	const inserted = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(initial), insertion).present;
@@ -67,7 +67,7 @@ test('spreadsheet source replacement preserves the endpoint of a trim after resa
 	const initial = createSoundscaperProject({ id: 'spreadsheet-replace-tail', sampleRate: 48_000, sources: [original, replacement] });
 	let sequence = 0;
 	const insertion = planClipSpreadsheetInsert(initial, [{ source: 'original', offset: String(4 / 48_000) }], {
-		createId: prefix => `${prefix}-${String(++sequence)}`,
+		createId: prefix => `${prefix}-${++sequence}`,
 	});
 	assert.ok(insertion);
 	const project = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(initial), insertion).present;

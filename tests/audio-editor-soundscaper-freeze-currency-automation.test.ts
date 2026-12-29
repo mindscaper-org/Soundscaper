@@ -27,14 +27,14 @@ void test('Freeze authority after reopening Scape skips copying the unrelated ra
 	await writer.commit();
 	const voice = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: samples.length, timelineStartFrame: 512 });
 	const guide = createAudioClip({ id: 'guide-clip', sourceId: source.id, durationFrames: samples.length, timelineStartFrame: 768 });
-	const guideIds = createFixtureArray(32, (index) => `guide-${String(index)}`);
+	const guideIds = createFixtureArray(32, (index) => `guide-${index}`);
 	const highpass = { id: 'guide-filter', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } };
 	const authored = createSoundscaperProject({ id: 'freeze-currency-automation', sampleRate, sources: [source], clips: [voice, guide],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: [voice.id] }), ...guideIds.map((id, index) => createAudioTrack({
 			id, clipIds: index === 0 ? [guide.id] : [], effects: [highpass],
 		}))], automationLanes: guideIds.map(id => ({ id: `${id}-frequency`, timebase: 'absolute-samples',
 			address: { kind: 'effect', strip: { kind: 'track', id }, effectId: highpass.id, parameterId: 'frequency' },
-			points: createFixtureArray(128, (position) => ({ id: `step-${String(position)}`, position, value: 1_000 + position })),
+			points: createFixtureArray(128, (position) => ({ id: `step-${position}`, position, value: 1_000 + position })),
 			segments: createFixtureArray(127, () => ({ kind: 'hold' })),
 		})),
 	});

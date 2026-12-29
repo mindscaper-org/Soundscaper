@@ -153,7 +153,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		assert.deepEqual(changes.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-lane-id'
 			? [['takeGroups[0].takes[0].laneId', 'data-reset']]
 			: damage === 'missing-lane-inventory' ? [['takeGroups[0].lanes', 'data-reset']]
-			: restoredOrder ? [[`takeGroups[${String(compSlot)}].laneOrder`, 'data-reset']] : []);
+			: restoredOrder ? [[`takeGroups[${compSlot}].laneOrder`, 'data-reset']] : []);
 		if (omittedUnusedTake) {
 			const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
 			assert.deepEqual(changes.filter(({ reasonCode }) => reasonCode === 'take-media-unavailable').map(({ path }) => path),

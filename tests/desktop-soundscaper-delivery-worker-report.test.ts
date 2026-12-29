@@ -98,7 +98,7 @@ test('native private-port settlement admits the full report envelope once', asyn
 			assert.deepEqual(storedReport.all(job).map(({ latest, attempt }) => [latest, attempt]), [[encodedReport, encodedReport]]);
 		}
 		const reportSerializations = serialized.mock.calls.filter(({ result }) => result === encodedReport).length;
-		context.diagnostic(`${String(reportSerializations)} standalone serializations of the ${String(Buffer.byteLength(encodedReport))}-byte persisted report`);
+		context.diagnostic(`${reportSerializations} standalone serializations of the ${Buffer.byteLength(encodedReport)}-byte persisted report`);
 		assert.equal(reportSerializations, 2);
 	} finally {
 		for (const port of ports) port.close();

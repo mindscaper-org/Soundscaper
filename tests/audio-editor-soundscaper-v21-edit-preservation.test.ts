@@ -250,7 +250,7 @@ test('fixed-position rendered replacement leaves later automation at the same fr
 test('multiple rendered replacements ripple automation by each actual change in duration', () => {
 	const source = createAudioSource({ id: 'voice-source', frameCount: 100, channelCount: 1 });
 	const clips = [10, 20, 30].map((timelineStartFrame, index) => createAudioClip({
-		id: `clip-${String(index)}`, sourceId: source.id, timelineStartFrame, sourceDurationFrames: 4, durationFrames: 4,
+		id: `clip-${index}`, sourceId: source.id, timelineStartFrame, sourceDurationFrames: 4, durationFrames: 4,
 	}));
 	const project = createSoundscaperProject({ id: 'multi-replacement', now: NOW, sources: [source], clips,
 		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })],
@@ -269,7 +269,7 @@ test('multiple rendered replacements ripple automation by each actual change in 
 test('a rounded group replacement uses the suffix ripple applied to the clips', () => {
 	const source = createAudioSource({ id: 'group-source', frameCount: 100, channelCount: 1 });
 	const clips = [[10, 3], [11, 4], [30, 4]].map(([timelineStartFrame, durationFrames], index) => createAudioClip({
-		id: `clip-${String(index)}`, sourceId: source.id, timelineStartFrame, durationFrames, sourceDurationFrames: durationFrames,
+		id: `clip-${index}`, sourceId: source.id, timelineStartFrame, durationFrames, sourceDurationFrames: durationFrames,
 	}));
 	const project = createSoundscaperProject({ id: 'group-replacement', now: NOW, sources: [source], clips,
 		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })],
@@ -536,5 +536,5 @@ function rippleCommand(
 
 function stableIds(...values: string[]): (prefix?: string) => string {
 	let index = 0;
-	return (prefix = 'id') => values[index++] ?? `${prefix}-${String(index)}`;
+	return (prefix = 'id') => values[index++] ?? `${prefix}-${index}`;
 }

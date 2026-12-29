@@ -239,7 +239,7 @@ test('an older route preparation cannot overwrite a newer completed route', asyn
 	} as unknown as AudioContext;
 	const disposals = [0, 0];
 	const transports = [0, 1].map((index) => ({
-		node: audioNode(`device-${String(index)}`, events) as unknown as AudioNode,
+		node: audioNode(`device-${index}`, events) as unknown as AudioNode,
 		attach: (_port: unknown, value: { generation: number }) => value.generation,
 		revoke: () => 1,
 		notifyPeerLoss: () => 1,

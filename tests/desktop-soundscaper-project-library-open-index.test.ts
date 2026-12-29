@@ -35,8 +35,8 @@ test('ordinary native Open and unchanged Save reuse the live catalog project ind
 		using database = new DatabaseSync(databasePath);
 		const filler = Array.from({ length: 4_095 }, (_, index) => {
 			const id = index.toString(16).padStart(48, '0');
-			return { ...saved.project, id, projectId: `distractor-${String(index)}`,
-				metadataFile: `${id}/${String(saved.project.projectRevision)}-${saved.project.sha256}.json` };
+			return { ...saved.project, id, projectId: `distractor-${index}`,
+				metadataFile: `${id}/${saved.project.projectRevision}-${saved.project.sha256}.json` };
 		});
 		const metadata: SoundscaperDesktopLibraryMetadata = {
 			schemaVersion: 1, revision: saved.metadataRevision, media: [], projects: [...filler, saved.project],
@@ -95,7 +95,7 @@ test('ordinary native Open and unchanged Save reuse the live catalog project ind
 		assert.deepEqual(validateSoundscaperDesktopProjectLibraryHostBundle(raw, project.id), saved);
 		const duplicateId = 'a'.repeat(48);
 		const duplicate = { ...saved.project, id: duplicateId,
-			metadataFile: `${duplicateId}/${String(saved.project.projectRevision)}-${saved.project.sha256}.json` };
+			metadataFile: `${duplicateId}/${saved.project.projectRevision}-${saved.project.sha256}.json` };
 		const ambiguous = { ...raw.metadata, projects: [saved.project, duplicate] };
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle({ ...raw, metadata: ambiguous }, project.id), /duplicate project identity/u);
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle(raw, project.id, undefined, () => ambiguous), /no unique requested project/u);

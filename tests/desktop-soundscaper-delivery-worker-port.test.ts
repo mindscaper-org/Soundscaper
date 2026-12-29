@@ -125,8 +125,8 @@ test('native delivery packets verify the live claim without loading its persiste
 		tracks: [
 			{ id: 'audio', type: 'audio', clipIds: ['programme-clip'] },
 			{ id: 'labels', type: 'label', labels: createFixtureArray(chapterCount, (index) => ({
-				id: `cue-${String(index)}`, startFrame: index * 48_000, endFrame: index * 48_000,
-				title: `Chapter ${String(index)} — ${'field recording and notes '.repeat(5)}`,
+				id: `cue-${index}`, startFrame: index * 48_000, endFrame: index * 48_000,
+				title: `Chapter ${index} — ${'field recording and notes '.repeat(5)}`,
 			})) },
 		],
 	});

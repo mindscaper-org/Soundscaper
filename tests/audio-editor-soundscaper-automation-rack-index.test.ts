@@ -9,13 +9,13 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('automation validation admits a shared effect rack once for all addressed effects', () => {
 	const effects = createFixtureArray(16, (index) => ({
-		id: `rack-filter-${String(index)}`, type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 },
+		id: `rack-filter-${index}`, type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 },
 	}));
 	const track = createAudioTrack({ id: 'automation-index-track', effects });
 	const lanes = effects.map(({ id }, index) => ({
-		id: `automation-lane-${String(index)}`, timebase: 'absolute-samples',
+		id: `automation-lane-${index}`, timebase: 'absolute-samples',
 		address: { kind: 'effect', strip: { kind: 'track', id: track.id }, effectId: id, parameterId: 'frequency' },
-		points: [{ id: `point-${String(index)}`, position: 0, value: 1_000 }], segments: [],
+		points: [{ id: `point-${index}`, position: 0, value: 1_000 }], segments: [],
 	}));
 	const project = createSoundscaperProject({ id: 'automation-rack-index', tracks: [track], automationLanes: lanes } as never);
 	let rackReads = 0;

@@ -306,7 +306,7 @@ function leaseInstances(faults = {}) {
 		pending = null;
 		if (recovery.document) commit(recovery.document);
 		lease = {
-			instanceId: `instance-${String(instances)}`,
+			instanceId: `instance-${instances}`,
 			processId: 4_000 + instances,
 			fencingToken: faults.frozenFencingToken ? 1 : issued,
 			tookOverStaleLease: staleLease,
@@ -432,7 +432,7 @@ function isolatedProductInstances() {
 		state.issued += 1;
 		state.lease = {
 			fencingToken: state.issued,
-			instanceId: `${productId}-${String(state.issued)}`,
+			instanceId: `${productId}-${state.issued}`,
 			processId: 8_000 + state.issued,
 		};
 		return state.lease;

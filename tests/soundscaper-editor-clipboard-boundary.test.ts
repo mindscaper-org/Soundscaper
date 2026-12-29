@@ -45,7 +45,7 @@ function resourceDescriptor() {
 }
 
 for (const version of LEGACY_VERSIONS) {
-	test(`the selected Sound clipboard boundary retains descriptor${String(version)} and the default legacy session wrapper`, () => {
+	test(`the selected Sound clipboard boundary retains descriptor${version} and the default legacy session wrapper`, () => {
 		const runtime = createSoundscaperProjectRuntimeSelection();
 		const original = project(), before = structuredClone(original), descriptor = legacyDescriptor(version);
 		const prepared = runtime.prepareEditClipboardDescriptor(original, descriptor);
@@ -105,7 +105,7 @@ test('the selected Sound clipboard boundary refuses a fully admitted disabled V7
 });
 
 for (const descriptor of [...LEGACY_VERSIONS.map(legacyDescriptor), resourceDescriptor()]) {
-	test(`the selected Sound clipboard boundary rejects a descriptor${String(descriptor.schemaVersion)} schema tag accessor with zero reads`, () => {
+	test(`the selected Sound clipboard boundary rejects a descriptor${descriptor.schemaVersion} schema tag accessor with zero reads`, () => {
 		const hostile = structuredClone(descriptor);
 		let reads = 0;
 		Object.defineProperty(hostile, 'schemaVersion', { enumerable: true,

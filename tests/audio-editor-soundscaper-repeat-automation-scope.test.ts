@@ -23,7 +23,7 @@ for (const selectedTracks of [1, 2]) {
 		const { controller, store } = fixture;
 		const guideSource = createAudioSource({ id: 'guide-recording', sampleRate: SAMPLE_RATE, frameCount: GUIDE_PCM.length, channelCount: 1 });
 		const guides = createFixtureArray(64, (index) => createAudioClip({
-			id: `guide-${String(index)}`, sourceId: guideSource.id, anchor: 'musical',
+			id: `guide-${index}`, sourceId: guideSource.id, anchor: 'musical',
 			musicalStartBeat: { num: index + 16, den: 8 }, durationFrames: guideSource.frameCount,
 		}));
 		const guideTrack = createAudioTrack({ id: 'guides', clipIds: guides.map(({ id }) => id) });
@@ -34,7 +34,7 @@ for (const selectedTracks of [1, 2]) {
 			return { source, phrase, suffix, track: createAudioTrack({ id, clipIds: [phrase.id, suffix.id] }),
 				pcm: index === 0 ? PCM : PCM.map(sample => -sample * 0.5) };
 		});
-		const project = createSoundscaperProject({ id: `repeat-automation-${String(selectedTracks)}`, sampleRate: SAMPLE_RATE,
+		const project = createSoundscaperProject({ id: `repeat-automation-${selectedTracks}`, sampleRate: SAMPLE_RATE,
 			sources: [...voices.map(({ source }) => source), guideSource],
 			clips: [...voices.flatMap(({ phrase, suffix }) => [phrase, suffix]), ...guides],
 			tracks: [...voices.map(({ track }) => track), guideTrack],

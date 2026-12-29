@@ -16,7 +16,7 @@ void test('resolve a track effect lane from its owner without rereading its rack
 	const effectId = 'local-highpass';
 	const guide = createEffect('highpass', { id: effectId, params: { frequency: 800, q: 1 } });
 	const voice = createEffect('highpass', { id: effectId, params: { frequency: 1_800, q: 1 } });
-	const unrelated = createFixtureArray(128, (index) => createAudioTrack({ id: `guide-${String(index)}`,
+	const unrelated = createFixtureArray(128, (index) => createAudioTrack({ id: `guide-${index}`,
 		effects: [guide] }));
 	const track = createAudioTrack({ id: 'voice', effects: [voice], locked: true });
 	const project = createSoundscaperProject({ id: 'resolve-automation-effect-owner', tracks: [...unrelated, track],
@@ -50,7 +50,7 @@ void test('reopened Touch arming reads the selected strip once for its control a
 	const source = createAudioSource({ id: 'voice-source', sampleRate, frameCount: sampleRate * 2, channelCount: 1 });
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: source.frameCount });
 	const guideFilter = createEffect('highpass', { id: effectId, params: { frequency: 800, q: 1 } });
-	const guideTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${String(index)}`,
+	const guideTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-${index}`,
 		effects: [guideFilter] }));
 	const voice = createAudioTrack({ id: 'voice', clipIds: [clip.id], gain: 0.75,
 		effects: [createEffect('highpass', { id: effectId, params: { frequency: 1_800, q: 1 } })] });

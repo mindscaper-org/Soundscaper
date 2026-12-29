@@ -25,17 +25,17 @@ void test('reopened clip rename checks only racks addressed by live sidechains',
 	const scene = createAudioClip({ id: 'scene', title: 'Uncut take', sourceId: programme.id, durationFrames: FRAMES });
 	const keyClip = createAudioClip({ id: 'detector', sourceId: key.id, durationFrames: FRAMES });
 	const guideClip = createAudioClip({ id: 'guide', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: FRAMES });
-	const gates = [-12, -40].map((threshold, index) => createEffect('gate', { id: `addressed-gate-${String(index)}`,
+	const gates = [-12, -40].map((threshold, index) => createEffect('gate', { id: `addressed-gate-${index}`,
 		params: { threshold, attack: 0, hold: 0.1, release: 0.01, rangeDb: -80 } }));
-	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${index}`,
 		clipIds: index === 0 ? [guideClip.id] : [],
-		effects: [createEffect('highpass', { id: `guide-insert-${String(index)}` })] }));
+		effects: [createEffect('highpass', { id: `guide-insert-${index}` })] }));
 	const dialogue = createAudioTrack({ id: 'dialogue', clipIds: [scene.id], effectsActive: true, effects: gates });
 	const detector = createAudioTrack({ id: 'key', clipIds: [keyClip.id], mute: true });
 	const base = createSoundscaperProject({ id: 'scoped-clip-sidechain-racks', sampleRate: RATE,
 		sources: [programme, key, guide], clips: [scene, keyClip, guideClip], tracks: [dialogue, detector, ...guides],
 	});
-	const sidechains: MixerEdgeV21[] = gates.map(({ id }, index) => ({ id: `detector-route-${String(index)}`, kind: 'sidechain',
+	const sidechains: MixerEdgeV21[] = gates.map(({ id }, index) => ({ id: `detector-route-${index}`, kind: 'sidechain',
 		source: { kind: 'track', id: detector.id }, destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: dialogue.id }, effectId: id },
 		position: 'pre-fader', level: index === 0 ? 0.75 : 0.5, enabled: true, channelMap: [0, 0],
 	}));

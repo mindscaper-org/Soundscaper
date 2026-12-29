@@ -24,15 +24,15 @@ void test('Freeze projection checks clips and automation once per operation', co
 		address: { kind: 'strip', strip: { kind: 'track', id: 'unrelated-track' }, parameterId: 'gain' } } as const;
 	const entries = createFixtureArray(12, (index) => {
 		const clips = [128, 0].map((timelineStartFrame, clipIndex) => createAudioClip({
-			id: `freeze-${String(index)}-clip-${String(clipIndex)}`, sourceId: source.id, timelineStartFrame, durationFrames: 128,
+			id: `freeze-${index}-clip-${clipIndex}`, sourceId: source.id, timelineStartFrame, durationFrames: 128,
 		}));
-		const track = createAudioTrack({ id: `freeze-track-${String(index)}`, clipIds: clips.map(clip => clip.id),
+		const track = createAudioTrack({ id: `freeze-track-${index}`, clipIds: clips.map(clip => clip.id),
 			effects: [
-				{ id: index === 0 ? 'freeze-filter' : `freeze-filter-${String(index)}`, type: 'highpass', enabled: true,
+				{ id: index === 0 ? 'freeze-filter' : `freeze-filter-${index}`, type: 'highpass', enabled: true,
 					params: { frequency: 1_000, q: 1 } },
 				...(index === 0 ? [createEffect('gate', { id: 'freeze-gate' })] : []),
 			] });
-		const derivedSource = createAudioSource({ id: `selection-render-${String(index)}`, sampleRate: 48_000, frameCount: 256,
+		const derivedSource = createAudioSource({ id: `selection-render-${index}`, sampleRate: 48_000, frameCount: 256,
 			channelCount: 1, contentSha256: 'b'.repeat(64) });
 		const digests = computeAudioTrackFreezeDigestsV1({ sampleRate: 48_000, renderStartFrame: 0, renderFrameCount: 256,
 			track, clips, sourceContentIdentities, automationLanes: index === 0 ? [rackLane] : [], tempoMap: null });
@@ -40,7 +40,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 			renderStartFrame: 0, renderFrameCount: 256, capturePosition: 'post-insert-pre-strip' };
 		return { clips, track: createAudioTrack({ ...track, audioFreeze: freeze }), freeze, derivedSource };
 	});
-	const unrelated = createFixtureArray(32, (index) => createAudioClip({ id: `unrelated-${String(index)}`,
+	const unrelated = createFixtureArray(32, (index) => createAudioClip({ id: `unrelated-${index}`,
 		sourceId: source.id, timelineStartFrame: index * 128, durationFrames: 128 }));
 	const project = createSoundscaperProject({ id: 'freeze-clip-selection', sources: [source, ...entries.map(entry => entry.derivedSource)],
 		automationLanes: [rackLane, unrelatedLane],
@@ -80,9 +80,9 @@ void test('Freeze projection checks clips and automation once per operation', co
 	};
 	assert.deepEqual(reconcileSoundscaperProjectFeatureRequirements(observed, observed.featureRequirements),
 		project.featureRequirements);
-	assert.ok(unrelatedClipReads <= 4, `feature reconciliation reread the unrelated clip ID ${String(unrelatedClipReads)} times`);
+	assert.ok(unrelatedClipReads <= 4, `feature reconciliation reread the unrelated clip ID ${unrelatedClipReads} times`);
 	assert.ok(unrelatedLaneReads <= 4,
-		`feature reconciliation reread the unrelated automation lane ID ${String(unrelatedLaneReads)} times`);
+		`feature reconciliation reread the unrelated automation lane ID ${unrelatedLaneReads} times`);
 	const readsPerReconciliation = unrelatedClipReads;
 	unrelatedClipReads = 0;
 	assert.equal(validateSoundscaperProjectFeatureRequirements(observed), true);
@@ -118,14 +118,14 @@ void test('Freeze projection checks clips and automation once per operation', co
 	unrelatedEffectsReads = 0;
 	assignmentReads = 0;
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, entries.map(entry => entry.derivedSource.id));
-	assert.ok(unrelatedClipReads - controlClipReads <= 4, `rechecked the unrelated clip ID ${String(unrelatedClipReads - controlClipReads)} times`);
-	assert.ok(unrelatedLaneReads - controlLaneReads <= 6, `rechecked the unrelated automation lane ID ${String(unrelatedLaneReads - controlLaneReads)} times`);
+	assert.ok(unrelatedClipReads - controlClipReads <= 4, `rechecked the unrelated clip ID ${unrelatedClipReads - controlClipReads} times`);
+	assert.ok(unrelatedLaneReads - controlLaneReads <= 6, `rechecked the unrelated automation lane ID ${unrelatedLaneReads - controlLaneReads} times`);
 
 	assert.ok(unrelatedEffectsReads - controlEffectsReads <= 2,
-		`rechecked the unrelated clip rack ${String(unrelatedEffectsReads - controlEffectsReads)} times`);
+		`rechecked the unrelated clip rack ${unrelatedEffectsReads - controlEffectsReads} times`);
 
 	assert.ok(assignmentReads - controlAssignmentReads <= 2,
-		`rechecked an unrelated assignment ${String(assignmentReads - controlAssignmentReads)} times`);
+		`rechecked an unrelated assignment ${assignmentReads - controlAssignmentReads} times`);
 
 	assert.equal(extraSourceReads, 0,
 		'playback should skip indexing additional sources when no Freeze admission matches');

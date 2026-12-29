@@ -210,7 +210,7 @@ test('ordinary native Saves reuse their SQLite statements while checking live bl
 	let latest: Awaited<ReturnType<typeof session.finishPublication>> | undefined;
 	let document = base;
 	const save = async (revision: number) => {
-		const next = { ...base, revision, title: `Revision ${String(revision)}` };
+		const next = { ...base, revision, title: `Revision ${revision}` };
 		const publicationId = revision.toString(16).padStart(48, 'a');
 		await session.beginPublication({
 			publicationId, expectedMetadataRevision: latest?.metadataRevision ?? 0, project: next, bodies: [],

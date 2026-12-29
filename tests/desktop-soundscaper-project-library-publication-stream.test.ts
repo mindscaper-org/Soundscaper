@@ -101,8 +101,8 @@ test('native Save plans the detached Begin document without serializing and clon
 	const writeFence = await session.claimProjectWriteFence(previous.id);
 	let updated = applySoundscaperProjectCommand(previous, { type: 'project/rename', title: 'Changed' });
 	for (let index = 0; index < 16; index += 1) {
-		updated = applySoundscaperProjectCommand(updated, { type: 'project/snapshot-create', id: `take-${String(index)}`,
-			name: `Saved Take ${String(index)}`, createdAt: '2026-12-01T10:00:00.000Z' });
+		updated = applySoundscaperProjectCommand(updated, { type: 'project/snapshot-create', id: `take-${index}`,
+			name: `Saved Take ${index}`, createdAt: '2026-12-01T10:00:00.000Z' });
 	}
 	const document = JSON.stringify(updated);
 	const stringify = JSON.stringify;

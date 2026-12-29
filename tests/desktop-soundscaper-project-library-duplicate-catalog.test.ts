@@ -70,7 +70,7 @@ test('native Duplicate checks the exact source and destination without walking u
 			assert.equal(createHash('sha256').update(copy.document).digest('hex'), copy.project.sha256);
 			assert.equal(Buffer.byteLength(copy.document), copy.project.byteLength);
 			assert.equal(validations, 5);
-			context.diagnostic(`${String(copy.project.byteLength)} exact copy bytes with ${String(validations)} document validations`);
+			context.diagnostic(`${copy.project.byteLength} exact copy bytes with ${validations} document validations`);
 			assert.equal(copy.project.projectId, request.copyProjectId);
 			assert.equal(copy.project.name, request.title);
 			assert.notEqual(copy.project.id, saved.project.id);

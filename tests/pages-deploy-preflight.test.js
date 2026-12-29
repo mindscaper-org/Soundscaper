@@ -130,12 +130,12 @@ test('a deployed origin is never mistaken for one that was never deployed', asyn
 		await assert.rejects(
 			() => verifyLivePagesCachePolicy({ routing, fetchImpl, coldStart: true }),
 			/SCAPE_PAGES_COLD_START is set but https:\/\/framescaper\.org is already answering/u,
-			`HTTP ${String(status)} is a deployment`,
+			`HTTP ${status} is a deployment`,
 		);
 		await assert.rejects(
 			() => verifyLivePagesCachePolicy({ routing, fetchImpl }),
 			/received HTTP/u,
-			`HTTP ${String(status)} is audited`,
+			`HTTP ${status} is audited`,
 		);
 	}
 	const redirecting = async () => Response.redirect('https://elsewhere.test/', 302);

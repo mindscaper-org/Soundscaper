@@ -273,7 +273,7 @@ test('ordinary dispatch reuses SQLite claim statements with live pause and runni
 			assert.ok(claim);
 			assert.equal(claim.jobId, jobId);
 			assert.equal(await fixture.claim(), null);
-			const fileName = `dispatch-${String(index)}.wav`;
+			const fileName = `dispatch-${index}.wav`;
 			const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
 			await service.writeChunk({ writeId, offset: 0, bytes: wave });
 			await service.finishWrite(writeId);
@@ -321,7 +321,7 @@ test('delivery database initialization is idempotent and refuses other or newer 
 	unrelated.close();
 
 	const newer = new DatabaseSync(':memory:');
-	newer.exec(`PRAGMA application_id = ${String(SOUNDSCAPER_DELIVERY_APPLICATION_ID)}`);
+	newer.exec(`PRAGMA application_id = ${SOUNDSCAPER_DELIVERY_APPLICATION_ID}`);
 	newer.exec('PRAGMA user_version = 99');
 	assert.throws(
 		() => initializeSoundscaperDeliveryDatabase(newer),

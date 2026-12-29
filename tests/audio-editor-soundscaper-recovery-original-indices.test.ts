@@ -51,7 +51,7 @@ void test('recovery reports damaged sources and clips by their original document
 
 	function inventory(prefix: string) {
 		return [unavailable, retained, retained].map((source, index) => createAudioClip({
-			id: `${prefix}-${String(index)}`, sourceId: source.id, durationFrames: 2, timelineStartFrame: index * 2,
+			id: `${prefix}-${index}`, sourceId: source.id, durationFrames: 2, timelineStartFrame: index * 2,
 		}));
 	}
 });
@@ -100,9 +100,9 @@ void test('Recover Copy skips source comparisons when its report already identif
 	const recipient = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { try { await sender.close(); } finally { await recipient.close(); } });
 	const samples = Float32Array.of(-0, 0.125, -0.5, 0.375);
-	const sources = createFixtureArray(96, (index) => createAudioSource({ id: `reported-source-${String(index)}`,
-		name: `Voice ${String(index)}`, frameCount: samples.length, channelCount: 1 }));
-	const clips = sources.map((source, index) => createAudioClip({ id: `voice-${String(index)}`, sourceId: source.id,
+	const sources = createFixtureArray(96, (index) => createAudioSource({ id: `reported-source-${index}`,
+		name: `Voice ${index}`, frameCount: samples.length, channelCount: 1 }));
+	const clips = sources.map((source, index) => createAudioClip({ id: `voice-${index}`, sourceId: source.id,
 		durationFrames: samples.length, timelineStartFrame: index * samples.length }));
 	const intended = createSoundscaperProject({ id: 'recovery-source-report', sources, clips,
 		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })] });
@@ -140,7 +140,7 @@ void test('Recover Copy skips source comparisons when its report already identif
 	for (const source of [sources[0]!, original]) assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [samples], source.id);
 	const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
 	assert.deepEqual(changes.filter(({ path }) => path.startsWith('sources')).map(({ path, reasonCode }) => [path, reasonCode]),
-		[[`sources[${String(sources.length - 1)}].name`, 'media-name-reset']]);
-	context.diagnostic(`${String(sourceComparisons)} source record enumerations while constructing the recovery report`);
+		[[`sources[${sources.length - 1}].name`, 'media-name-reset']]);
+	context.diagnostic(`${sourceComparisons} source record enumerations while constructing the recovery report`);
 	assert.equal(sourceComparisons, 0);
 });

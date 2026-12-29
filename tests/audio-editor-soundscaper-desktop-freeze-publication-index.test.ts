@@ -239,10 +239,10 @@ function frozenProject() {
 	});
 	const live = source('live-input');
 	const freezes = createFixtureArray(24, (index) => {
-		const frozen = source(`frozen-${String(index)}`, `derived:frozen-${String(index)}`);
-		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: live.id, durationFrames: pcm.length });
+		const frozen = source(`frozen-${index}`, `derived:frozen-${index}`);
+		const clip = createAudioClip({ id: `clip-${index}`, sourceId: live.id, durationFrames: pcm.length });
 		const track = createAudioTrack({
-			id: `track-${String(index)}`, clipIds: [clip.id], audioFreeze: {
+			id: `track-${index}`, clipIds: [clip.id], audioFreeze: {
 				schemaVersion: 1, derivedSourceId: frozen.id, inputDigestSha256: sha256,
 				rackDigestSha256: sha256, automationDigestSha256: sha256, freshnessDigestSha256: sha256,
 				renderStartFrame: 0, renderFrameCount: pcm.length, capturePosition: 'post-insert-pre-strip',
@@ -250,13 +250,13 @@ function frozenProject() {
 		});
 		return { frozen, track, clip };
 	});
-	const binSources = createFixtureArray(768, (index) => source(`bin-source-${String(index)}`));
+	const binSources = createFixtureArray(768, (index) => source(`bin-source-${index}`));
 	const project = createSoundscaperProject({
 		id: 'native-frozen-publication-index', title: 'Many rendered tracks',
 		sources: [live, ...freezes.map(({ frozen }) => frozen), ...binSources],
 		clips: freezes.map(({ clip }) => clip), tracks: freezes.map(({ track }) => track),
 		projectBin: { clips: binSources.map(({ id }, index) => createAudioClip({
-			id: `bin-clip-${String(index)}`, sourceId: id, durationFrames: pcm.length,
+			id: `bin-clip-${index}`, sourceId: id, durationFrames: pcm.length,
 		})) },
 	});
 	return { pcm, bytes, project };

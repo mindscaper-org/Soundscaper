@@ -16,7 +16,7 @@ for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route',
 		const { store, base, original } = await fixture(context);
 		const field = damage === 'groups' ? 'groups' : 'sends';
 		const damagedSlot = damage === 'groups' ? 1 : 0;
-		const path = `mixer.${field}[0].effects[${String(damagedSlot)}]`;
+		const path = `mixer.${field}[0].effects[${damagedSlot}]`;
 		const strip = original.mixer[field][0];
 		assert.ok(strip && strip.effects[damagedSlot]);
 		const healthy = strip.effects.filter((_, index) => index !== damagedSlot);
@@ -54,7 +54,7 @@ for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route',
 		assert.ok(omissions.every(change => change.reason.includes(change.path)));
 		if (damage === 'send-and-route') {
 			const routeIndex = edges.findIndex(edge => edge.id === mainRouteId);
-			assert.ok(repaired.changes.some(change => change.path === `mixer.edges[${String(routeIndex)}].level` && change.reasonCode === 'data-reset'));
+			assert.ok(repaired.changes.some(change => change.path === `mixer.edges[${routeIndex}].level` && change.reasonCode === 'data-reset'));
 		}
 	});
 }
@@ -62,10 +62,10 @@ for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route',
 void test('Recover Copy shares one mixer rack index across damaged effect automation lanes', async context => {
 	const { store, original } = await fixture(context);
 	const extraSends = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0]!,
-		id: `unused-send-${String(index)}`, name: `Send ${String(index)}`, effects: [],
+		id: `unused-send-${index}`, name: `Send ${index}`, effects: [],
 	}));
 	const extraCues = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0]!,
-		id: `unused-cue-${String(index)}`, name: `Cue ${String(index)}`, effects: [],
+		id: `unused-cue-${index}`, name: `Cue ${index}`, effects: [],
 	}));
 	const assignments = [...extraSends, ...extraCues].map((strip): MixerEdgeV21 => ({
 		id: `${strip.id}:master`, kind: 'assignment', source: { kind: 'mixer-node', id: strip.id },

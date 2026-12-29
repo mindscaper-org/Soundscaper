@@ -104,7 +104,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		const next = nextTimelineAnnotation(resolveRuntimeTimelineAnnotationsProjection(reopened), { sequenceId, playheadFrame: 0 });
 		assert.equal(next?.id, marker.id);
 		const reports = (changes as readonly ProjectRecoveryChange[]).filter(({ path }) => path.startsWith('timelineAnnotations'));
-		assert.deepEqual(reports.map(({ path }) => path), [restoredKind ? `timelineAnnotations[${String(candidate)}].kind` : 'timelineAnnotations[0]']);
+		assert.deepEqual(reports.map(({ path }) => path), [restoredKind ? `timelineAnnotations[${candidate}].kind` : 'timelineAnnotations[0]']);
 		const actual = await exportWave();
 		assert.ok(actual.get('cue '));
 		assert.ok(actual.get('data'));

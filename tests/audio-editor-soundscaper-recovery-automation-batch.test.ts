@@ -35,7 +35,7 @@ void test('recovery batches valid automation lanes around damaged slots', contex
 		assert.deepEqual(result.changes.filter(change => change.path.startsWith('automationLanes')).map(change => change.path),
 			['automationLanes[5]', 'automationLanes[72]']);
 		const intermediate = counts.filter(count => count > 0 && count < 94);
-		assert.ok(intermediate.length <= 40, `cloned ${String(intermediate.length)} partial automation drafts`);
+		assert.ok(intermediate.length <= 40, `cloned ${intermediate.length} partial automation drafts`);
 	} finally { restore(); }
 });
 
@@ -51,9 +51,9 @@ function observeLaneDrafts(context: TestContext, projectId: string) {
 }
 
 function automatedProject(count = 24) {
-	const tracks = createFixtureArray(count, (index) => createAudioTrack({ id: `lane-track-${String(index)}` }));
+	const tracks = createFixtureArray(count, (index) => createAudioTrack({ id: `lane-track-${index}` }));
 	return createSoundscaperProject({ id: 'bulk-recovery-automation', tracks,
-		automationLanes: tracks.map((track, index) => ({ id: `track-gain-${String(index)}`,
+		automationLanes: tracks.map((track, index) => ({ id: `track-gain-${index}`,
 			address: { kind: 'strip', strip: { kind: 'track', id: track.id }, parameterId: 'gain' },
 			timebase: 'absolute-samples', points: [{ id: 'start', position: 0, value: 0.5 + index / (count * 2) }], segments: [],
 		})),

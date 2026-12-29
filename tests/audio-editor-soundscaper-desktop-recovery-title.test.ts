@@ -112,7 +112,7 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 				assert.deepEqual(copy.clips, original.clips);
 				assert.deepEqual(copy.metadata, original.metadata);
 				assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'untouched dialogue PCM');
-				scenario.diagnostic(`${String(repeatedClones)} repeated project clones before managed recovery copies the document`);
+				scenario.diagnostic(`${repeatedClones} repeated project clones before managed recovery copies the document`);
 				assert.equal(repeatedClones, 0);
 			});
 

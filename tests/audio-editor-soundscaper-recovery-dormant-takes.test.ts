@@ -18,7 +18,7 @@ import { createCycleProducedTakeFixture } from './helpers/cycle-produced-take-fi
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const missing of [0, 1]) {
-	void test(`recovery retains a healthy dormant take when take ${String(missing + 1)} is missing`, async context => {
+	void test(`recovery retains a healthy dormant take when take ${missing + 1} is missing`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
 		context.after(async () => { await cycle.store.close(); });
 		const saved = cycle.project;
@@ -43,7 +43,7 @@ for (const missing of [0, 1]) {
 		assert.deepEqual(recalled.takeGroups[0]?.takes, healthy);
 		assert.deepEqual(recalled.takeGroups[0]?.laneOrder, group.laneOrder.filter(id => id !== missingTake.laneId));
 		assert.deepEqual(recalled.takeGroups[0]?.compRegions, group.compRegions.filter(region => region.takeId !== missingTake.id));
-		assert.ok(repaired.changes.some(change => change.path === `metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].takes[${String(missing)}]`
+		assert.ok(repaired.changes.some(change => change.path === `metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].takes[${missing}]`
 			&& change.reasonCode === 'take-media-unavailable'));
 	});
 }

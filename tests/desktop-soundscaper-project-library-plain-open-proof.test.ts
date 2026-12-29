@@ -50,7 +50,7 @@ test('warm native Open reuses an exact verified plain project while still readin
 	});
 	try {
 		for (let index = 0; index < 6; index++) assert.deepEqual(await open(), saved);
-		context.diagnostic(`Validated document bytes across six native Opens: ${String(verifiedDocuments * Buffer.byteLength(document))}`);
+		context.diagnostic(`Validated document bytes across six native Opens: ${verifiedDocuments * Buffer.byteLength(document)}`);
 		assert.equal(verifiedDocuments, 1, 'repeated native Opens can reuse the validated document of this exact view');
 		const secondId = 'd'.repeat(48);
 		await session.beginPublication({ publicationId: secondId, expectedMetadataRevision: saved.metadataRevision, expectedProject: null,

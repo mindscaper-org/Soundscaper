@@ -113,7 +113,7 @@ void test('authoring a plug-in after Scape Open reuses the detached rack edit wi
 	assert.deepEqual(nativeEffects(clipboardProject(fixture.controller.project)), [])
 	await fixture.controller.actions.edit.redo()
 	assert.deepEqual(nativeEffects(clipboardProject(fixture.controller.project)), [addedEffect])
-	context.diagnostic(`${String(wholeProjects)} full-document clones in native rack binding`)
+	context.diagnostic(`${wholeProjects} full-document clones in native rack binding`)
 	assert.equal(wholeProjects, 1)
 })
 

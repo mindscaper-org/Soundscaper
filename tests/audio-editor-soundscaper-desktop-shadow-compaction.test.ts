@@ -108,7 +108,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		assert.equal(decodedClones, 0);
 		const native = await session.readProjectBundle(opened.id);
 		assert.ok(native);
-		child.diagnostic(`Reopened two exact ${String(native.project.byteLength)}-byte documents`);
+		child.diagnostic(`Reopened two exact ${native.project.byteLength}-byte documents`);
 		assert.deepEqual(JSON.parse(native.document) as unknown, opened);
 		const pcmChunks = [];
 		for await (const chunk of adapter.readSourceChunks(String(opened.sources[0]?.storageKey))) pcmChunks.push(chunk.channels);

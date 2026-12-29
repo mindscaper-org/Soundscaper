@@ -37,6 +37,6 @@ void test('saving unchanged native state on a reopened Freeze skips document clo
 	assert.deepEqual(edited.metadata, project.metadata);
 	assert.equal(playback.getFreezeStatus(edited, 'voice'), 'stale');
 	assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
-	context.diagnostic(`${String(clonedDocuments)} complete document clones and ${String(serializedBytes)} serialized bytes`);
+	context.diagnostic(`${clonedDocuments} complete document clones and ${serializedBytes} serialized bytes`);
 	assert.deepEqual({ clonedDocuments, serializedBytes }, { clonedDocuments: 0, serializedBytes: 0 });
 });

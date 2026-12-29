@@ -40,9 +40,9 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			const grant = await handlers.get(CHANNELS.selectRoot)!(owner) as { grantId: string };
 			const notes = 'x'.repeat(32 * 1_024);
 			const descriptions = createFixtureArray(130, (index) => createSoundscaperDeliveryDescriptionV1({
-				label: `Master ${String(index + 1)}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
+				label: `Master ${index + 1}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
 				plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-					settings: { format: 'wav', programmeNotes: `${String(index)}-${notes}` },
+					settings: { format: 'wav', programmeNotes: `${index}-${notes}` },
 					exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
 				}),
 			}));

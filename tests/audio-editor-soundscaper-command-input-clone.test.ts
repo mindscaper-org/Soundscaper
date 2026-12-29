@@ -121,6 +121,6 @@ void test('renaming a reopened project skips serializing the old and new copies 
 	assert.deepEqual(edited.clips, original.clips);
 	assertPcmChannelsEqual(await fixture.render(pcm.length), expected, 'mix after project rename');
 	assert.strictEqual(applySoundscaperProjectCommand(edited, { type: 'project/rename', title: edited.title }), edited);
-	context.diagnostic(`${String(serialized)} serialized documents and ${String(bytes)} bytes for a project title edit`);
+	context.diagnostic(`${serialized} serialized documents and ${bytes} bytes for a project title edit`);
 	assert.deepEqual({ serialized, bytes }, { serialized: 0, bytes: 0 });
 });

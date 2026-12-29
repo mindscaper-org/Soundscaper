@@ -35,7 +35,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 		const { id, sampleRate, tracks, sequences, primarySequenceId } = cycle.project;
 		const guideSamples = Float32Array.of(0.125, -0, -0.5, 0.375);
 		const guides = damage === 'absent-both-source-starts' ? createFixtureArray(64, (position) =>
-			createAudioSource({ id: `guide-${String(position)}`, sampleRate, frameCount: guideSamples.length, channelCount: 1,
+			createAudioSource({ id: `guide-${position}`, sampleRate, frameCount: guideSamples.length, channelCount: 1,
 				contentSha256: independentlyHashPcm([guideSamples]) })) : [];
 		for (const guide of guides) {
 			const writer = await cycle.store.beginSourceWrite(guide.storageKey, guide);
@@ -110,7 +110,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 		}
 		const changes = result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
 		assert.deepEqual(changes?.filter(({ path }) => path.endsWith('.sourceStartSample')).map(({ path, reasonCode }) => [path, reasonCode]),
-			restoredSlots.map(slot => [`takeGroups[0].takes[${String(slot)}].sourceStartSample`, 'data-reset']));
+			restoredSlots.map(slot => [`takeGroups[0].takes[${slot}].sourceStartSample`, 'data-reset']));
 		if (!keepsSelected) return;
 		await controller.actions.project.open(reopened);
 		await controller.actions.takeComp.flatten(authored.id);
@@ -130,7 +130,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 			const first = reopened.sources.find(source => source.id === guides[0]?.id);
 			assert.ok(first?.kind === 'audio');
 			assertPcmChannelsEqual(await readCustodyPcm(store, first), [guideSamples], 'independent guide PCM');
-			context.diagnostic(`${String(takeSourceVisits)} repeated source visits while restoring whole-source take starts`);
+			context.diagnostic(`${takeSourceVisits} repeated source visits while restoring whole-source take starts`);
 			assert.equal(takeSourceVisits, 0);
 		}
 	});

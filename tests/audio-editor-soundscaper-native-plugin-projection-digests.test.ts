@@ -17,7 +17,7 @@ import { captureTestProperty } from './helpers/test-property-override.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 test('native playback and export reuse admitted instance identities while checking live attachment', async context => {
-	const instanceIds = createFixtureArray(32, (index) => `desktop-projection-instance-${String(index)}`);
+	const instanceIds = createFixtureArray(32, (index) => `desktop-projection-instance-${index}`);
 	const sha256 = 'c'.repeat(64);
 	const stateBody = { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: 4 };
 	const nativePluginStates = instanceIds.map(instanceId => ({
@@ -25,7 +25,7 @@ test('native playback and export reuse admitted instance identities while checki
 		stateBody, enabled: true, bypassed: false, continuity: 'live', latencySamples: 128,
 	}));
 	const effects = nativePluginStates.map(({ instanceId, format, stablePluginId, binarySha256 }, index) => ({
-		id: `effect-${String(index)}`, type: 'native-plugin', enabled: true, bypassed: false,
+		id: `effect-${index}`, type: 'native-plugin', enabled: true, bypassed: false,
 		params: { instanceId, latencyFrames: 128 }, context: { format, stablePluginId, binarySha256 },
 	}));
 	const project = createSoundscaperProject({
@@ -33,7 +33,7 @@ test('native playback and export reuse admitted instance identities while checki
 		sources: [{ id: 'voice', storageKey: 'voice', sampleRate: 48_000, frameCount: 48, channelCount: 1 }],
 		clips: [{ id: 'voice-clip', sourceId: 'voice', durationFrames: 48 }],
 		tracks: effects.map((effect, index) => ({
-			id: `track-${String(index)}`, type: 'audio',
+			id: `track-${index}`, type: 'audio',
 			clipIds: index === 0 ? ['voice-clip'] : [], effects: [effect],
 		})),
 		nativePluginStates,

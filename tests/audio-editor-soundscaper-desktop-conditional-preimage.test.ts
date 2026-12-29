@@ -43,7 +43,7 @@ test('both native conditional Saves carry one detached predecessor through async
 	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 	const predecessorCopies: number[] = [];
 	for (const fenced of [false, true]) {
-		const predecessor = createSoundscaperProject({ id: `native-preimage-${String(fenced)}`, title: 'Saved programme',
+		const predecessor = createSoundscaperProject({ id: `native-preimage-${fenced}`, title: 'Saved programme',
 			metadata: { comments: '波形🎧'.repeat(65_536) } });
 		assert.deepEqual(await adapter.createScapeProjectIfAbsent(predecessor), predecessor);
 		const predecessorBytes = Buffer.byteLength(JSON.stringify(predecessor));
@@ -80,7 +80,7 @@ test('both native conditional Saves carry one detached predecessor through async
 		assert.equal((await session.readProjectBundle(predecessor.id))?.document, JSON.stringify(updated));
 		assert.deepEqual(await store.loadProject(predecessor.id), updated);
 		predecessorCopies.push(copies);
-		context.diagnostic(`${fenced ? 'Fenced' : 'Unfenced'} Save captured its ${String(predecessorBytes)}-byte predecessor ${String(copies)} time`);
+		context.diagnostic(`${fenced ? 'Fenced' : 'Unfenced'} Save captured its ${predecessorBytes}-byte predecessor ${copies} time`);
 	}
 	assert.deepEqual(predecessorCopies, [1, 1]);
 });

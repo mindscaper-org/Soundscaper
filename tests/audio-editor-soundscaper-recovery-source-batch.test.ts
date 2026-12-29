@@ -15,7 +15,7 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('repair admits intact sources in bulk without indexing playlist source frames when they are unused', context => {
 	const sources = createFixtureArray(32, (index) => createAudioSource({
-		id: `source-${String(index)}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
+		id: `source-${index}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
 	}));
 	const original = createSoundscaperProject({ id: 'bulk-recovery-sources', sources });
 	const damaged = { ...original, metadata: { damaged: true } };
@@ -40,14 +40,14 @@ void test('repair admits intact sources in bulk without indexing playlist source
 		assert.ok(observedSourceCounts.includes(0));
 		assert.ok(observedSourceCounts.includes(sources.length));
 		assert.deepEqual(observedSourceCounts.filter(count => count > 0 && count < sources.length), []);
-		context.diagnostic(`${String(indexedPlaylistSources)} unused playlist source frame entries`);
+		context.diagnostic(`${indexedPlaylistSources} unused playlist source frame entries`);
 		assert.equal(indexedPlaylistSources, 0);
 	} finally { observation.mock.restore(); playlistFrames.mock.restore(); }
 });
 
 void test('repair still salvages intact sources on both sides of a damaged source descriptor', () => {
 	const sources = createFixtureArray(3, (index) => createAudioSource({
-		id: `source-${String(index)}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
+		id: `source-${index}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
 	}));
 	const original = createSoundscaperProject({ id: 'isolated-recovery-source', sources });
 	const damaged = { ...original, sources: sources.map((source, index) => index === 1 ? { ...source, sampleRate: -1 } : source) };
@@ -66,7 +66,7 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	const frameCount = 4;
 	const media = createFixtureArray(count, (index) => {
 		const pcm = Float32Array.of(index / 128, -0, -0.5, 0.125);
-		const source = createAudioSource({ id: `recording-${String(index)}`, frameCount, sampleRate: 48_000,
+		const source = createAudioSource({ id: `recording-${index}`, frameCount, sampleRate: 48_000,
 			channelCount: 1, contentSha256: independentlyHashPcm([pcm], frameCount) });
 		const clip = createAudioClip({ id: `clip-${source.id}`, sourceId: source.id, durationFrames: frameCount,
 			timelineStartFrame: index * frameCount });
@@ -107,7 +107,7 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	for (const { pcm, source } of expected) assert.deepEqual(await readCustodyPcm(recipient, source), [pcm]);
 	const changes = result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
 	assert.deepEqual(changes?.filter(({ path }) => path.endsWith('.storageKey')).map(({ path, reasonCode }) => [path, reasonCode]),
-		[[`sources[${String(repairedSlot)}].storageKey`, 'data-reset']]);
-	context.diagnostic(`${String(partiallyAdmittedSources)} partial PCM source drafts`);
-	assert.ok(partiallyAdmittedSources <= 24, `cloned ${String(partiallyAdmittedSources)} partial PCM source drafts`);
+		[[`sources[${repairedSlot}].storageKey`, 'data-reset']]);
+	context.diagnostic(`${partiallyAdmittedSources} partial PCM source drafts`);
+	assert.ok(partiallyAdmittedSources <= 24, `cloned ${partiallyAdmittedSources} partial PCM source drafts`);
 });

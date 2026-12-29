@@ -155,7 +155,7 @@ for (const scope of ['track', 'send'] as const) {
 }
 
 function mixerStrips(prefix: string): MixerStripV21[] {
-	return createFixtureArray(64, (index) => ({ id: `${prefix}-${String(index)}`, name: `${prefix} ${String(index)}`,
+	return createFixtureArray(64, (index) => ({ id: `${prefix}-${index}`, name: `${prefix} ${index}`,
 		color: '#808080', channelCount: 2, gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] }));
 }
 

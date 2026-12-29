@@ -48,8 +48,8 @@ test('browser freeze actions accept detached controller snapshots through render
 		controller,
 		{
 			createId: (kind) => kind === 'source'
-				? `voice-freeze-${String(++sourceSequence)}`
-				: `voice-freeze-clip-${String(++clipSequence)}`,
+				? `voice-freeze-${++sourceSequence}`
+				: `voice-freeze-clip-${++clipSequence}`,
 			createRenderEngine: () => fakeRenderEngine(renderCalls),
 		},
 	);
@@ -417,7 +417,7 @@ class MemoryFreezeStore {
 	#metadataGate: Readonly<{ started: ReturnType<typeof deferred>; continuation: ReturnType<typeof deferred> }> | null = null;
 
 	seed(id: string, channels: readonly Float32Array[]): void {
-		this.#sources.set(id, this.#stored(id, channels, `seed-${String(++this.#token)}`, {}));
+		this.#sources.set(id, this.#stored(id, channels, `seed-${++this.#token}`, {}));
 	}
 
 	has(id: string): boolean { return this.#sources.has(id); }
@@ -447,7 +447,7 @@ class MemoryFreezeStore {
 
 	async readSourceChunk(id: string, index: number): Promise<StoredPcm['chunks'][number]> {
 		const chunk = this.#sources.get(id)?.chunks[index];
-		if (!chunk) throw new Error(`Missing source chunk ${id}:${String(index)}`);
+		if (!chunk) throw new Error(`Missing source chunk ${id}:${index}`);
 		return chunk;
 	}
 
@@ -494,7 +494,7 @@ class MemoryFreezeStore {
 					}
 					return joined;
 				});
-				const stored = this.#stored(id, channels, `write-${String(++this.#token)}`, { ...metadata, ...extra });
+				const stored = this.#stored(id, channels, `write-${++this.#token}`, { ...metadata, ...extra });
 				this.#sources.set(id, stored);
 				return stored.metadata;
 			},

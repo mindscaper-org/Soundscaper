@@ -36,8 +36,8 @@ void test('Touch on a reopened mixer group avoids copying unrelated sends and cu
 	const track = createAudioTrack({ id: 'dialogue', clipIds: [clip.id] });
 	const defaultGraph = createDefaultMixerGraphV21([{ id: track.id, channelCount: 2 }], 2);
 	const group = mixerStrip('programme', 0.75);
-	const sends = Array.from({ length: 64 }, (_, index) => mixerStrip(`send-${String(index)}`, 0.5));
-	const cues = Array.from({ length: 64 }, (_, index) => mixerStrip(`cue-${String(index)}`, 0.125));
+	const sends = Array.from({ length: 64 }, (_, index) => mixerStrip(`send-${index}`, 0.5));
+	const cues = Array.from({ length: 64 }, (_, index) => mixerStrip(`cue-${index}`, 0.125));
 	const groupRef = { kind: 'mixer-node', id: group.id } as const;
 	const toGroup = defaultGraph.edges.map((edge): MixerEdgeV21 => edge.source.kind === 'track' ? { ...edge, destination: groupRef } : edge);
 	const returns = [group, ...sends, ...cues].map((bus): MixerEdgeV21 => ({ id: `${bus.id}:master`,

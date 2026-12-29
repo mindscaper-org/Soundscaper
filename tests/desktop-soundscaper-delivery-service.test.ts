@@ -301,7 +301,7 @@ test('publication refuses sealed-byte tampering and a byte-identical foreign fin
 		const queuedDescription = descriptionFor(grant.grantId);
 		const queued = await service.enqueue(queuedDescription, null, admission(queuedDescription));
 		const claim = await service.claimNext(authority(queuedDescription));
-		const fileName = `master-${String(index)}.wav`;
+		const fileName = `master-${index}.wav`;
 		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName, size: 4 });
 		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 		await service.finishWrite(writer.writeId);
@@ -398,7 +398,7 @@ test('cancel, fail, and reauthorization retire only their exact native sessions'
 		const queuedDescription = descriptionFor(grant.grantId);
 		const queued = await service.enqueue(queuedDescription, null, admission(queuedDescription));
 		const claim = await service.claimNext(authority(queuedDescription));
-		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: `owned-${String(index)}.wav`, size: 4 });
+		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: `owned-${index}.wav`, size: 4 });
 		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 		await service.finishWrite(writer.writeId);
 		assert.equal((await readdir(fixture.privateStagingRoot)).length, 1);

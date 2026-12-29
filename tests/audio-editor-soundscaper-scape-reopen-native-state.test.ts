@@ -35,7 +35,7 @@ void test('Scape Open indexes native bodies once per archive admission phase', a
 	const inputs = createFixtureArray(32, (index) => {
 		const bytes = createFixtureBytes(4_096, (offset) => (index + offset) & 0xff);
 		const stateBody = sender.bodies.put(bytes);
-		return { bytes, stateBody, instanceId: `archive-native-${String(index)}` };
+		return { bytes, stateBody, instanceId: `archive-native-${index}` };
 	});
 	const states = inputs.map(({ instanceId, stateBody }) => ({ instanceId, stateBody, format: 'clap', stablePluginId: 'fixture.effect',
 		binarySha256: '99'.repeat(32), enabled: true, bypassed: false, continuity: 'live', latencySamples: 0 }));

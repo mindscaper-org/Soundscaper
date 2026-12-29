@@ -25,7 +25,7 @@ void test('native archive planning reuses admitted snapshot structure to find st
 	});
 	for (let index = 0; index < 8; index += 1) {
 		project = applySoundscaperProjectCommand(project, {
-			type: 'project/snapshot-create', id: `take-${String(index)}`, name: `Take ${String(index)}`, createdAt: now,
+			type: 'project/snapshot-create', id: `take-${index}`, name: `Take ${index}`, createdAt: now,
 		});
 	}
 	project = applySoundscaperProjectCommand(project, { type: 'native-plugin-state/remove', instanceId: 'snapshot-plugin' });

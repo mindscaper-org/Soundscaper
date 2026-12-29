@@ -59,7 +59,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 	assert.equal(metadata.media.length, 1);
 	const mediaCount = 8_192;
 	const media = createFixtureArray(mediaCount - 1, (index) => {
-		const id = `f${sha256(`unrelated-freeze-${String(index)}`)}`;
+		const id = `f${sha256(`unrelated-freeze-${index}`)}`;
 		return { id, relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(id),
 			category: 'audio-freeze' as const, byteLength: 4, sha256: '0'.repeat(64) };
 	});
@@ -107,7 +107,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 		const selected = metadata.projects.find(project => project.projectId === frozen.id)!;
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle({
 			...raw, metadata: { ...metadata, projects: [selected, {
-				...selected, id: 'alternate-entry', metadataFile: `alternate-entry/${String(selected.projectRevision)}-${selected.sha256}.json`,
+				...selected, id: 'alternate-entry', metadataFile: `alternate-entry/${selected.projectRevision}-${selected.sha256}.json`,
 			}] },
 		}, frozen.id), /duplicate project identity/u);
 		const unownedMetadata = { ...metadata, media: [storedBody] };

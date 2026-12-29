@@ -115,7 +115,7 @@ for (const damage of ['unrelated-metadata', 'missing-picture-bin-marker', 'missi
 			else assert.deepEqual(pairedSource, []);
 			if (damage === 'competing-bin-owner') assert.equal(reopened.projectBin.clips.find(clip => clip.id === sound.id)?.binItemId, 'competing-bin-item');
 		}
-		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]), restored ? [[`clips[${String(markerSlot)}].binItemId`, 'data-reset']] : []);
+		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]), restored ? [[`clips[${markerSlot}].binItemId`, 'data-reset']] : []);
 	});
 }
 

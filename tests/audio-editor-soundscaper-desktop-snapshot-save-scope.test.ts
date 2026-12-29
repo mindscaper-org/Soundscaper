@@ -61,7 +61,7 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 	const alias = 'frozen-cue-in-snapshot';
 	const alternateTrack = { ...capturedTrack, audioFreeze: { ...normalizeAudioTrackFreezeV1(capturedTrack.audioFreeze), derivedSourceId: alias } };
 	const sourceIds = captured.sources.map(({ id }) => id);
-	const snapshot = (index: number) => ({ id: `saved-${String(index)}`, name: `Saved arrangement ${String(index)}`, createdAt: dry.createdAt });
+	const snapshot = (index: number) => ({ id: `saved-${index}`, name: `Saved arrangement ${index}`, createdAt: dry.createdAt });
 	const alternatives = createFixtureArray(16, (index) => captureSessionSnapshot(dry, snapshot(index), sourceIds));
 	alternatives.push({
 		...captureSessionSnapshot({ ...captured, tracks: [alternateTrack] }, snapshot(alternatives.length), sourceIds),
@@ -98,7 +98,7 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 		projectId: project.id, metadataRevision: bundle.metadataRevision, projectRevision: bundle.project.projectRevision,
 		projectSha256: bundle.project.sha256, body, offset: 0, length: bytes.byteLength,
 	}), bytes);
-	context.diagnostic(`${String(projections)} named snapshot projections during renderer Freeze planning and admission`);
+	context.diagnostic(`${projections} named snapshot projections during renderer Freeze planning and admission`);
 	assert.equal(projections, 2);
 
 	const damaged = { ...project, metadata: { ...project.metadata, sessionSnapshots: [

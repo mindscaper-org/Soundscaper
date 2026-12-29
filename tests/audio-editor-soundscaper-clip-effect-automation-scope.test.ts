@@ -22,7 +22,7 @@ void test('Repeat on a reopened selected clip scopes its automation ripple to th
 	const guide = createAudioSource({ id: 'clip-guide-pcm', sampleRate: RATE, frameCount: 64, channelCount: 1 });
 	const repeated = createAudioClip({ id: 'repeated-phrase', sourceId: voice.id, durationFrames: FRAMES });
 	const suffix = createAudioClip({ id: 'voice-suffix', sourceId: voice.id, timelineStartFrame: SUFFIX_START, durationFrames: FRAMES });
-	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-phrase-${String(index)}`,
+	const guideClips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-phrase-${index}`,
 		sourceId: guide.id, anchor: 'musical', musicalStartBeat: { num: 16 + index, den: 8 }, durationFrames: guide.frameCount,
 	}));
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [repeated.id, suffix.id] });

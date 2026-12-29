@@ -48,7 +48,7 @@ test('ordinary Freeze saves reuse verified completed body inventories across ret
 	const saved: Awaited<ReturnType<typeof session.finishPublication>>[] = [];
 	const publish = async (revision: number) => {
 		const previous = saved.at(-1);
-		const current = { ...project, revision, title: `Title ${String(revision)}` };
+		const current = { ...project, revision, title: `Title ${revision}` };
 		const publicationId = revision.toString(16).padStart(48, 'a');
 		const admission = await session.beginPublication({
 			publicationId, expectedMetadataRevision: previous?.metadataRevision ?? 0, project: current, bodies,

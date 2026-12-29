@@ -41,7 +41,7 @@ test('ordinary native saves reuse existing real directories while checking live 
 		const mkdir = context.mock.method(filesystem, 'mkdir', filesystem.mkdir);
 		syncBuiltinESMExports();
 		try {
-			for (let revision = 1; revision <= 8; revision++) await save(revision, `Title ${String(revision)}`);
+			for (let revision = 1; revision <= 8; revision++) await save(revision, `Title ${revision}`);
 			const creationCalls = mkdir.mock.calls.filter(({ arguments: [path] }) => typeof path === 'string'
 				&& (path === paths.libraryRoot || path.startsWith(`${paths.libraryRoot}${sep}`)));
 			assert.equal(creationCalls.length, 0, 'every scoped directory already exists for a title-only save');

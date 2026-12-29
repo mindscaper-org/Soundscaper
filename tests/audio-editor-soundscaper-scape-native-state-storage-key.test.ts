@@ -186,7 +186,7 @@ void test('Scape Inspect and Open omit native alias indexing for an archive with
 	const recipient = openStore(context);
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
-	const sources = createFixtureArray(128, (index) => createAudioSource({ id: `plain-audio-${String(index)}`,
+	const sources = createFixtureArray(128, (index) => createAudioSource({ id: `plain-audio-${index}`,
 		sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 }));
 	for (const source of sources) {
 		const writer = await sender.local.beginSourceWrite(source.storageKey, source);
@@ -227,8 +227,8 @@ void test('Scape native state indexes only media aliases that can claim its arch
 	const stateBody = sender.bodies.put(nativeBytes);
 	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
 	const sources = createFixtureArray(129, (index) => createAudioSource({
-		id: index === 0 ? stateBody.bodyId : `guide-source-${String(index)}`,
-		storageKey: index === 0 ? stateBody.bodyId : `guide-storage-${String(index)}`,
+		id: index === 0 ? stateBody.bodyId : `guide-source-${index}`,
+		storageKey: index === 0 ? stateBody.bodyId : `guide-storage-${index}`,
 		sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
 	}));
 	for (const source of sources) {
@@ -328,8 +328,8 @@ void test('Scape Save and Open collect admitted native bodies without normalizin
 		projectBin: { clips: [clip] }, nativePluginStates: [state],
 	});
 	for (let index = 0; index < 12; index += 1) {
-		project = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: `take-${String(index)}`,
-			name: `Saved Take ${String(index)}`, createdAt: '2026-12-01T10:00:00.000Z' });
+		project = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: `take-${index}`,
+			name: `Saved Take ${index}`, createdAt: '2026-12-01T10:00:00.000Z' });
 	}
 	project = applySoundscaperProjectCommand(project, { type: 'native-plugin-state/upsert', state: { ...state, stateBody: currentBody } });
 	const writer = await sender.local.beginSourceWrite(source.storageKey, source);

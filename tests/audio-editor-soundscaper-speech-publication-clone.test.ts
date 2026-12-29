@@ -26,7 +26,7 @@ void test('reviewed speech keeps one detached acceptance draft in a reopened tim
 	const store = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await store.close(); });
 	const guide = createAudioSource({ id: 'guide-voice', sampleRate: 48_000, frameCount: GUIDE_FRAMES, channelCount: 1 });
-	const clips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-${String(index)}`,
+	const clips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-${index}`,
 		sourceId: guide.id, timelineStartFrame: index * GUIDE_FRAMES, durationFrames: GUIDE_FRAMES }));
 	const track = createAudioTrack({ id: 'guide-track', clipIds: clips.map(({ id }) => id) });
 	const writer = await store.beginSourceWrite(guide.storageKey, guide);
@@ -45,7 +45,7 @@ void test('reviewed speech keeps one detached acceptance draft in a reopened tim
 	let next = 0;
 	const port = createTextToSpeechProjectPort({
 		getProject: () => history.present, getSelectedClipId: () => selectedClip, getPlayheadFrame: () => PLAYHEAD,
-		createId: prefix => `${prefix}-${String(++next)}`, preflightStorage: () => Promise.resolve(), store,
+		createId: prefix => `${prefix}-${++next}`, preflightStorage: () => Promise.resolve(), store,
 		commit(command) {
 			publishedCommand = command;
 			const clone = globalThis.structuredClone;

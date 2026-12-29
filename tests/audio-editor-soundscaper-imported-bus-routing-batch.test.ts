@@ -9,7 +9,7 @@ import { importSoundscaperAudacityMixer } from '../src/soundscaper/editor-audaci
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
-const busId = (index: number) => `dry-${String(index)}`;
+const busId = (index: number) => `dry-${index}`;
 
 function makeRouteFixture(count: number) {
 	const base = createSoundscaperProject({ id: 'import-bus-routing' });
@@ -58,7 +58,7 @@ test('imported bus routes admit unchanged edges once and retain every assignment
 	]);
 	assert.deepEqual(result.edges.filter(edge => edge.kind === 'send').map(({ id, source, destination, position, level, channelMap }) =>
 		[id, source, destination, position, level, channelMap]), routes.flatMap(({ busId: id, sends }, index) =>
-		sends.map(({ sendId, position, level }, ordinal) => [`imported-bus-send:${id}:${String(ordinal)}`,
+		sends.map(({ sendId, position, level }, ordinal) => [`imported-bus-send:${id}:${ordinal}`,
 			{ kind: 'mixer-node', id }, { kind: 'mixer-node', id: sendId }, position, level, index % 2 ? [0, 1] : [0, 0],
 		])));
 	assert.equal(untouchedChannelMaps, 2, 'one admitted edge has two own-field reads');

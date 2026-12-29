@@ -96,7 +96,7 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 	assert.deepEqual(controller.project?.automationLanes, result.automationLanes);
 	assert.equal(voiceProjections, mode === 'contract-gaps' ? 4 : 0);
 	assert.equal(guideProjections, 0, 'replacement automation should resolve only the edited media');
-	context.diagnostic(`Clip ownership records indexed by replacement automation: ${String(voiceOwners)} affected, ${String(guideOwners)} unrelated`);
+	context.diagnostic(`Clip ownership records indexed by replacement automation: ${voiceOwners} affected, ${guideOwners} unrelated`);
 	assert.equal(voiceOwners, mode === 'contract-gaps' ? 2 : 0);
 	assert.equal(guideOwners, 0, 'replacement automation indexes only owners of the affected media');
 });

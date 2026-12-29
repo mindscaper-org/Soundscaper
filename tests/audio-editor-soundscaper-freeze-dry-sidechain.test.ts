@@ -13,8 +13,8 @@ void test('checking a dry Freeze reads only its own clip racks', () => {
 	const user = createAudioClip({ id: 'uses-voice', sourceId: source.id, durationFrames: 48,
 		effects: [createEffect('audacity-auto-duck', { id: 'uses-voice-auto-duck', context: { controlTrackId: 'voice' } })] });
 	const unrelated = createFixtureArray(128, (index) => createAudioClip({
-		id: `guide-${String(index)}`, sourceId: source.id, durationFrames: 48, timelineStartFrame: index * 48,
-		effects: [createEffect('delay', { id: `guide-delay-${String(index)}` })],
+		id: `guide-${index}`, sourceId: source.id, durationFrames: 48, timelineStartFrame: index * 48,
+		effects: [createEffect('delay', { id: `guide-delay-${index}` })],
 	}));
 	const dry = createAudioTrack({ id: 'voice', clipIds: [input.id] });
 	const guide = createAudioTrack({ id: 'guide', clipIds: [...unrelated.map(({ id }) => id), user.id] });

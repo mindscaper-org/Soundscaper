@@ -38,7 +38,7 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 		const snapshots = createFixtureArray(48, (index) => {
 			const { clip, source } = index % 2 ? earlier : current;
 			return captureSessionSnapshot({ ...savedBase, clips: [clip] },
-				{ id: `take-${String(index)}`, name: `Take ${String(index)}`, createdAt: NOW }, [source.id]);
+				{ id: `take-${index}`, name: `Take ${index}`, createdAt: NOW }, [source.id]);
 		});
 		const project = { ...savedBase, metadata: { ...savedBase.metadata, sessionSnapshots: snapshots } };
 		assert.ok(validateSoundscaperProject(project));
@@ -87,7 +87,7 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 		assert.ok(validateSoundscaperProject(recalled));
 		assert.deepEqual(recalled.clips, [earlier.clip]);
 		assert.deepEqual((await render(64)).map(channel => channel[32]), [Math.fround(0.5 * Math.SQRT1_2), Math.fround(0.5 * Math.SQRT1_2)]);
-		context.diagnostic(`${String(partialDrafts)} partial session snapshot drafts`);
+		context.diagnostic(`${partialDrafts} partial session snapshot drafts`);
 		assert.ok(partialDrafts <= 20, 'independent valid snapshots should be admitted in runs');
 	});
 }

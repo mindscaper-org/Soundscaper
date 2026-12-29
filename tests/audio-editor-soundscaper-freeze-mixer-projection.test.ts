@@ -130,7 +130,7 @@ void test('Freeze projections remove only sidechains and their lanes whose targe
 });
 
 void test('playback and both deliveries find admitted Freezes without copying all tracks', async context => {
-	const extraTracks = createFixtureArray(64, (position) => createAudioTrack({ id: `session-guide-${String(position)}` }));
+	const extraTracks = createFixtureArray(64, (position) => createAudioTrack({ id: `session-guide-${position}` }));
 	const { current, playback } = await freezeFixture(context, [], extraTracks);
 	const map = Array.prototype.map;
 	let inspectedTracks = 0;
@@ -160,7 +160,7 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 	const source = createAudioSource({ id: 'plain-dialogue', frameCount: frames, channelCount: 2 });
 	const clip = createAudioClip({ id: 'plain-selection', sourceId: source.id, durationFrames: frames });
 	const tracks = [createAudioTrack({ id: 'unfrozen-voice', clipIds: [clip.id] }),
-		...createFixtureArray(64, (position) => createAudioTrack({ id: `unfrozen-guide-${String(position)}` }))];
+		...createFixtureArray(64, (position) => createAudioTrack({ id: `unfrozen-guide-${position}` }))];
 	const project = createSoundscaperProject({ id: 'plain-playback', sources: [source], clips: [clip], tracks });
 	const map = Array.prototype.map;
 	let inspectedTracks = 0;
@@ -193,7 +193,7 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 	}
 	assert.deepEqual((await fixture.render(frames)).map(channel => channel[frames - 1]), [0.125, 0.375]);
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), pcm, 'the signed-zero source');
-	context.diagnostic(`${String(inspectedTracks)} tracks copied to check for admitted freezes`);
+	context.diagnostic(`${inspectedTracks} tracks copied to check for admitted freezes`);
 	assert.equal(inspectedTracks, 0);
 	assert.equal(verificationTracks, 0, 'Freeze verification should collect only actually frozen tracks');
 });
@@ -206,8 +206,8 @@ void test('reopened Freeze playback and delivery reserve only possible rendered-
 	const renderId = `${soundscaperAudioTrackFreezeRequirementId('voice')}clip`;
 	const makeClip = (id: string, index: number) => createAudioClip({ id, sourceId: source.id,
 		durationFrames: pcm.length, timelineStartFrame: 256 + index * pcm.length });
-	const guideClips = [makeClip(renderId, 0), ...createFixtureArray(32, (index) => makeClip(`guide-${String(index)}`, index + 1))];
-	const binClips = [makeClip(`${renderId}-2`, 0), ...createFixtureArray(32, (index) => makeClip(`bin-${String(index)}`, index + 1))];
+	const guideClips = [makeClip(renderId, 0), ...createFixtureArray(32, (index) => makeClip(`guide-${index}`, index + 1))];
+	const binClips = [makeClip(`${renderId}-2`, 0), ...createFixtureArray(32, (index) => makeClip(`bin-${index}`, index + 1))];
 	const project = createSoundscaperProject({ id: 'freeze-render-id', sources: [source], clips: [voice, ...guideClips],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: [voice.id] }),
 			createAudioTrack({ id: 'guide', clipIds: guideClips.map(({ id }) => id) })], projectBin: { clips: binClips } });
@@ -250,7 +250,7 @@ void test('reopened Freeze playback and delivery reserve only possible rendered-
 		}
 	} finally { enumerate.mock.restore(); probe.mock.restore(); }
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'untouched signed-zero source');
-	context.diagnostic(`${String(unrelatedIds)} unrelated clip IDs reserved across three Freeze projections`);
+	context.diagnostic(`${unrelatedIds} unrelated clip IDs reserved across three Freeze projections`);
 	assert.equal(unrelatedIds, 0);
 	assert.equal(repeatedFieldInventories, 0, 'Freeze playback should check each clip field directly');
 });

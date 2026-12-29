@@ -21,7 +21,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		assert.ok(recorded);
 		const makeGroup = (index: number, offset = 0) => {
 			const savedTake = recorded.takes[index % recorded.takes.length]!;
-			const prefix = `comp-${String(index)}`;
+			const prefix = `comp-${index}`;
 			const startSample = recorded.startSample + index * 16 + offset;
 			const endSample = startSample + (recorded.endSample - recorded.startSample);
 			const laneId = `${prefix}-lane`;
@@ -80,8 +80,8 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		const changes = (copy.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.startsWith('takeGroups')) ?? [];
 		assert.deepEqual(changes.map(({ path }) => path), [
-			...(healthy ? [] : [`takeGroups[${String(damagedSlot)}]`]),
-			...(deferred ? [`takeGroups[${String(deferredSlot)}].laneOrder`] : []),
+			...(healthy ? [] : [`takeGroups[${damagedSlot}]`]),
+			...(deferred ? [`takeGroups[${deferredSlot}].laneOrder`] : []),
 		]);
 		for (const { source, channels } of cycle.pcm) {
 			assertPcmChannelsEqual(await readCustodyPcm(store, source), channels.map(channel => Float32Array.from(channel)), source.id);
@@ -102,7 +102,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		assert.ok(output);
 		assertPcmSamplesEqual(output.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample),
 			Float32Array.from(original.channels[0]!), 'native Flatten output');
-		assert.ok(partialDrafts <= (healthy ? 0 : 25), `cloned ${String(partialDrafts)} partial take group drafts`);
+		assert.ok(partialDrafts <= (healthy ? 0 : 25), `cloned ${partialDrafts} partial take group drafts`);
 		assert.equal(takeCopies, 0, 'media recovery should reuse take lists when every source is available');
 	});
 }

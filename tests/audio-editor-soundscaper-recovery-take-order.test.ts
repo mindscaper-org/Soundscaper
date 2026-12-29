@@ -93,6 +93,6 @@ for (const damage of [
 		}
 		const slot = damage === 'earlier-omitted-group' ? 1 : 0;
 		assert.deepEqual(orderReports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'unrelated-metadata'
-			? [] : [[`takeGroups[${String(slot)}].laneOrder`, 'data-reset']]);
+			? [] : [[`takeGroups[${slot}].laneOrder`, 'data-reset']]);
 	});
 }

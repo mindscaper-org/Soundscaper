@@ -116,7 +116,7 @@ for (const videoFrames of [300, 800]) void test(`direct bundled delivery owns it
 		}
 		assert.equal(accountedVideo, videoFrames);
 	} finally { reopened.dispose(); }
-	context.diagnostic(`${String(copied)} of ${String(opened)} bundled delivery bytes copied for the sink`);
+	context.diagnostic(`${copied} of ${opened} bundled delivery bytes copied for the sink`);
 	assert.equal(copied, singleChunk ? 0 : opened);
 });
 

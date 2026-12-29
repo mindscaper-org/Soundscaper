@@ -27,9 +27,9 @@ void test('removing an active mixer group after Scape reopen only derives widths
 		return { clip, track: createAudioTrack({ id: `${source.id}-track`, clipIds: [clip.id] }) };
 	});
 	const guides = createFixtureArray(64, (index) => {
-		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guide.id,
+		const clip = createAudioClip({ id: `guide-clip-${index}`, sourceId: guide.id,
 			timelineStartFrame: (2 + index) * FRAMES, durationFrames: FRAMES });
-		return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
+		return { clip, track: createAudioTrack({ id: `guide-track-${index}`, clipIds: [clip.id] }) };
 	});
 	const base = createSoundscaperProject({ id: 'active-group-removal-scope', sampleRate: RATE,
 		sources: [stereo, mono, guide], clips: [...voices, ...guides].map(({ clip }) => clip),

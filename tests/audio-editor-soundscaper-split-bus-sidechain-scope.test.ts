@@ -37,15 +37,15 @@ void test('splitting a reopened clip checks only mixer bus racks used as sidecha
 	const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: [guideClip.id] });
 	const base = createSoundscaperProject({ id: 'split-keyed-mixer-bus', sampleRate: RATE, sources: [programme, key, guide],
 		clips: [scene, detector, guideClip], tracks: [dialogueTrack, detectorTrack, guideTrack] });
-	const gates = [-12, -40].map((threshold, index) => createEffect('gate', { id: `addressed-bus-gate-${String(index)}`,
+	const gates = [-12, -40].map((threshold, index) => createEffect('gate', { id: `addressed-bus-gate-${index}`,
 		params: { threshold, attack: 0, hold: 0.1, release: 0.01, rangeDb: -80 } }));
 	const target = bus('dialogue-bus', gates);
-	const unrelated = createFixtureArray(UNRELATED_BUSES, (index) => bus(`guide-bus-${String(index)}`,
-		[createEffect('highpass', { id: `unaddressed-bus-filter-${String(index)}` })]));
+	const unrelated = createFixtureArray(UNRELATED_BUSES, (index) => bus(`guide-bus-${index}`,
+		[createEffect('highpass', { id: `unaddressed-bus-filter-${index}` })]));
 	const guideBus = unrelated[0];
 	assert.ok(guideBus);
 	const groups = [target, ...unrelated];
-	const detectors: MixerEdgeV21[] = gates.map(({ id }, index) => ({ id: `bus-key-${String(index)}`, kind: 'sidechain',
+	const detectors: MixerEdgeV21[] = gates.map(({ id }, index) => ({ id: `bus-key-${index}`, kind: 'sidechain',
 		source: { kind: 'track', id: detectorTrack.id }, destination: { kind: 'effect-sidechain', strip: { kind: 'mixer-node', id: target.id }, effectId: id },
 		position: 'pre-fader', level: index === 0 ? 0.75 : 0.5, enabled: true, channelMap: [0, 0] }));
 	const returns: MixerEdgeV21[] = groups.map(({ id }) => ({ id: `${id}-out`, kind: 'assignment', source: { kind: 'mixer-node', id },
@@ -103,6 +103,6 @@ void test('splitting a reopened clip checks only mixer bus racks used as sidecha
 	await controller.actions.edit.redo();
 	assert.deepEqual(clipboardProject(controller.project).mixer, edited.mixer);
 	assert.equal(addressedEffects, gates.length);
-	context.diagnostic(`${String(unrelatedEffects)} unrelated mixer bus effect entries during Split`);
+	context.diagnostic(`${unrelatedEffects} unrelated mixer bus effect entries during Split`);
 	assert.equal(unrelatedEffects, 0);
 });

@@ -294,7 +294,7 @@ function runHelper(command = executable, args = [], frameTimeoutMs = 10_000) {
 		child.once('exit', (code) => resolveExit(code));
 	});
 	child.once('close', (code, signal) => {
-		const outcome = signal ? `signal ${signal}` : `code ${String(code)}`;
+		const outcome = signal ? `signal ${signal}` : `code ${code}`;
 		rejectWaiting(new Error(`Native SDF1 helper closed before its next protocol frame with ${outcome}.`));
 	});
 	let requestId = 0;
@@ -316,7 +316,7 @@ function runHelper(command = executable, args = [], frameTimeoutMs = 10_000) {
 			if (failure) return Promise.reject(failure);
 			return new Promise((resolveFrame, reject) => {
 				const timer = setTimeout(() => {
-					rejectWaiting(new Error(`Native SDF1 helper did not emit its next frame within ${String(frameTimeoutMs)} milliseconds.`));
+					rejectWaiting(new Error(`Native SDF1 helper did not emit its next frame within ${frameTimeoutMs} milliseconds.`));
 					child.kill('SIGKILL');
 				}, frameTimeoutMs);
 				waiting.push({

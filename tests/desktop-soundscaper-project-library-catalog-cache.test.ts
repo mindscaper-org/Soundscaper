@@ -92,7 +92,7 @@ test('native List ranks saved timestamps numerically before formatting project s
 		const list = await session.listProjects().finally(() => {
 			observed.mock.restore(); formatted.mock.restore(); parsed.mock.restore();
 		});
-		context.diagnostic(`First native List formatted ${String(formatted.mock.callCount())} dates and parsed ${String(parsed.mock.callCount())}`);
+		context.diagnostic(`First native List formatted ${formatted.mock.callCount()} dates and parsed ${parsed.mock.callCount()}`);
 		assert.equal(formatted.mock.callCount(), projects.length);
 		assert.equal(parsed.mock.callCount(), 0);
 		assert.equal(list.metadataRevision, 1);
@@ -384,7 +384,7 @@ test('native Save and the first subsequent List share one validation of the exac
 		assert.equal(measureAdmission.mock.callCount(), 2);
 		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
 		assert.equal(predecessorEncodes, 0,
-			`Finish reuses exact admission for its ${String(Buffer.byteLength(initialJson))}-byte predecessor catalog`);
+			`Finish reuses exact admission for its ${Buffer.byteLength(initialJson)}-byte predecessor catalog`);
 		assert.equal(predecessorSerializations, 0, 'Save retains exact predecessor admission through journal commit');
 
 		const currentJson = committedJson;

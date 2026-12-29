@@ -144,7 +144,7 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		assert.deepEqual(delivered.get('iXML'), originalXML);
 		assert.deepEqual(reopened.metadata.ixml, ixml);
 		const expectedRepairs = restoredSyncs ? [['metadata.ixml.syncPoints', 'data-reset']] : slots.map(slot =>
-			[`metadata.ixml.syncPoints[${String(slot)}]${damage === 'missing-point-row' ? '' : '.sampleCount'}`, 'data-reset']);
+			[`metadata.ixml.syncPoints[${slot}]${damage === 'missing-point-row' ? '' : '.sampleCount'}`, 'data-reset']);
 		if (restoredTracks) expectedRepairs.push(['metadata.ixml.tracks', 'data-reset']);
 		if (restoredTrackRow) expectedRepairs.push(['metadata.ixml.tracks[0]', 'data-reset']);
 		if (restoredTrackChannel) expectedRepairs.push(['metadata.ixml.tracks[0].channelIndex', 'data-reset']);

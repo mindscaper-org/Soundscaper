@@ -94,7 +94,7 @@ void test('a Freeze started during preparation owns the render and retires the o
 			newer = binding.actions.refresh(track.id);
 			void newer.catch(() => undefined);
 		},
-		createId: () => `freeze-take-${String(renders + 1)}`,
+		createId: () => `freeze-take-${renders + 1}`,
 		createRenderEngine: () => ({
 			loadProject() { /* The fixture returns known rendered PCM. */ },
 			async renderTrack() { renders += 1; return { channels: [pcm] }; },

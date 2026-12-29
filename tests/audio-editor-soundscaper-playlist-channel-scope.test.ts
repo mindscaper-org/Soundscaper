@@ -33,7 +33,7 @@ for (const replacementChannels of [1, 2] as const) {
 		const active = createAudioClip({ id: 'voice-live', sourceId: source.id, durationFrames: FRAMES });
 		const recalled = createAudioClip({ id: 'voice-alt', sourceId: alternate.id, timelineStartFrame: 168, durationFrames: FRAMES });
 		const guides = createFixtureArray(64, (index) => {
-			const id = `guide-${String(index)}`;
+			const id = `guide-${index}`;
 			const clip = createAudioClip({ id: `${id}-clip`, sourceId: guide.id, durationFrames: FRAMES });
 			return { clip, track: createAudioTrack({ id, clipIds: [clip.id] }) };
 		});
@@ -114,7 +114,7 @@ for (const replacementChannels of [1, 2] as const) {
 		assert.deepEqual(clipboardProject(controller.project).mixer, result.mixer);
 		assert.deepEqual(clipboardProject(controller.project).clips, result.clips);
 		assert.equal(unrelatedWidths, 0);
-		context.diagnostic(`${String(unrelatedMedia)} independent clip and source index entries for playlist channel maps`);
+		context.diagnostic(`${unrelatedMedia} independent clip and source index entries for playlist channel maps`);
 		assert.equal(unrelatedMedia, 0);
 		assert.equal(mixerWidthEntries, replacementChannels === 1 ? groupIds.length : 0);
 	});

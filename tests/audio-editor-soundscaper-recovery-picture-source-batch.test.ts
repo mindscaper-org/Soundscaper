@@ -40,7 +40,7 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 	await sender.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
 	const sequence = { id: 'programme', rate: probe.nominalRate };
 	const cameras = createFixtureArray(64, (index) => {
-		const source = createVideoSource({ id: `camera-${String(index)}`, name: `Camera ${String(index)}`, mimeType: picture.type,
+		const source = createVideoSource({ id: `camera-${index}`, name: `Camera ${index}`, mimeType: picture.type,
 			width: fixture.coded.width, height: fixture.coded.height, sampleRate, sampleFrameCount: 14_400,
 			sourceFrameCount: 8, frameRate: probe.nominalRate, videoCodec: probe.characteristics.videoCodec,
 			contentSha256: digest, timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate },
@@ -124,6 +124,6 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 	}
 	const storedTiming = canonicalMediaContentBlob(await recipient.loadMediaAsset(timing.reference.storageKey));
 	assert.deepEqual(new Uint8Array(await storedTiming.arrayBuffer()), timing.bytes);
-	context.diagnostic(`${String(partialDrafts)} partial source drafts during Recover Copy`);
-	assert.ok(partialDrafts <= 24, `cloned ${String(partialDrafts)} partial source drafts`);
+	context.diagnostic(`${partialDrafts} partial source drafts during Recover Copy`);
+	assert.ok(partialDrafts <= 24, `cloned ${partialDrafts} partial source drafts`);
 });

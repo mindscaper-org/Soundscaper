@@ -23,7 +23,7 @@ for (const damage of ['unrelated-metadata', 'negative-gap', 'duplicate-entry', '
 		const base = createSoundscaperProject({ id: 'recover-mastering-entry', sources: [source], clips: [clip], tracks: [track] });
 		const sequenceId = base.primarySequenceId;
 		const timelineAnnotations = ['part-a', 'part-b', 'part-c'].map((id, index) => ({
-			id, kind: 'region', anchor: 'sample', sequenceId, name: `Production region ${String(index + 1)}`, color: 'blue',
+			id, kind: 'region', anchor: 'sample', sequenceId, name: `Production region ${index + 1}`, color: 'blue',
 			startFrame: index * 100, endFrame: (index + 1) * 100, batchId: null, opaqueExtensions: {},
 		}));
 		const project = createSoundscaperProject({ ...base, timelineAnnotations, masteringSequences: [{

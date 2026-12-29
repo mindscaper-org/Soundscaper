@@ -83,7 +83,7 @@ for (const enabled of [true, false]) {
 		const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
 		const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
 		const routedGuides = createFixtureArray(64, (index) => createAudioTrack({
-			id: `empty-dialogue-guide-${String(index)}`, clipIds: [],
+			id: `empty-dialogue-guide-${index}`, clipIds: [],
 		}));
 		const base = createSoundscaperProject({ id: 'retired-group-edge-automation', sampleRate: RATE,
 			sources: [voice, guide], clips: [voiceClip, guideClip], tracks: [voiceTrack, guideTrack, ...routedGuides] });

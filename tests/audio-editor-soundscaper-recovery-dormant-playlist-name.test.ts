@@ -55,7 +55,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 		assert.ok(published?.state && alternate?.state && working && working.state === null);
 		const large = damage.startsWith('large-');
 		const siblings = large ? createFixtureArray(44, (index) => ({
-			...alternate, id: `alternate-${String(index)}`, name: `Alternate edit ${String(index)}`,
+			...alternate, id: `alternate-${index}`, name: `Alternate edit ${index}`,
 		})) : [];
 		const saved = { ...original, playlists: [...original.playlists, ...siblings] };
 		if (large) {
@@ -128,6 +128,6 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 			if (keepsPublished) assert.ok(channel[40]! > 0.2 && channel[176] === 0, 'ordinary recall plays the verified published arrangement');
 			else assert.ok(channel[40] === 0 && channel[176]! < -0.1, 'ordinary recall plays the verified sibling arrangement');
 		}
-		if (large) assert.ok(recoveryCopies <= (damage === 'large-duplicate-id' ? 20 : 8), `copied ${String(recoveryCopies)} playlist documents`);
+		if (large) assert.ok(recoveryCopies <= (damage === 'large-duplicate-id' ? 20 : 8), `copied ${recoveryCopies} playlist documents`);
 	});
 }

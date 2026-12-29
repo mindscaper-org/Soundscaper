@@ -31,7 +31,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	const duck = createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: key.id },
 		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [programmeClip.id], effectsActive: true, effects: [duck] });
-	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const guides = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${index}`,
 		clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false, effects: [createEffect('gate', { id: duck.id })] }));
 	const base = createSoundscaperProject({ id: 'auto-duck-route-widths', sampleRate: RATE,
 		sources: [programme, detector, quiet, guide], clips: [programmeClip, detectorClip, quietClip, guideClip],

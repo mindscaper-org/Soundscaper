@@ -18,7 +18,7 @@ const NOW = '2026-10-06T12:00:00.000Z';
 
 for (const clearingValue of [undefined, null]) {
 	for (const edge of ['in', 'out'] as const) {
-		test(`Soundscaper clears the ${edge} fade shape with ${String(clearingValue)} and preserves undo, redo and saved linear gain`, () => {
+		test(`Soundscaper clears the ${edge} fade shape with ${clearingValue} and preserves undo, redo and saved linear gain`, () => {
 			const project = createSoundscaperProject({
 				id: 'fade-presets', now: NOW, sampleRate: 48_000,
 				sources: [createAudioSource({

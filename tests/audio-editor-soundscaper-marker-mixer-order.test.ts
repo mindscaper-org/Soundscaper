@@ -61,7 +61,7 @@ void test('adding a timeline marker keeps the existing order of folder and ordin
 		assert.equal(controller.actions.timelineAnnotations.createMarkerAtPlayhead({ id: 'handoff', name: 'Dialogue cue',
 			positionFrame: frames / 2 }), 'handoff');
 	} finally { observe.mock.restore(); }
-	context.diagnostic(`${String(channelWidthEntries)} track channel widths recomputed while adding a timeline marker`);
+	context.diagnostic(`${channelWidthEntries} track channel widths recomputed while adding a timeline marker`);
 	const marked = clipboardProject(controller.project);
 	assert.deepEqual(marked.timelineAnnotations, [{ id: 'handoff', name: 'Dialogue cue', kind: 'marker', anchor: 'sample',
 		positionFrame: frames / 2, sequenceId, batchId: null, color: 'auto', opaqueExtensions: {} }]);

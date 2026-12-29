@@ -154,7 +154,7 @@ void test('bundled video mux rechecks delivery authority before picture and audi
 	// Retire the delivery after the warning accepts and before the mux resumes.
 	queueMicrotask(() => cancellation.abort(reason));
 	try { await rejected; } finally { observed.mock.restore(); }
-	context.diagnostic(`${String(pictureReads)} picture reads after cancellation`);
+	context.diagnostic(`${pictureReads} picture reads after cancellation`);
 	assert.equal(pictureReads, 0);
 
 	const probing = new AbortController();
@@ -171,7 +171,7 @@ void test('bundled video mux rechecks delivery authority before picture and audi
 		await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: probing.signal, confirmFileSizeWarning: async () => true }),
 			error => error === probeReason);
 	} finally { probe.mock.restore(); audioReads.mock.restore(); }
-	context.diagnostic(`${String(audioReads.mock.callCount())} AAC reads after picture admission was cancelled`);
+	context.diagnostic(`${audioReads.mock.callCount()} AAC reads after picture admission was cancelled`);
 	assert.equal(audioReads.mock.callCount(), 0);
 
 	const retry = await muxSoundscaperVideoAudio({ ...request, confirmFileSizeWarning: async () => true });
@@ -273,7 +273,7 @@ for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled vide
 	assert.deepEqual(delivered, reference);
 	assert.deepEqual(await audioPacketBytes(result.bytes, 'ac-3'), Array.from({ length: encodedFrames }, () => ac3Frame));
 	assert.equal((await firstPicturePacket(result.bytes)).duration, 1);
-	assert.ok(Math.max(...writes) <= SAMPLE_RATE_CONVERTER_BLOCK_FRAMES, `largest PCM block was ${String(Math.max(...writes))} frames`);
+	assert.ok(Math.max(...writes) <= SAMPLE_RATE_CONVERTER_BLOCK_FRAMES, `largest PCM block was ${Math.max(...writes)} frames`);
 	if (inputRate === 44_100) {
 		cancelDuringPadding = true;
 		currentFrame = 0;

@@ -46,7 +46,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 			binItemId: index === 0 ? 'synchronized-cut' : 'ambient-bed', title: index === 0 ? 'Prepared camera cut' : 'Ambient bed',
 			durationFrames: source.frameCount }));
 		const guides = damage === 'missing-link-many-independent' ? createFixtureArray(64, (position) =>
-			createAudioClip({ id: `guide-${String(position)}`, sourceId: audio[1]!.id, durationFrames: 128,
+			createAudioClip({ id: `guide-${position}`, sourceId: audio[1]!.id, durationFrames: 128,
 				sourceStartFrame: position * 128 })) : [];
 		const project = createSoundscaperProject({ id: 'recover-bin-av-slot', primarySequenceId: sequence.id, sequences: [sequence],
 			sources: [video, ...audio], projectBin: { clips: [visual, binAudio[1]!, binAudio[0]!, ...guides] } });
@@ -141,8 +141,8 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 		assert.ok(source?.kind === 'video');
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(source.storageKey)).arrayBuffer()), videoBytes);
 		if (guides.length) {
-			context.diagnostic(`${String(binDrafts)} cloned Project Bin drafts while recovering one linked pair and 64 guides`);
-			assert.ok(binDrafts <= 14, `cloned ${String(binDrafts)} Project Bin drafts`);
+			context.diagnostic(`${binDrafts} cloned Project Bin drafts while recovering one linked pair and 64 guides`);
+			assert.ok(binDrafts <= 14, `cloned ${binDrafts} Project Bin drafts`);
 		}
 	});
 }

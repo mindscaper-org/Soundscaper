@@ -15,7 +15,7 @@ const SEND_ROUTE: MixerEdgeV21 = {
 };
 
 void test('removing an unused mixer bus skips route repair and keeps the existing assignments', context => {
-	const tracks = createFixtureArray(64, (index) => ({ id: `programme-${String(index)}`, type: 'audio' as const }));
+	const tracks = createFixtureArray(64, (index) => ({ id: `programme-${index}`, type: 'audio' as const }));
 	const project = createSoundscaperProject({ id: 'unused-mixer-buses', tracks });
 	const addedSend = applySoundscaperProjectCommand(project, {
 		type: 'mixer/bus-add', busType: 'send', bus: { id: 'unused-send', name: 'Unused send' },
@@ -159,7 +159,7 @@ test('removing a Send uses Main directly when Master is the input track’s side
 });
 
 void test('removing a Send reconnects directly assigned tracks without walking upstream from each one', context => {
-	const tracks = createFixtureArray(128, (index) => ({ id: `send-direct-${String(index)}` }));
+	const tracks = createFixtureArray(128, (index) => ({ id: `send-direct-${index}` }));
 	const project = createSoundscaperProject({ id: 'large-direct-send', tracks });
 	const withSend = applySoundscaperProjectCommand(project, {
 		type: 'mixer/bus-add', busType: 'send', bus: { id: 'headphones', name: 'Headphones' },

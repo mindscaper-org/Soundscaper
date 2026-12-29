@@ -12,8 +12,8 @@ import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('flat import admits width records once while preserving their first exact match', () => {
-	const groups = createFixtureArray(12, (index) => ({ id: `group-${String(index)}` }));
-	const sends = createFixtureArray(12, (index) => ({ id: `send-${String(index)}` }));
+	const groups = createFixtureArray(12, (index) => ({ id: `group-${index}` }));
+	const sends = createFixtureArray(12, (index) => ({ id: `send-${index}` }));
 	const decoded = createAudioEditorProjectV17({
 		tracks: [createAudioTrack({ id: 'voice' })],
 		mixer: { groups, sends, routes: { voice: { groupId: 'group-0', sends: { 'send-11': 0.3 } } } },
@@ -42,8 +42,8 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	const clip = createAudioClip({ id: 'legacy-clip', sourceId: source.id, durationFrames: frames });
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
 	const otherTracks = createFixtureArray(64, (index) => createAudioTrack({ id: `legacy-independent-${index}` }));
-	const groups = createFixtureArray(24, (index) => ({ id: `group-${String(index)}`, gain: 0.5 }));
-	const sends = createFixtureArray(24, (index) => ({ id: `send-${String(index)}` }));
+	const groups = createFixtureArray(24, (index) => ({ id: `group-${index}`, gain: 0.5 }));
+	const sends = createFixtureArray(24, (index) => ({ id: `send-${index}` }));
 	const decoded = createAudioEditorProjectV17({ sources: [source], clips: [clip], tracks: [track, ...otherTracks],
 		mixer: { groups, sends, routes: { [track.id]: { groupId: 'group-0', sends: {} } } } });
 	const freeze = Object.freeze;
@@ -78,7 +78,7 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	pcm[0]![0] = -0;
 	await fixture.open(imported, new Map([[source.id, pcm]]));
 	assert.deepEqual((await fixture.render(frames)).map(channel => channel[frames - 1]), [0.0625, 0.1875]);
-	context.diagnostic(`${String(extraGraphAdmissions)} extra graph admissions across 48 imported buses`);
+	context.diagnostic(`${extraGraphAdmissions} extra graph admissions across 48 imported buses`);
 	assert.equal(extraGraphAdmissions, 1, 'only the explicit mono width needs a second graph admission');
 	context.diagnostic(`${unrelatedParentRecords} unrelated folder parent records indexed during legacy mixer import`);
 	assert.equal(unrelatedParentRecords, 0);
@@ -92,8 +92,8 @@ void test('legacy foldered import discovers shared mixer ancestors once', async 
 	const referenceClip = createAudioClip({ id: 'guide-edit', sourceId: reference.id, durationFrames: frames, timelineStartFrame: frames });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [dialogueClip.id] });
 	const guide = createAudioTrack({ id: 'guide', clipIds: [referenceClip.id] });
-	const peers = createFixtureArray(63, (index) => createAudioTrack({ id: `nested-peer-${String(index)}` }));
-	const chain = createFixtureArray(12, (index) => `mix-folder-${String(index)}`);
+	const peers = createFixtureArray(63, (index) => createAudioTrack({ id: `nested-peer-${index}` }));
+	const chain = createFixtureArray(12, (index) => `mix-folder-${index}`);
 	const branching = 'reference-folder';
 	const empty = 'empty-folder';
 	const known = new Set([...chain, branching]);

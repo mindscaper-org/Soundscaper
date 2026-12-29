@@ -28,8 +28,8 @@ void test('creating a marker on a reopened Scape skips unrelated native rack adm
 	const clip = createAudioClip({ id: 'dialogue', sourceId: source.id, timelineStartFrame: 96, durationFrames: pcm.length });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
 	const guides = Array.from({ length: 6 }, (_, index) => createAudioTrack({
-		id: `guide-${String(index)}`, effects: createFixtureArray(8, (insert) => (
-			bypassedNativeEffect(`external-guide-${String(index)}-${String(insert)}`)
+		id: `guide-${index}`, effects: createFixtureArray(8, (insert) => (
+			bypassedNativeEffect(`external-guide-${index}-${insert}`)
 		)),
 	}));
 	const project = createSoundscaperProject({
@@ -91,7 +91,7 @@ void test('creating a marker on a reopened Scape skips unrelated native rack adm
 		type: 'effect/add', scope: 'track', trackId: voice.id, effect: { ...bypassedNativeEffect('unauthored-insert') },
 	}), /atomic native plug-in binding/u);
 	assert.deepEqual(clipboardProject(controller.project).tracks, original.tracks);
-	context.diagnostic(`Unrelated native slots normalized while adding one marker: ${String(nativeRackAdmissions)}`);
+	context.diagnostic(`Unrelated native slots normalized while adding one marker: ${nativeRackAdmissions}`);
 	assert.equal(nativeRackAdmissions, 0);
 	assert.equal(manifestCopies, 0, 'a command keeps manifests that have no Freeze requirements');
 });

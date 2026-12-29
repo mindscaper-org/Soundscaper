@@ -98,7 +98,7 @@ for (const state of ['missing', 'changed', 'denied', 'render-replaced'] as const
 }
 
 for (const cancel of [false, true]) {
-	void test(`Freeze passes through or releases prepared playback evidence, cancellation=${String(cancel)}`, async context => {
+	void test(`Freeze passes through or releases prepared playback evidence, cancellation=${cancel}`, async context => {
 		const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 		const controller = new AbortController();
 		let releases = 0;

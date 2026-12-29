@@ -109,7 +109,7 @@ test('a later Vamp catalog read can recover after a failed retry', async () => {
 	let reads = 0;
 	const controller = controllerFixture(projectFixture(), {
 		list: async () => {
-			if (++reads < 3) throw new Error(`Catalog read ${String(reads)} failed`);
+			if (++reads < 3) throw new Error(`Catalog read ${reads} failed`);
 			return [analyzerFixture()];
 		},
 		analyze: async (input) => resultFixture(input.request),

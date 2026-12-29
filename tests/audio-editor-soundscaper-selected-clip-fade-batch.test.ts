@@ -27,10 +27,10 @@ void test('reopened selected clip fades share one project draft across the compl
 	const guideSource = createAudioSource({ id: 'guide-pcm', sampleRate: SAMPLE_RATE, frameCount: SOURCE_FRAMES, channelCount: 2 });
 	const selected = createFixtureArray(CLIP_COUNT, (index) => {
 		const long = index % 2 === 0;
-		const clip = createAudioClip({ id: `spoken-${String(index)}`, sourceId: recording.id,
+		const clip = createAudioClip({ id: `spoken-${index}`, sourceId: recording.id,
 			timelineStartFrame: index * SOURCE_FRAMES, sourceStartFrame: 8, durationFrames: long ? 1_600 : 1_152,
 			fadeOutFrames: long ? 672 : 192, fadeOutShape: long ? 1 : 3 });
-		return { clip, track: createAudioTrack({ id: `voice-${String(index)}`, clipIds: [clip.id] }) };
+		return { clip, track: createAudioTrack({ id: `voice-${index}`, clipIds: [clip.id] }) };
 	});
 	const guide = createAudioClip({ id: 'guide', sourceId: guideSource.id, timelineStartFrame: GUIDE_START, durationFrames: SOURCE_FRAMES });
 	const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: [guide.id] });

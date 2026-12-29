@@ -104,7 +104,7 @@ void test('desktop recovery verifies publication against the live native authori
 			const documents = new Map<string, number>();
 			let previous: Awaited<ReturnType<typeof connection.finishPublication>> | null = null;
 			for (let revision = 0; revision < revisionCount; revision++) {
-				const project = { ...history, revision, title: `Field recording ${String(revision)}` };
+				const project = { ...history, revision, title: `Field recording ${revision}` };
 				const publicationId = revision.toString(16).padStart(48, '0');
 				await connection.beginPublication({
 					publicationId, project, bodies: [],
@@ -122,8 +122,8 @@ void test('desktop recovery verifies publication against the live native authori
 			assert.equal(inspection.candidates.length, revisionCount);
 			assert.ok(inspection.candidates.every(candidate => candidate.status === 'usable'));
 			for (let revision = 0; revision < 8; revision++) {
-				await store.saveProject({ ...history, revision, title: `Local shadow ${String(revision)}`,
-					metadata: { ...history.metadata, comments: `${history.metadata.comments}local ${String(revision)}` } });
+				await store.saveProject({ ...history, revision, title: `Local shadow ${revision}`,
+					metadata: { ...history.metadata, comments: `${history.metadata.comments}local ${revision}` } });
 			}
 			const readShadow = store.readProjectRecoveryCandidates.bind(store);
 			const shadowHistory = await readShadow(history.id);
@@ -195,7 +195,7 @@ void test('desktop recovery verifies publication against the live native authori
 				const localIndex = staleInspection.candidates.findIndex(candidate => candidate.key === localKey);
 				assert.ok(localIndex >= 0);
 				const { project: localCopy } = await recovery.recover(staleInspection, localIndex);
-				assert.equal(localCopy.metadata.comments, `${history.metadata.comments}local ${String(selectedRevision)}`);
+				assert.equal(localCopy.metadata.comments, `${history.metadata.comments}local ${selectedRevision}`);
 				assert.equal(shadowRows, shadowHistory.length * 2);
 				assert.equal((await connection.readProjectBundle(history.id))?.document, previous.document);
 			} finally {
@@ -208,7 +208,7 @@ void test('desktop recovery verifies publication against the live native authori
 			const prefix = 'recovery-list-mix-';
 			const identity = (index: number) => `${prefix}${String(index).padStart(3, '0')}`;
 			for (let index = 0; index < 64; index++) {
-				const project = createSoundscaperProject({ id: identity(index), title: `Shadow take ${String(index)}` });
+				const project = createSoundscaperProject({ id: identity(index), title: `Shadow take ${index}` });
 				assert.deepEqual(await store.createProjectIfAbsent(project), project);
 			}
 			using writer = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
@@ -217,7 +217,7 @@ void test('desktop recovery verifies publication against the live native authori
 				VALUES (?, 2, ?, ?, ?, ?, ?, 1)`);
 			for (let index = 32; index < 96; index++) {
 				const id = identity(index);
-				const project = createSoundscaperProject({ id, title: `Native take ${String(index)}`, revision: 2 });
+				const project = createSoundscaperProject({ id, title: `Native take ${index}`, revision: 2 });
 				const document = JSON.stringify(project);
 				insert.run(id, createHash('sha256').update(document).digest('hex'), `entry-${id}`,
 					`${id}/2.json`, Buffer.byteLength(document), document);

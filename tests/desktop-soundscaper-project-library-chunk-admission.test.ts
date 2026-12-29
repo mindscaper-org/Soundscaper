@@ -87,6 +87,6 @@ test('native Freeze upload snapshots bytes only after accepting the owner and st
 	const { managedMediaRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	assert.deepEqual(new Uint8Array(await readFile(join(managedMediaRoot,
 		freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)))), pcm);
-	context.diagnostic(`Main PCM snapshot bytes: ${String(copied.reduce((total, size) => total + size, 0))}`);
+	context.diagnostic(`Main PCM snapshot bytes: ${copied.reduce((total, size) => total + size, 0)}`);
 	assert.deepEqual(copied, [head.length, tail.length]);
 });

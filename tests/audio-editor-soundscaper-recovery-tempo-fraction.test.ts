@@ -72,7 +72,7 @@ for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 's
 		const notes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)?.filter(change =>
 			change.path.endsWith('.bpm') && change.reason.includes('equivalent')) ?? [];
 		assert.deepEqual(notes.map(({ path, reasonCode }) => [path, reasonCode]), repaired
-			? [[`tempoMap.events[${String(slot)}].bpm`, 'data-reset']] : []);
+			? [[`tempoMap.events[${slot}].bpm`, 'data-reset']] : []);
 		if (expectedStart === 560) assert.deepEqual(reopened.tempoMap, project.tempoMap);
 		await controller.actions.project.open(reopened);
 		const output = await render(700);

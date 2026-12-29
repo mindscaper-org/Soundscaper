@@ -19,7 +19,7 @@ void test('removing an empty Auxiliary group skips classifying unrelated silent 
 	const { controller, store } = fixture;
 	const guide = createAudioSource({ id: 'guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
 	const clip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, durationFrames: FRAMES });
-	const tracks = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${String(index)}`,
+	const tracks = createFixtureArray(64, (index) => createAudioTrack({ id: `guide-track-${index}`,
 		clipIds: index === 0 ? [clip.id] : [] }));
 	const base = createSoundscaperProject({ id: 'empty-auxiliary-group', sampleRate: RATE, sources: [guide], clips: [clip], tracks });
 	const group: MixerStripV21 = { id: 'empty-group', name: 'Empty group', color: '#808080', channelCount: 2,

@@ -109,7 +109,7 @@ void test('native Duplicate matches many Freeze bodies without rescanning or rev
 });
 
 for (const bodyCount of [48, 80]) {
-	void test(`native Open and PCM ranges reuse exact persisted Freeze descriptors with ${String(bodyCount)} bodies`, async context => {
+	void test(`native Open and PCM ranges reuse exact persisted Freeze descriptors with ${bodyCount} bodies`, async context => {
 		const { session, source, paths, bytes } = await publishedFixture(context, bodyCount);
 		using database = new DatabaseSync(paths.databasePath);
 		const descriptors = new Set(database.prepare('SELECT descriptor_json AS document FROM managed_bodies')
@@ -327,11 +327,11 @@ void test('native PCM ranges reuse prepared database identity checks while readi
 		for (const [name, installed] of [
 			['application_id', DESKTOP_PROJECT_LIBRARY_APPLICATION_ID], ['user_version', DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION],
 		] as const) {
-			database.exec(`PRAGMA ${name} = ${String(installed + 1)}`);
+			database.exec(`PRAGMA ${name} = ${installed + 1}`);
 			try {
 				await assert.rejects(session.readBodyChunk(request), /database identity is invalid/u);
 			} finally {
-				database.exec(`PRAGMA ${name} = ${String(installed)}`);
+				database.exec(`PRAGMA ${name} = ${installed}`);
 			}
 			assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, length));
 		}

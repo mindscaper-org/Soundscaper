@@ -82,7 +82,7 @@ for (const staleMap of [false, true]) void test(`reopened Play and delivery reta
 	assert.deepEqual(clipboardProject(controller.project).mixer.edges.find(({ id }) => id === guideRoute.id)?.channelMap, savedMap);
 	assertPcmChannelsEqual(await readCustodyPcm(store, voice), [voicePcm], 'unchanged signed-zero dialogue');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged signed-zero guide');
-	context.diagnostic(`${String(repeatedLineageReads)} saved folder rows checked during mixer lineage transfer`);
+	context.diagnostic(`${repeatedLineageReads} saved folder rows checked during mixer lineage transfer`);
 	if (staleMap) assert.ok(repeatedLineageReads >= folders.length * 3);
 	else assert.equal(repeatedLineageReads, 0);
 });

@@ -20,8 +20,8 @@ void test('freeze admission indexes speech receipts once and rechecks the stored
 	const source = createAudioSource({ id: 'legacy-speech-63', frameCount: samples.length, sampleRate: 24_000,
 		originalSampleRate: 24_000, channelCount: 1, mimeType: 'audio/wav', byteLength: wave.length, contentSha256 });
 	const references = createFixtureArray(64, (index) => createAssistanceTtsScriptBodyPublicationV1({
-		assetId: `freeze-script-${String(index)}`, text: 'Saved speech', language: 'a', voiceId: 'af_heart', speed: 1,
-		source: { sourceId: `legacy-speech-${String(index)}`, sourceSha256: contentSha256, sourceStartFrame: 0, sourceEndFrame: samples.length },
+		assetId: `freeze-script-${index}`, text: 'Saved speech', language: 'a', voiceId: 'af_heart', speed: 1,
+		source: { sourceId: `legacy-speech-${index}`, sourceSha256: contentSha256, sourceStartFrame: 0, sourceEndFrame: samples.length },
 		model: { modelId: 'kokoro-82m-v1.0', modelVersion: '1.0.0', artifactSha256s: ['a'.repeat(64)] },
 		recipe: { id: 'kokoro-text-to-speech', version: 1 },
 	}).reference);
@@ -40,7 +40,7 @@ void test('freeze admission indexes speech receipts once and rechecks the stored
 	const proof = await verify(source);
 	assert.equal(proof.contentSha256, contentSha256);
 	for (let index = 0; index < 7; index += 1) assert.equal(await verify(source), proof);
-	assert.ok(indexedReads <= references.length, `read ${String(indexedReads)} entries for ${String(references.length)} receipts`);
+	assert.ok(indexedReads <= references.length, `read ${indexedReads} entries for ${references.length} receipts`);
 
 	const withoutReceipt = pcm.createInputVerifier('frozen-speech-review', { assistanceAssets: [] });
 	await assert.rejects(withoutReceipt(source), /does not match its project digest/u);

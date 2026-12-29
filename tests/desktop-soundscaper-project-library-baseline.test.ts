@@ -291,7 +291,7 @@ test('Soundscaper baseline never opens or changes either pre-release desktop lib
 		const database = new DatabaseSync(join(libraryRoot, 'library.sqlite3'))
 		database.exec(`
 			PRAGMA application_id = 1397965648;
-			PRAGMA user_version = ${String(userVersion)};
+			PRAGMA user_version = ${userVersion};
 			CREATE TABLE retired_witness (value BLOB NOT NULL);
 			INSERT INTO retired_witness (value) VALUES (x'00ff${userVersion.toString(16).padStart(2, '0')}');
 		`)

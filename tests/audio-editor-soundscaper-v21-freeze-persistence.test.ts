@@ -393,9 +393,9 @@ function shareLiveSourceAcrossFreezes(initial: ReturnType<typeof frozenProject>,
 	const tracks = [...initial.tracks];
 	const clips = [...initial.clips];
 	for (let index = 1; index < trackCount; index += 1) {
-		const clip = createAudioClip({ ...clips[0], id: `clip-${String(index)}` });
-		const track = createAudioTrack({ id: `track-${String(index)}`, clipIds: [clip.id] });
-		const derivedSourceId = `freeze-${String(index)}`;
+		const clip = createAudioClip({ ...clips[0], id: `clip-${index}` });
+		const track = createAudioTrack({ id: `track-${index}`, clipIds: [clip.id] });
+		const derivedSourceId = `freeze-${index}`;
 		const derivedSource = createAudioSource({ ...firstRender, id: derivedSourceId, storageKey: `derived:${derivedSourceId}` });
 		const digests = computeAudioTrackFreezeDigestsV1({
 			sampleRate: initial.sampleRate, renderStartFrame: 64, renderFrameCount: 1_024, track, clips: [clip],

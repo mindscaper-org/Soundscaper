@@ -296,7 +296,7 @@ async function descriptorForIdentity(
 	processId: number,
 	expected: Readonly<{ volumeIdentity: string; fileIdentity: string }>,
 ): Promise<string> {
-	const root = `/proc/${String(processId)}/fd`;
+	const root = `/proc/${processId}/fd`;
 	for (const name of await readdir(root)) {
 		const candidate = join(root, name);
 		const details = await stat(candidate, { bigint: true }).catch(() => null);

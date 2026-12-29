@@ -56,6 +56,6 @@ void test('fresh and unchanged Scape opens inspect decoded documents without cop
 	const extensions = clipboardProject(await store.loadProject(project.id)).opaqueExtensions;
 	assert.ok(extensions && typeof extensions === 'object' && !Array.isArray(extensions) && 'media' in extensions);
 	assert.deepEqual(extensions.media, opaque);
-	context.diagnostic(`Opaque binary copied by document admission during two real Scape opens: ${String(admissionCopyBytes)} bytes`);
+	context.diagnostic(`Opaque binary copied by document admission during two real Scape opens: ${admissionCopyBytes} bytes`);
 	assert.equal(admissionCopyBytes, opaque.byteLength * 2, 'one detached document per import, with no additional inspection copies');
 });

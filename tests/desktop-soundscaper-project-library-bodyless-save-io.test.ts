@@ -32,7 +32,7 @@ test('ordinary Desktop Saves check the staging directories only for actual docum
 		let admitting = false;
 		const save = async (revision: number) => {
 			const publicationId = (revision + 1).toString(16).padStart(48, '0');
-			const document = { ...project, revision, title: `音形 ${String(revision)}` };
+			const document = { ...project, revision, title: `音形 ${revision}` };
 			admitting = true;
 			try {
 				assert.deepEqual((await session.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision,
@@ -64,7 +64,7 @@ test('ordinary Desktop Saves check the staging directories only for actual docum
 			syncBuiltinESMExports();
 		}
 		const counts = [...watched.values()];
-		context.diagnostic(`Directory observations across eight audio-project Saves: ${String(counts.reduce((sum, count) => sum + count, 0))}`);
+		context.diagnostic(`Directory observations across eight audio-project Saves: ${counts.reduce((sum, count) => sum + count, 0)}`);
 		assert.deepEqual(counts, [8, 8, 8, 16]);
 	} finally { await main.close(); }
 });

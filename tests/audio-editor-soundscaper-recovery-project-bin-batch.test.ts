@@ -76,14 +76,14 @@ void test('archive Recover Copy admits stable Project Bin runs around a malforme
 	assert.notEqual(reopened.id, original.id);
 	assert.deepEqual(reopened.projectBin.clips, original.projectBin.clips.filter((_, position) => position !== damagedSlot));
 	assert.deepEqual(await readCustodyPcm(recipient, source), [pcm]);
-	context.diagnostic(`${String(partial)} partial Project Bin drafts`);
-	assert.ok(partial <= 24, `cloned ${String(partial)} partial Project Bin drafts`);
+	context.diagnostic(`${partial} partial Project Bin drafts`);
+	assert.ok(partial <= 24, `cloned ${partial} partial Project Bin drafts`);
 });
 
 function projectBinFixture(count: number) {
 	const source = createAudioSource({ id: 'bin-source', frameCount: 48, sampleRate: 48_000, channelCount: 1 });
 	const clips = createFixtureArray(count, (index) => createAudioClip({
-		id: `bin-clip-${String(index)}`, title: `Material ${String(index)}`, sourceId: source.id, durationFrames: 4,
+		id: `bin-clip-${index}`, title: `Material ${index}`, sourceId: source.id, durationFrames: 4,
 	}));
 	const original = createSoundscaperProject({ id: 'bulk-recovery-bin', sources: [source], projectBin: { clips } });
 	return { original, source };

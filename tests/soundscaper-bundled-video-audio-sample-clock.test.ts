@@ -39,7 +39,7 @@ test('bundled video exports matching-clock PCM without loading the sample-rate c
 		assert.ok(converted.streamed[0]!.subarray(0, 5).some(sample => sample !== 0));
 		assert.notDeepEqual(converted.streamed, exact);
 		assert.deepEqual(converted.bytes, sameRate.bytes);
-		context.diagnostic(`Sample-rate modules loaded by a cold 48 kHz export: ${String(sameRateLoads.length)}`);
+		context.diagnostic(`Sample-rate modules loaded by a cold 48 kHz export: ${sameRateLoads.length}`);
 		assert.deepEqual({ sameRateLoads, conversionLoads: loadedConverter }, { sameRateLoads: [], conversionLoads: ['converter', 'WASM source'] });
 	} finally { hooks.deregister(); }
 

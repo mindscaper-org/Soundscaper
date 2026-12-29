@@ -17,7 +17,7 @@ void test('recovery finds each legacy WAV receipt without rereading the whole sc
 	const wav = encodeWav(channels, { sampleRate: 24_000, bitDepth: 16, dither: false });
 	const contentSha256 = digestBytes(wav);
 	const sources = createFixtureArray(64, (index) => createAudioSource({
-		id: `speech-${String(index)}`, frameCount: 4, sampleRate: 24_000, originalSampleRate: 24_000,
+		id: `speech-${index}`, frameCount: 4, sampleRate: 24_000, originalSampleRate: 24_000,
 		channelCount: 1, mimeType: 'audio/wav', byteLength: wav.length, contentSha256,
 	}));
 	const reviewed = sources.slice(0, -1);
@@ -41,5 +41,5 @@ void test('recovery finds each legacy WAV receipt without rereading the whole sc
 	}
 	const available = await readSoundscaperRecoveryAvailableMediaSources(store, { id: 'wave-provenance-index', sources, assistanceAssets });
 	assert.deepEqual(available, new Set(reviewed.map(source => source.id)));
-	assert.ok(indexedReads <= references.length * 2, `read ${String(indexedReads)} entries for ${String(references.length)} receipts`);
+	assert.ok(indexedReads <= references.length * 2, `read ${indexedReads} entries for ${references.length} receipts`);
 });

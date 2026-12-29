@@ -84,8 +84,8 @@ test('closing a native library session discards completed document and PCM reads
 		changedPcm[4] = 1;
 		await writeFile(pcmPath, changedPcm);
 		await assert.rejects(successor.readBodyChunk(range), /failed SHA-256 snapshot verification/u);
-		context.diagnostic(`After retirement, ${String(saved.project.byteLength)} document bytes and ${String(range.length)} PCM bytes had completed native reads`);
-		context.diagnostic(`${String(inventoryReads)} SQLite body inventory reads after retiring the verified document handoff`);
+		context.diagnostic(`After retirement, ${saved.project.byteLength} document bytes and ${range.length} PCM bytes had completed native reads`);
+		context.diagnostic(`${inventoryReads} SQLite body inventory reads after retiring the verified document handoff`);
 		assert.equal(inventoryReads, 0);
 		assert.deepEqual({ documentWork, pcmWork }, {
 			documentWork: { hashedBytes: 0, decodedBytes: 0, stats: 0 },

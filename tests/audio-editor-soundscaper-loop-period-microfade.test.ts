@@ -25,7 +25,7 @@ for (const { reversed, cut, enabled } of [
 	{ reversed: false, cut: 130, enabled: true },
 	{ reversed: false, cut: 40, enabled: false },
 ] as const) {
-	void test(`loop period trim keeps the audible opening (reverse ${String(reversed)}, cut ${String(cut)}, automatic fades ${String(enabled)})`, async context => {
+	void test(`loop period trim keeps the audible opening (reverse ${reversed}, cut ${cut}, automatic fades ${enabled})`, async context => {
 		const { controller, open, render, store } = await audioRenderCustody(context);
 		const loop = createAudioSource({ id: 'authored-period', sampleRate: SAMPLE_RATE, frameCount: PERIOD, channelCount: 1 });
 		const guide = createAudioSource({ id: 'separate-guide', sampleRate: SAMPLE_RATE, frameCount: GUIDE_FRAMES, channelCount: 1 });
@@ -77,7 +77,7 @@ for (const { reversed, phase, duration, retainsClosing } of [
 	{ reversed: false, phase: 60, duration: 1_536, retainsClosing: false },
 	{ reversed: false, phase: 150, duration: 1_300, retainsClosing: false },
 ] as const) {
-	void test(`loop period closing trim retains only an exact fade window (reverse ${String(reversed)}, phase ${String(phase)}, length ${String(duration)})`, async context => {
+	void test(`loop period closing trim retains only an exact fade window (reverse ${reversed}, phase ${phase}, length ${duration})`, async context => {
 		const { controller, open, render, store } = await audioRenderCustody(context);
 		const source = createAudioSource({ id: 'loop-source', frameCount: PERIOD, sampleRate: SAMPLE_RATE, channelCount: 1 });
 		const clip = createAudioClip({ id: 'loop', sourceId: source.id, timelineStartFrame: START, durationFrames: duration,

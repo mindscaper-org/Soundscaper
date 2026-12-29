@@ -85,8 +85,8 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const audio = createAudioTrack({ id: 'dialogue-track', clipIds: [dialogue.id], laneGroupId: 'alternate-av' });
 		const guide = createAudioSource({ id: 'unrelated-guide', sampleRate: SAMPLE_RATE, frameCount: PCM.length, channelCount: 1 });
 		const guides = createFixtureArray(scaled ? 96 : Number(mixed), (index) => {
-			const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guide.id, durationFrames: PCM.length });
-			return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
+			const clip = createAudioClip({ id: `guide-clip-${index}`, sourceId: guide.id, durationFrames: PCM.length });
+			return { clip, track: createAudioTrack({ id: `guide-track-${index}`, clipIds: [clip.id] }) };
 		});
 		const guidePcm = PCM.map(sample => sample * -0.5);
 		if (guides.length) {
@@ -190,7 +190,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		assert.deepEqual(inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId),
 			(retainsPicture ? pictures : [primary]).map(({ source }) => source.id));
-		const picturePath = `clips[${String(guides.length + 1)}]`;
+		const picturePath = `clips[${guides.length + 1}]`;
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
 		if (independentRepair) {
 			assert.ok(changes.some(({ path, reasonCode }) => path === 'clips[0].kind' && reasonCode === 'data-reset'));

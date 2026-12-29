@@ -100,7 +100,7 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 		const notes = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(change => change.path.endsWith('.title')) ?? [];
 		assert.deepEqual(notes.map(({ path, reasonCode }) => [path, reasonCode]), repairedSlot === null
-			? [] : [[`clips[${String(repairedSlot)}].title`, 'data-reset']]);
+			? [] : [[`clips[${repairedSlot}].title`, 'data-reset']]);
 		await controller.actions.project.open(reopened);
 		const output = await render(256);
 		for (const channel of output) {

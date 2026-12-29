@@ -136,7 +136,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 			return [timelineStartFrame, timelineEndFrame];
 		}), [[SPAN, 2 * SPAN], [SPAN, 2 * SPAN]]);
 		assert.deepEqual(laneRepairs.map(({ path, reasonCode }) => [path, reasonCode]),
-			restoredSlots.map(slot => [`tracks[${String(slot)}].laneGroupId`, 'data-reset']));
+			restoredSlots.map(slot => [`tracks[${slot}].laneGroupId`, 'data-reset']));
 		const edited = applySoundscaperProjectCommand(reopened, { type: 'clip/remove', clipId: camera.id });
 		assert.deepEqual(edited.clips, project.clips.slice(2));
 	});

@@ -26,7 +26,7 @@ for (const damage of ['unrelated-metadata', 'region-color', 'region-timing', 'du
 		const base = createSoundscaperProject({ id: 'recover-region-color', sources: [source], clips: [clip], tracks: [track] });
 		const sequenceId = base.primarySequenceId;
 		const timelineAnnotations = ['part-a', 'part-b'].map((id, index) => ({
-			id, kind: 'region', anchor: 'sample', sequenceId, name: `Production region ${String(index + 1)}`,
+			id, kind: 'region', anchor: 'sample', sequenceId, name: `Production region ${index + 1}`,
 			color: index === 0 ? 'blue' : 'green', startFrame: index * 100, endFrame: (index + 1) * 100,
 			batchId: index === 0 ? 'original-album-regions' : null,
 			opaqueExtensions: { 'org.soundscaper.test': { note: 'Retain the source range' } },

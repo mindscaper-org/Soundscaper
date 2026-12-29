@@ -358,7 +358,7 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 		const first: unknown = Array.isArray(records) ? records[0] : null;
 		return first !== null && typeof first === 'object' && 'id' in first && first.id === 'clip-0';
 	}).length;
-	assert.ok(clipInventoryScans <= 15, `retained clip ownership made ${String(clipInventoryScans)} inventory scans`);
+	assert.ok(clipInventoryScans <= 15, `retained clip ownership made ${clipInventoryScans} inventory scans`);
 
 	const bytes = Uint8Array.of(1, 2, 3, 4);
 	const service = SoundscaperDesktopProjectLibraryTransferService.create({
@@ -446,7 +446,7 @@ function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>
 		id: 'transfercache',
 		projectId: project.id,
 		name: project.title,
-		metadataFile: `transfercache/${String(project.revision)}-${projectSha256}.json`,
+		metadataFile: `transfercache/${project.revision}-${projectSha256}.json`,
 		preferredProduct: 'soundscaper',
 		updatedAtMs: 0,
 		schemaFamily: 'soundscaper',

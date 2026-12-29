@@ -23,7 +23,7 @@ for (const sequenceId of ['intro', 'programme']) {
 }
 
 for (const hasTrackList of [false, true]) {
-	void test(`recovery uses only an independent track list when saved hierarchies conflict, list=${String(hasTrackList)}`, async context => {
+	void test(`recovery uses only an independent track list when saved hierarchies conflict, list=${hasTrackList}`, async context => {
 		const { store, original } = await fixture(context);
 		const [intro, programme] = original.sequences;
 		assert.ok(intro && programme);

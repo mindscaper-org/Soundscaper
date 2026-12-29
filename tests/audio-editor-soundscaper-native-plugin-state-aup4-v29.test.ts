@@ -62,7 +62,7 @@ test('AUP4 rejects aggregate plug-in state overflow before reading the bodies', 
 		id: 'aup4-native-state-over-budget',
 		nativePluginStates: Array.from({ length: bodyCount }, (_, index) => {
 			const sha256 = String(index).repeat(64)
-			return state(`insert-${String(index)}`, { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength, sha256 })
+			return state(`insert-${index}`, { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength, sha256 })
 		}),
 	})
 	await assert.rejects(() => embedSoundscaperNativePluginStatesInAup4(project, {

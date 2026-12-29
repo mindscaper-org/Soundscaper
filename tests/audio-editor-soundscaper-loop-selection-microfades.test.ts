@@ -76,10 +76,10 @@ for (const { scenario, offset, end, reversed, enabled, originalFadeOut = ORIGINA
 			before.map(channel => channel.subarray(GUIDE_START)), 'independent guide rendering');
 		assertPcmChannelsEqual(await readCustodyPcm(store, source), [loopPcm], 'original loop source PCM');
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'signed-zero guide source PCM');
-		if (fadeIn > 0) assert.ok(Math.abs(after[0]![startFrame]!) < 0.004, `the new start tapers, got ${String(after[0]![startFrame])}`);
+		if (fadeIn > 0) assert.ok(Math.abs(after[0]![startFrame]!) < 0.004, `the new start tapers, got ${after[0]![startFrame]}`);
 		else assert.equal(after[0]![startFrame], before[0]![startFrame]);
 		if (enabled && end < DURATION) assert.ok(Math.abs(after[0]![endFrame - 1]!) < 0.004,
-			`the new ending tapers, got ${String(after[0]![endFrame - 1])}`);
+			`the new ending tapers, got ${after[0]![endFrame - 1]}`);
 		if (end === DURATION && originalFadeOut > 0) assertPcmChannelsEqual(after.map(channel => channel.subarray(endFrame - originalFadeOut, endFrame)),
 			before.map(channel => channel.subarray(endFrame - originalFadeOut, endFrame)), 'exact authored fade at unchanged end');
 		assert.deepEqual([retained.fadeInFrames, retained.fadeOutFrames], [fadeIn, fadeOut]);

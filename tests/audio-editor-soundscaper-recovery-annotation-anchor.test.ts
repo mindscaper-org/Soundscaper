@@ -111,7 +111,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		const next = nextTimelineAnnotation(resolveRuntimeTimelineAnnotationsProjection(reopened), { sequenceId, playheadFrame: 0 });
 		assert.equal(next?.id, marker.id);
 		const reports = (changes as readonly ProjectRecoveryChange[]).filter(({ path }) => path.startsWith('timelineAnnotations'));
-		const path = `timelineAnnotations[${String(candidate)}]`;
+		const path = `timelineAnnotations[${candidate}]`;
 		assert.deepEqual(reports.map(({ path }) => path), restored
 			? [`${path}.anchor`, ...(missingKind ? [`${path}.kind`] : [])] : [path]);
 		const actual = await exportWave();

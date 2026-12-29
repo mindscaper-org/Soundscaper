@@ -49,7 +49,7 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 		const digest = createHash('sha256').update(bytes).digest('hex');
 		const frozen = createAudioSource({ ...source, id: 'frozen-voice', storageKey: 'saved-freeze-body', chunkFrames: PCM.length, contentSha256: digest });
 		const inactiveTracks = failure === 'unrelated-file-missing'
-			? createFixtureArray(96, (index) => createAudioTrack({ id: `inactive-${String(index)}`, clipIds: [] })) : [];
+			? createFixtureArray(96, (index) => createAudioTrack({ id: `inactive-${index}`, clipIds: [] })) : [];
 		const original = createSoundscaperProject({ id: 'native-open-recovery', title: 'Saved programme',
 			sources: [source, frozen], clips: [clip], tracks: [{ ...track, audioFreeze: {
 				schemaVersion: 1, capturePosition: 'post-insert-pre-strip', derivedSourceId: frozen.id, renderStartFrame: 0,

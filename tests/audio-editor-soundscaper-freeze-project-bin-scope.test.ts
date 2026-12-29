@@ -25,11 +25,11 @@ void test('reopened Track Freeze projects only the selected track’s clips', as
 	const voice = createAudioClip({ id: 'dialogue', sourceId: source.id, timelineStartFrame: START_FRAME, durationFrames: FRAME_COUNT });
 	const track = createAudioTrack({ id: 'voice', clipIds: [voice.id] });
 	const guides = createFixtureArray(96, (index) => createAudioClip({
-		id: `guide-clip-${String(index)}`, sourceId: guideSource.id, timelineStartFrame: index * 64, durationFrames: 32,
+		id: `guide-clip-${index}`, sourceId: guideSource.id, timelineStartFrame: index * 64, durationFrames: 32,
 	}));
 	const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: guides.map(({ id }) => id) });
 	const binClips = createFixtureArray(64, (index) => createAudioClip({
-		id: `unused-bin-clip-${String(index)}`, sourceId: guideSource.id, sourceStartFrame: index % 16, durationFrames: 40,
+		id: `unused-bin-clip-${index}`, sourceId: guideSource.id, sourceStartFrame: index % 16, durationFrames: 40,
 	}));
 	const project = createSoundscaperProject({ id: 'freeze-project-bin-scope', sampleRate: SAMPLE_RATE,
 		sources: [source, guideSource], clips: [...guides, voice], tracks: [track, guideTrack], projectBin: { clips: binClips },
@@ -85,7 +85,7 @@ void test('reopened Track Freeze projects only the selected track’s clips', as
 	assertPcmChannelsEqual(await readCustodyPcm(store, rendered), reference.body.channels, 'exact selected-track render');
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [voicePcm], 'unchanged voice source');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guideSource), [guidePcm], 'unchanged guide and Bin signed-zero source');
-	context.diagnostic(`Clip coordinate projections in Freeze planning and rendering: ${String(freezeVoiceProjections)} selected, ${String(freezeGuideProjections)} guide, ${String(freezeBinProjections)} Project Bin`);
+	context.diagnostic(`Clip coordinate projections in Freeze planning and rendering: ${freezeVoiceProjections} selected, ${freezeGuideProjections} guide, ${freezeBinProjections} Project Bin`);
 	assert.equal(freezeVoiceProjections, 2, 'selected clip coordinates are resolved during planning and rendering');
 	assert.equal(freezeBinProjections, 0, 'unrelated Project Bin clip coordinate projections in Freeze planning and rendering');
 	assert.equal(freezeGuideProjections, 0, 'unrelated timeline clip coordinate projections in Freeze planning and rendering');

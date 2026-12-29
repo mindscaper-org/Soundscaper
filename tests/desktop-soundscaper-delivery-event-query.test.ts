@@ -93,7 +93,7 @@ test('native Delivery Queue keeps a valid event page readable before a damaged l
 		try { page = service.events({ limit: 2 }); }
 		finally { parse.mock.restore(); }
 		assert.deepEqual(page, { events: original.events.slice(0, 2), nextSequence: second.sequence, hasMore: true });
-		context.diagnostic(`${String(parse.mock.callCount())} decoded events for a two-event page with a later row`);
+		context.diagnostic(`${parse.mock.callCount()} decoded events for a two-event page with a later row`);
 		assert.equal(parse.mock.callCount(), 2);
 		assert.throws(() => service.events({ afterSequence: page.nextSequence, limit: 2 }), SyntaxError);
 	} finally { write.run(text, lookahead.sequence); }

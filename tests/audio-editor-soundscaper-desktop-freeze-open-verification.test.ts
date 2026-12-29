@@ -67,7 +67,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	const input = createAudioSource({ id: 'performance-original', frameCount: FRAMES, channelCount: 2, sampleRate: RATE, chunkFrames: CHUNK_FRAMES });
 	const frozen = createAudioSource({ ...input, id: 'frozen-cue', storageKey: 'rendered:frozen-cue', contentSha256: digest });
 	const guides = createFixtureArray(128, (index) => createAudioSource({
-		id: `unrelated-guide-${String(index)}`, frameCount: 96, channelCount: 1, sampleRate: RATE,
+		id: `unrelated-guide-${index}`, frameCount: 96, channelCount: 1, sampleRate: RATE,
 	}));
 	const guideIds = new Set(guides.map(({ id }) => id));
 	const clip = createAudioClip({ id: 'opening-clip', sourceId: input.id, durationFrames: FRAMES });
@@ -158,7 +158,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	try { assert.deepEqual(await renderer.readProject(project.id), project); }
 	finally { verify = false; copies.mock.restore(); inserts.mock.restore(); }
 	assert.equal(unrelatedIndexEntries, 0);
-	context.diagnostic(`${String(verifiedBytes)} PCM plane bytes read across two bindings`);
+	context.diagnostic(`${verifiedBytes} PCM plane bytes read across two bindings`);
 	assert.equal(verifiedBytes, FRAMES * 2 * Float32Array.BYTES_PER_ELEMENT);
 	assert.equal(closedCursors, 1);
 	assert.equal(remoteReads, 0);

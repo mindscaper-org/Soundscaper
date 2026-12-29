@@ -210,8 +210,8 @@ void test('Duplicate Track uses already validated effect IDs from unrelated reop
 	const track = createAudioTrack({ id: 'voice', name: 'Speech', clipIds: [clip.id], effectsActive: false,
 		effects: [createEffect('highpass', { id: 'speech-filter' })] });
 	const guides = Array.from({ length: 24 }, (_, index) => createAudioTrack({
-		id: `custody-guide-${String(index)}`, clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false,
-		effects: createFixtureArray(12, (fx) => createEffect('highpass', { id: `custody-gfx-${String(index)}-${String(fx)}` })),
+		id: `custody-guide-${index}`, clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false,
+		effects: createFixtureArray(12, (fx) => createEffect('highpass', { id: `custody-gfx-${index}-${fx}` })),
 	}));
 	const project = createSoundscaperProject({ id: 'duplicate-admitted-racks',
 		sources: [source, guide], clips: [clip, guideClip], tracks: [track, ...guides],

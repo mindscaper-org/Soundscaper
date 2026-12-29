@@ -309,7 +309,7 @@ test('recovery retains one committed copy when browser or native maintenance fai
 	for (const native of [false, true]) {
 		const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 		context.after(async () => { await store.close(); });
-		const original = createSoundscaperProject({ id: `recovery-committed-${String(native)}`, now: NOW });
+		const original = createSoundscaperProject({ id: `recovery-committed-${native}`, now: NOW });
 		await store.saveProject(original);
 		const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
 		const create = store.createProjectIfAbsent.bind(store);

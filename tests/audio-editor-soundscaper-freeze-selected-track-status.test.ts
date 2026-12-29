@@ -32,7 +32,7 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 	const programme = createAudioTrack({ id: 'programme', clipIds: [speech.id] });
 	const other = createAudioTrack({ id: 'other', clipIds: [reference.id, ...catalogueClips.map(clip => clip.id)] });
 	const labels = createLabelTrack({ id: 'labels' });
-	const tracks = [programme, other, ...createFixtureArray(125, (index) => createAudioTrack({ id: `peer-${String(index)}` })), labels];
+	const tracks = [programme, other, ...createFixtureArray(125, (index) => createAudioTrack({ id: `peer-${index}` })), labels];
 	const project = createSoundscaperProject({ id: 'selected-freeze-status', sampleRate: RATE, sources: [voice, guide, ...unused],
 		clips: [speech, reference, ...catalogueClips], tracks });
 	const voicePcm = [new Float32Array(FRAMES).fill(0.25)];

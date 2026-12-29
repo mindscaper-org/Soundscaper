@@ -8,7 +8,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('ordinary edits skip mixer normalization for an empty automation lane list', context => {
-	const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `plain-track-${String(index)}` }));
+	const tracks = createFixtureArray(48, (index) => createAudioTrack({ id: `plain-track-${index}` }));
 	const project = createSoundscaperProject({ id: 'mixer-command-without-lanes', tracks });
 	const originalFreeze = Object.freeze;
 	let reconciledAssignments = 0;
@@ -29,13 +29,13 @@ void test('ordinary edits skip mixer normalization for an empty automation lane 
 
 void test('mixer edits reconcile the same track effect rack once for all automation lanes', () => {
 	const effects = createFixtureArray(16, (index) => ({
-		id: `tracked-rack-filter-${String(index)}`, type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 },
+		id: `tracked-rack-filter-${index}`, type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 },
 	}));
 	const track = createAudioTrack({ id: 'mixer-automation-track', effects });
 	const lanes = effects.map(({ id }, index) => ({
-		id: `automation-lane-${String(index)}`, timebase: 'absolute-samples',
+		id: `automation-lane-${index}`, timebase: 'absolute-samples',
 		address: { kind: 'effect', strip: { kind: 'track', id: track.id }, effectId: id, parameterId: 'frequency' },
-		points: [{ id: `point-${String(index)}`, position: 0, value: 1_000 }], segments: [],
+		points: [{ id: `point-${index}`, position: 0, value: 1_000 }], segments: [],
 	}));
 	const project = createSoundscaperProject({ id: 'mixer-command-rack-index', tracks: [track], automationLanes: lanes });
 	const originalMap = Array.prototype.map;

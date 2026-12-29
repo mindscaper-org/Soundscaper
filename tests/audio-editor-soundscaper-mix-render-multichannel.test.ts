@@ -30,7 +30,7 @@ const MIX_RENDER_LAYOUT_CASES = [1, 2, CHANNEL_COUNT].flatMap((outputChannelCoun
 ]);
 
 for (const { outputChannelCount, streamToStorage } of MIX_RENDER_LAYOUT_CASES) {
-	test(`Soundscaper Mix and Render writes a chosen ${String(outputChannelCount)}-channel ${streamToStorage ? 'streamed' : 'buffered'} mix`, async () => {
+	test(`Soundscaper Mix and Render writes a chosen ${outputChannelCount}-channel ${streamToStorage ? 'streamed' : 'buffered'} mix`, async () => {
 		const channels = Array.from({ length: CHANNEL_COUNT }, (_, channel) => (
 			createFixtureSamples(FRAME_COUNT, (frame) => channel + frame / 10)
 		));
@@ -336,7 +336,7 @@ function assertMixOutput(
 		for (let channel = 0; channel < outputChannelCount; channel += 1) {
 			assert.ok(
 				Math.abs(actual[channel]![frame]! - expected[channel]!) < 1e-5,
-				`channel ${String(channel)} frame ${String(frame)} must use the selected fold-down`,
+				`channel ${channel} frame ${frame} must use the selected fold-down`,
 			);
 		}
 	}

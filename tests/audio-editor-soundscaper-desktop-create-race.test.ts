@@ -186,7 +186,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 		});
 		for (const loseAbortReply of [false, true]) {
 			await context.test(`a dropped Finish cannot adopt a competing identical project ${loseAbortReply ? 'without' : 'with'} its Abort reply`, async () => {
-				const project = createSoundscaperProject({ id: `foreign-project-after-dropped-finish-${String(loseAbortReply)}`, title: 'Identical mix' });
+				const project = createSoundscaperProject({ id: `foreign-project-after-dropped-finish-${loseAbortReply}`, title: 'Identical mix' });
 				replyFaults.finishPublication = 'before';
 				afterAbort = async aborted => {
 					assert.equal(aborted, true);

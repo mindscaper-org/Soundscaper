@@ -38,9 +38,9 @@ test('completed results reuse exact plan authority on Main queue refresh and sti
 	service = publisher;
 	const grant = await publisher.authorizeRoot(output);
 	const descriptions = createFixtureArray(8, (index) => createSoundscaperDeliveryDescriptionV1({
-		label: `Master ${String(index + 1)}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
+		label: `Master ${index + 1}`, projectIdentity: PROJECT, destinationGrantId: grant.grantId,
 		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-			settings: { format: 'wav', programmeNotes: `${String(index)}-${'x'.repeat(32 * 1_024)}` },
+			settings: { format: 'wav', programmeNotes: `${index}-${'x'.repeat(32 * 1_024)}` },
 			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
 		}),
 	}));
@@ -53,7 +53,7 @@ test('completed results reuse exact plan authority on Main queue refresh and sti
 		const currentAuthority = authority(description);
 		const claim = await publisher.claimNext(currentAuthority, job.jobId);
 		assert.ok(claim);
-		const fileName = `master-${String(index)}.wav`;
+		const fileName = `master-${index}.wav`;
 		const { writeId } = await publisher.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
 		await publisher.writeChunk({ writeId, offset: 0, bytes: wave });
 		await publisher.finishWrite(writeId);

@@ -38,7 +38,7 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		const at = (index: number) => index * stride;
 		const lane: AutomationLaneV21 = {
 			id: 'dialogue-level', address: { kind: 'strip', strip, parameterId: discrete ? 'mute' : 'gain' }, timebase: 'absolute-samples',
-			points: createFixtureArray(pointCount, (index) => ({ id: `spoken-${String(index)}`,
+			points: createFixtureArray(pointCount, (index) => ({ id: `spoken-${index}`,
 				position: at(index), value: index % 2 })),
 			segments: Array.from({ length: pointCount - 1 }, (_, index): InterpolationShape => {
 				if (discrete) return fallback;
@@ -93,8 +93,8 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.startsWith('automationLanes')) ?? [];
 		assert.deepEqual(changes.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'unrelated-metadata' ? [] :
-			[replaceShape, replaceControl].map(index => [`automationLanes[0].segments[${String(index)}]`, 'data-reset']));
-		context.diagnostic(`${String(admittedPairs)} individually normalized automation segment pairs`);
+			[replaceShape, replaceControl].map(index => [`automationLanes[0].segments[${index}]`, 'data-reset']));
+		context.diagnostic(`${admittedPairs} individually normalized automation segment pairs`);
 		assert.equal(admittedPairs, damage === 'continuous' ? 1 : 0);
 	});
 }

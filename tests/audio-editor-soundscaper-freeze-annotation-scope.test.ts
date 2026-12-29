@@ -29,7 +29,7 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 		sourceId: recording.id, durationFrames: FRAME_COUNT });
 	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: 512, durationFrames: FRAME_COUNT });
 	const labels = createLabelTrack({ id: 'editorial-labels', labels: createFixtureArray(64, (index) => ({
-		id: `label-${String(index)}`, title: `Label ${String(index)}`, anchor: 'musical',
+		id: `label-${index}`, title: `Label ${index}`, anchor: 'musical',
 		startBeat: index + 1, endBeat: index + 2,
 	})) });
 	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voice.id] });
@@ -44,8 +44,8 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 			{ id: 'tempo-change', beat: { num: 1, den: 200 }, bpm: 60 },
 		] },
 		timelineAnnotations: createFixtureArray(96, (index) => ({
-			id: `cue-${String(index)}`, sequenceId, kind: 'marker', anchor: 'musical',
-			positionBeat: index === 0 ? positionBeat : index, name: `Cue ${String(index)}`, color: 'auto',
+			id: `cue-${index}`, sequenceId, kind: 'marker', anchor: 'musical',
+			positionBeat: index === 0 ? positionBeat : index, name: `Cue ${index}`, color: 'auto',
 			batchId: null, opaqueExtensions: {},
 		})),
 	});
@@ -110,7 +110,7 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 	assertPcmChannelsEqual(await readCustodyPcm(store, derived), reference.body.channels, 'exact musical Track Freeze capture');
 	assertPcmChannelsEqual(await readCustodyPcm(store, recording), [pcm], 'unchanged source');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged signed-zero guide source');
-	context.diagnostic(`Timeline metadata projected inside Track Freeze: ${String(labelProjections)} labels, ${String(cueProjections)} cues`);
+	context.diagnostic(`Timeline metadata projected inside Track Freeze: ${labelProjections} labels, ${cueProjections} cues`);
 	assert.deepEqual([labelProjections, cueProjections], [0, 0]);
 	assert.equal(currencyCaptures, 1, 'one Freeze operation captures one input fingerprint and project generation');
 });

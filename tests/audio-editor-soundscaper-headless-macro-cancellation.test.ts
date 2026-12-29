@@ -212,7 +212,7 @@ void test('cancelling while the native macro output plan is pending retires the 
 	assert.deepEqual(await readdir(directory), [existingName]);
 	assert.deepEqual(await readFile(join(directory, existingName)), Buffer.from(existing));
 	assert.equal(subscribed, false);
-	context.diagnostic(`${String(rows.length)} batch rows and ${String(finishes.length)} finish events after cancelling the pending plan`);
+	context.diagnostic(`${rows.length} batch rows and ${finishes.length} finish events after cancelling the pending plan`);
 	assert.deepEqual(rows, []);
 	assert.deepEqual(finishes, []);
 	assert.ok(error instanceof DOMException);
