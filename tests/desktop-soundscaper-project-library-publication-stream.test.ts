@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
@@ -467,7 +468,7 @@ test('aborting a publication joins its unfinished storage admission', { timeout:
 		return result;
 	});
 	try {
-		await new Promise<void>((resolve) => setImmediate(resolve));
+		await waitForImmediate();
 		assert.equal(settled, false);
 		assert.equal(main.snapshot().activePublication, true);
 	} finally {

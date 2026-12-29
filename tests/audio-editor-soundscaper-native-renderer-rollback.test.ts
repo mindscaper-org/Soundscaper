@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import { prepareNativePluginOfflineRuntimes } from '../src/common/editor/native-plugin-realtime-node.js';
 import { createSoundscaperNativeRendererBridge } from '../src/common/editor/ui/soundscaper-native-renderer-bridge.ts';
@@ -96,7 +97,7 @@ test('workspace teardown waits for an in-flight open before snapshotting ownersh
 	await gate.started;
 	let disposalSettled = false;
 	const disposal = renderer.dispose().then(() => { disposalSettled = true; });
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	const settledBeforeOpen = disposalSettled;
 	fixture.failNextAudioClose();
 	gate.resolve();

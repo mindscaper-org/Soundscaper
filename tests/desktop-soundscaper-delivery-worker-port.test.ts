@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import {
 	SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL,
@@ -354,7 +355,7 @@ for (const termination of ['port closed', 'transport disposed'] as const) test(`
 	const released = () => calls.some(({ name, value }) => name === 'releaseClaim' && value === CLAIM);
 	const disposals = termination === 'transport disposed'
 		? [registration.dispose().then(released), registration.dispose().then(released)] : null;
-	if (disposals) await new Promise((resolve) => setImmediate(resolve));
+	if (disposals) await waitForImmediate();
 	else {
 		const portClosed = new Promise<void>((resolve) => { channel.port1.once('close', resolve); });
 		channel.port2.close();
@@ -518,7 +519,7 @@ function receive(port: MessagePort): Promise<Record<string, unknown>> {
 async function until(predicate: () => boolean): Promise<void> {
 	for (let index = 0; index < 100; index += 1) {
 		if (predicate()) return;
-		await new Promise((resolve) => setImmediate(resolve));
+		await waitForImmediate();
 	}
 	throw new Error('Timed out waiting for worker-port cleanup.');
 }

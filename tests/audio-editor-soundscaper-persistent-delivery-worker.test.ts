@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import { createSoundscaperPersistentDeliveryWorker } from '../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-worker.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
@@ -368,7 +369,7 @@ async function checkProgressFailure(createsReport: boolean): Promise<void> {
 	await progressStarted;
 	let settled = false;
 	void waking.then(() => { settled = true; }, () => { settled = true; });
-	await new Promise((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	assert.equal(settled, false);
 	releaseProgress();
 	await waking;
@@ -458,7 +459,7 @@ test('worker waits without claiming while direct export owns execution and resum
 		deliveryReport: report,
 	});
 	const waking = worker.wake();
-	await new Promise((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	assert.equal(lists, 0);
 	assert.equal(claims, 0);
 	available = true;

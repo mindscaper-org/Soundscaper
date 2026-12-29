@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { validateSoundscaperSoakConfig } from '../scripts/lib/soundscaper-soak-debug-config.mjs';
@@ -48,7 +49,7 @@ test('runtime sampling waits for an intentional restart to finish', async () => 
 	const sampling = session.sample({
 		onStarted() { samplingStarted = true; },
 	}).finally(() => { sampleSettled = true; });
-	await new Promise((resolvePromise) => setImmediate(resolvePromise));
+	await waitForImmediate();
 	assert.equal(sampleSettled, false);
 	assert.equal(samplingStarted, false);
 	releaseRestart();
@@ -90,7 +91,7 @@ test('an intentional restart waits for an active runtime sample to finish', asyn
 	await collectionEntered;
 	let resetSettled = false;
 	const resetting = session.reset().finally(() => { resetSettled = true; });
-	await new Promise((resolvePromise) => setImmediate(resolvePromise));
+	await waitForImmediate();
 	assert.equal(oldRuntimeDetached, false);
 	assert.equal(restartEntered, false);
 	assert.equal(resetSettled, false);

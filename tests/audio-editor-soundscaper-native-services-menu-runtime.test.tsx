@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
 	createSoundscaperNativeServicesStore,
@@ -120,7 +121,7 @@ function nativeEntries(productId: string): MenuItem[] {
 async function settledNativeEntries(productId: string): Promise<MenuItem[]> {
 	let entries = nativeEntries(productId);
 	for (let attempt = 0; attempt < 50 && entries.some((item) => item.disabled === true); attempt += 1) {
-		await new Promise((resolve) => { setTimeout(resolve, 1); });
+		await delay(1);
 		entries = nativeEntries(productId);
 	}
 	return entries;
@@ -157,7 +158,7 @@ test('a tier whose formats are all unconsented keeps the manager reachable', asy
 
 	let entries = nativeEntries('soundscaper');
 	for (let attempt = 0; attempt < 50 && entries.every((item) => item.disabled === false); attempt += 1) {
-		await new Promise((resolve) => { setTimeout(resolve, 1); });
+		await delay(1);
 		entries = nativeEntries('soundscaper');
 	}
 

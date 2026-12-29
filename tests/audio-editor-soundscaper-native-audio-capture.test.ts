@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { RecordingInputLossError } from '../src/common/editor/recording-input-events.ts';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import { createRecordingCapturePool } from '../src/common/editor/recording-capture-pool.js';
 import { createRecordingController, requestHardwareInput } from '../src/common/editor/recording.js';
@@ -219,7 +220,7 @@ test('renderer disposal waits for and revokes a route still being prepared', asy
 	const rejectedPreparation = assert.rejects(preparing, /disposed/u);
 	let disposalSettled = false;
 	const disposal = renderer.dispose().then(() => { disposalSettled = true; });
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	const settledBeforeCreation = disposalSettled;
 	creation.resolve(transport);
 	const settlements = await Promise.allSettled([rejectedPreparation, disposal]);
@@ -310,7 +311,7 @@ test('separate native input and output sessions coexist and closing output prese
 	renderer.expectPort('output');
 	let attached = false;
 	const inputReady = renderer.waitForPort('input').then(() => { attached = true; });
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	assert.equal(attached, false, 'a host stays pending until its native input port is attached');
 	const offer = (sessionId: string) => ({ source: FIXTURE_WINDOW_SOURCE, data: { type: 'soundscaper-native-realtime-port-v1', offer: {
 		sessionId,

@@ -5,6 +5,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { settle } from './helpers/async-test-control.ts';
@@ -278,7 +279,7 @@ for (const retirement of ['cancel', 'release', 'revoke', 'close'] as const) {
 				: retirement === 'revoke' ? fixture.service.revokeRoot(fixture.grantId) : fixture.service.close();
 		let settled = false;
 		void retiring.then(() => { settled = true; }, () => { settled = true; });
-		await new Promise<void>(resolve => { setImmediate(resolve); });
+		await waitForImmediate();
 		fixture.releaseStageReceipt();
 		assert.equal(settled, false);
 		await Promise.all([retiring, refused]);
@@ -367,7 +368,7 @@ test('cancellation joins an authenticated native publication already dispatched'
 	void cancellation.then(() => { cancelledEarly = true; }, () => { cancelledEarly = true; });
 	let settledBeforeReceipt: boolean;
 	try {
-		await new Promise<void>(resolve => { setImmediate(resolve); });
+		await waitForImmediate();
 		assert.deepEqual(await readdir(fixture.outputRoot), ['preflight.wav']);
 		settledBeforeReceipt = cancelledEarly;
 	} finally { fixture.releasePublishedReceipt(); }

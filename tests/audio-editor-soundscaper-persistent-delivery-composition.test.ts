@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import type { DeliveryBatch } from '../src/common/editor/delivery-batch.ts';
@@ -82,7 +83,7 @@ test('resuming confirms the durable action while the queued export is still rend
 	await fixture.executing;
 	let resumed = false;
 	const resume = composition.queue.resume().then(() => { resumed = true; });
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	const resumedDuringRender = resumed;
 	await composition.dispose();
 	await resume;
@@ -100,7 +101,7 @@ test('another project change invalidates an export started by a previous authori
 	await fixture.executing;
 	fixture.setSaved(false);
 	fixture.publish();
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	const cancelled = fixture.calls.cancelExport;
 	fixture.stopExecution();
 	await composition.dispose();
@@ -256,7 +257,7 @@ test('resuming during cancellation cannot reclaim the row before main cancels it
 	const cancelling = composition.queue.cancel(JOB_ID);
 	await composition.queue.resume();
 	fixture.releaseCancellation();
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	const executions = fixture.calls.executions;
 	fixture.stopExecution();
 	await cancelling;
@@ -272,9 +273,9 @@ test('successfully retried rows begin delivery when another batch retry is refus
 	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
 	assert.ok(composition);
 	await composition.ready;
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	await assert.rejects(composition.queue.retryBatchFailures('batch-1'), /row already changed/u);
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
 	const executions = fixture.calls.executions;
 	await composition.dispose();
 	assert.equal(executions, 1);
@@ -317,8 +318,8 @@ test('a failed project-authority transition does not wedge later project changes
 	await fixture.backgroundFailure;
 	fixture.project.revision += 1;
 	fixture.publish();
-	await new Promise<void>((resolve) => setImmediate(resolve));
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await waitForImmediate();
+	await waitForImmediate();
 	assert.ok(fixture.calls.openProjectBindings.filter((projectId) => projectId === null).length >= 2,
 		'a later project transition must retry clearing stale main authority');
 	await composition.dispose();

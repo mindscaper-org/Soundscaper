@@ -6,6 +6,7 @@ import { open, readFile, readdir, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
@@ -107,7 +108,7 @@ async function cancelWrittenStage(context: test.TestContext, probePath: string, 
 		assert.ok(handle.fd >= 0);
 		let drained = false;
 		const closing = close().then(() => { drained = true; });
-		await new Promise<void>(resolve => { setImmediate(resolve); });
+		await waitForImmediate();
 		assert.equal(drained, false);
 		resume();
 		await Promise.all([operation, closing]);

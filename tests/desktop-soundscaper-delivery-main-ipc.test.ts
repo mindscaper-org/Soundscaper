@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import test from 'node:test';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
 import {
 	SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS,
@@ -346,7 +347,7 @@ function receive(port: MessagePort): Promise<Record<string, unknown>> {
 async function until(predicate: () => boolean): Promise<void> {
 	for (let index = 0; index < 100; index += 1) {
 		if (predicate()) return;
-		await new Promise((resolve) => setImmediate(resolve));
+		await waitForImmediate();
 	}
 	throw new Error('Timed out waiting for delivery claim revocation.');
 }

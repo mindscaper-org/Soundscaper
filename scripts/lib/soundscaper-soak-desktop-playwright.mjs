@@ -6,6 +6,7 @@ import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { chromium } from '@playwright/test';
 
@@ -273,7 +274,7 @@ async function relaunchDesktopRuntime(options) {
 		catch (error) {
 			lastError = error;
 			if (!/writer lease|lease is busy/iu.test(error instanceof Error ? error.message : String(error))) throw error;
-			await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+			await delay(250);
 		}
 	} while (Date.now() < deadline);
 	throw bootstrapError('The packaged app writer leases did not become available after restart.', lastError);
@@ -327,7 +328,7 @@ async function waitForDevToolsEndpoint(port, child, output) {
 			const response = await fetch(`${endpoint}/json/version`);
 			if (response.ok) return endpoint;
 		} catch { /* The endpoint is not listening yet. */ }
-		await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+		await delay(100);
 	}
 	throw bootstrapError(`The packaged app did not expose CDP.\n${output()}`);
 }
@@ -343,7 +344,7 @@ export async function waitForDesktopPage(context, output = () => '', child = nul
 		}
 		const page = context.pages().find((candidate) => candidate.url().startsWith('soundscaper-app://bundle/'));
 		if (page) return page;
-		await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+		await delay(100);
 	}
 	throw bootstrapError(`The packaged app did not expose its editor page (pages: ${context.pages().map((page) => page.url()).join(', ') || 'none'}).\n${output()}`);
 }
