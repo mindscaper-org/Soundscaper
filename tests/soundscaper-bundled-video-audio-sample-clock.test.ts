@@ -16,6 +16,7 @@ import { aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 
 test('bundled video exports matching-clock PCM without loading the sample-rate converter', async context => {
+	context.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 0, 1) });
 	const picture = await singlePicture();
 	const encodedAudio = new Blob([Uint8Array.from(aacLcM4a48_000Fixture())], { type: 'audio/mp4' });
 	const outputClock = 48_000;
