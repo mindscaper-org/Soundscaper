@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	createSoundscaperProfessionalNativeSnapshotRoot,
 } from '../scripts/lib/soundscaper-professional-native-build.mjs';

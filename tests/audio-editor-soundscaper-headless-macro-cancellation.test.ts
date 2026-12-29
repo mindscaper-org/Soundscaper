@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { createMacroBatchSaveService } from '../desktop/macro-batch-save.ts';
 import { SaveTargetStore } from '../desktop/save-targets.js';
 import { runHeadlessMacroBatch } from '../src/soundscaper/headless-macro-batch.ts';

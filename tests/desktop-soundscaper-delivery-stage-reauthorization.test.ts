@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { deferred } from './helpers/async-test-control.ts';

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { SoundscaperDesktopProjectLibraryManagedBodies } from '../desktop/soundscaper-project-library-managed-bodies.ts';

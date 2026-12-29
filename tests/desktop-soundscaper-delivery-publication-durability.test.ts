@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import {
 	inspectDeliveryFile,

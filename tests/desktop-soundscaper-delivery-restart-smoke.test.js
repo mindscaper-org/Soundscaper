@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	SOUNDSCAPER_DELIVERY_RESTART_CRASH_EXIT_CODE,
 	SOUNDSCAPER_DELIVERY_RESTART_SMOKE_ARGUMENT_PREFIX,

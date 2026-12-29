@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { packagedAppFixture } from './helpers/soundscaper-professional-packaged-app-fixture.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

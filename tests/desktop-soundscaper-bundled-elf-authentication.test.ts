@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { nativeChildFileIdentityFromStat } from '../desktop/native-child-file-identity.ts';
 import { resolveSoundscaperProfessionalLinuxSystemRuntime } from '../desktop/soundscaper-professional-linux-system-runtime.ts';
 

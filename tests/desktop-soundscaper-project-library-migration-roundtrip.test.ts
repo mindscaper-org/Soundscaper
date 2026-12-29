@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { migrateDesktopProjectLibraries } from '../desktop/desktop-project-library-migration.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,

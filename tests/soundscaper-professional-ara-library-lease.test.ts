@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const execute = promisify(execFile);
 const SOURCE_ROOT = resolve(import.meta.dirname, '../native/soundscaper-professional-host/src');

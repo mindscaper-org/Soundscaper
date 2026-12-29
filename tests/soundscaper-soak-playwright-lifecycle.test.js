@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setImmediate as waitForImmediate } from 'node:timers/promises';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { validateSoundscaperSoakConfig } from '../scripts/lib/soundscaper-soak-debug-config.mjs';
 import { createSoundscaperSoakPageSession } from '../scripts/lib/soundscaper-soak-playwright.mjs';
 import { runSoundscaperSoak } from '../scripts/run-soundscaper-soak.mjs';

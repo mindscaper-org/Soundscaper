@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/soundscaper-test-temp-directory.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { SoundscaperDeliveryFilesystemUnavailableError } from '../desktop/soundscaper-delivery-filesystem-authority.ts';
 import { createSoundscaperDeliveryFilesystemProcessAuthority } from '../desktop/soundscaper-delivery-filesystem-process.ts';
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
