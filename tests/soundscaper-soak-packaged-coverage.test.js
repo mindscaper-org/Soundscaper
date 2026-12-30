@@ -220,7 +220,7 @@ test('packaged soak retirement finalizes coverage after graceful shutdown errors
 			async terminateRuntime(_child, options) { calls.push(['terminate', options]); },
 		}),
 		(error) => {
-			assert.equal(error instanceof AggregateError, true);
+			assert.ok(error instanceof AggregateError);
 			assert.match(String(error.errors[0]), /checkpoint failed/u);
 			assert.match(String(error.errors[1]), /quit failed/u);
 			return true;
@@ -267,7 +267,7 @@ test('packaged soak retirement aggregates independent main and CDP checkpoint fa
 			async terminateRuntime(_child, options) { calls.push(['terminate', options]); },
 		}),
 		(error) => {
-			assert.equal(error instanceof AggregateError, true);
+			assert.ok(error instanceof AggregateError);
 			assert.deepEqual(error.errors.map(String), [
 				'Error: main checkpoint failed',
 				'Error: CDP checkpoint failed',

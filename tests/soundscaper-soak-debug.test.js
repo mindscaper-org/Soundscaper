@@ -19,6 +19,7 @@ import {
 	parseSoundscaperSoakArguments,
 	runSoundscaperSoak,
 } from '../scripts/run-soundscaper-soak.mjs';
+import { deferredResolution } from './helpers/async-test-control.ts';
 
 const ROOT = new URL('../', import.meta.url);
 const CONFIG = validateSoundscaperSoakConfig(JSON.parse(
@@ -263,10 +264,8 @@ test('target timing begins after readiness and quick samples keep their cadence 
 	const clock = manualClock();
 	const sampleTimes = [];
 	const executed = [];
-	let announceOpen;
-	const openEntered = new Promise((resolvePromise) => { announceOpen = resolvePromise; });
-	let announceSlowOperation;
-	const slowOperationEntered = new Promise((resolvePromise) => { announceSlowOperation = resolvePromise; });
+	const { promise: openEntered, resolve: announceOpen } = deferredResolution();
+	const { promise: slowOperationEntered, resolve: announceSlowOperation } = deferredResolution();
 	const running = runSoundscaperSoak({
 		target: 'browser', profile: 'quick', outputDirectory: directory,
 		desktopExecutable: null, keepProfileOnFailure: false,

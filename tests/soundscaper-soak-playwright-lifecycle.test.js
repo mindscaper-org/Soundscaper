@@ -10,6 +10,7 @@ import { validateSoundscaperSoakConfig } from '../scripts/lib/soundscaper-soak-d
 import { createSoundscaperSoakPageSession } from '../scripts/lib/soundscaper-soak-playwright.mjs';
 import { runSoundscaperSoak } from '../scripts/run-soundscaper-soak.mjs';
 import { fixtureError } from './helpers/fixture-error.ts';
+import { deferredResolution } from './helpers/async-test-control.ts';
 
 const CONFIG = validateSoundscaperSoakConfig(JSON.parse(await readFile(
 	new URL('../config/soundscaper-soak-debug.json', import.meta.url), 'utf8',
@@ -18,8 +19,7 @@ const CONFIG = validateSoundscaperSoakConfig(JSON.parse(await readFile(
 test('runtime sampling waits for an intentional restart to finish', async () => {
 	let transitioning = false;
 	let releaseRestart;
-	let announceRestart;
-	const restartEntered = new Promise((resolvePromise) => { announceRestart = resolvePromise; });
+	const { promise: restartEntered, resolve: announceRestart } = deferredResolution();
 	const restartReleased = new Promise((resolvePromise) => { releaseRestart = resolvePromise; });
 	const session = await createSoundscaperSoakPageSession({
 		page: fakeSoakPage(),
