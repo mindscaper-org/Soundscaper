@@ -40,21 +40,21 @@ export interface SoundscaperDesktopDuplicateOptions {
 	readonly timestamp: string;
 }
 
-export type SoundscaperDesktopWitness = Readonly<{
+export type SoundscaperDesktopWitness = {
 	readonly kind: 'absent';
 	readonly expectedMetadataRevision: number;
-}> | SoundscaperDesktopCurrentWitness;
+} | SoundscaperDesktopCurrentWitness;
 
-export type SoundscaperDesktopCurrentWitness = Readonly<{
+export type SoundscaperDesktopCurrentWitness = {
 	readonly kind: 'current';
 	readonly entryId: string;
 	readonly expectedMetadataRevision: number;
 	/** The catalog revision for which the project digest is known. */
 	readonly verifiedMetadataRevision: number;
-	readonly expectedProject: Readonly<{ readonly projectRevision: number; readonly projectSha256: string }>;
+	readonly expectedProject: { readonly projectRevision: number; readonly projectSha256: string };
 	readonly shadowSha256: string;
 	readonly project: SoundscaperProject;
-}>;
+};
 
 /** Private one-use project witnesses rebased only by a validated local catalog mutation. */
 export class SoundscaperDesktopWitnessLedger {

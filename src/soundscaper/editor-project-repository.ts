@@ -22,10 +22,10 @@ const REQUIRED_DELEGATE_METHODS = [
 	'load', 'list', 'listRevisions', 'delete', 'restore', 'restoreIfCurrent', 'restoreIfCurrentAndFenced',
 ] as const
 
-type ProjectRestorationSnapshot = Readonly<{
+type ProjectRestorationSnapshot = {
 	readonly current: ProjectDocument | null
 	readonly revisions: readonly ProjectRevision[]
-}>
+}
 
 /** Validate and detach every document crossing the baseline persistence boundary. */
 export class SoundscaperProjectRepository implements ProjectRepositoryPort {

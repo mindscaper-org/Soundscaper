@@ -463,10 +463,10 @@ function duplicateTrackAutomation(
 	return finalizeIntermediate(draft, validateResult);
 }
 
-function productionDuplicate(value: unknown): Readonly<{
+function productionDuplicate(value: unknown): {
 	readonly sourceTrackId: string;
-	readonly effectIds: readonly Readonly<{ readonly sourceId: string; readonly targetId: string }>[];
-}> {
+	readonly effectIds: readonly { readonly sourceId: string; readonly targetId: string }[];
+} {
 	const record = dataRecord(value, 'production track duplication');
 	if (Reflect.ownKeys(record).some((key) => key !== 'sourceTrackId' && key !== 'effectIds')) {
 		throw new TypeError('Production track duplication contains an unsupported field.');

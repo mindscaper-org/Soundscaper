@@ -110,9 +110,9 @@ function nativePluginPlaybackProjection<Project extends object>(
 	report: ProjectFeatureRequirementsReport,
 ): (
 	project: Project,
-	context: Readonly<{
+	context: {
 		readonly audioRenderedFallback: ProjectFeatureAudioRenderedFallbackMetadata | null;
-	}>,
+	},
 ) => Project {
 	return (project, { audioRenderedFallback }) => projectNativePluginPlayback(
 		project,

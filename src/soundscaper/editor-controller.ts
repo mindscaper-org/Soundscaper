@@ -60,15 +60,15 @@ export interface SoundscaperAudioEditorControllerPresentation {
 
 type CommonAudioEditorController = ReturnType<typeof createSoundscaperEditorCore>;
 
-export type SoundscaperAudioEditorController = CommonAudioEditorController & Readonly<{
-	readonly actions: CommonAudioEditorController['actions'] & Readonly<{
+export type SoundscaperAudioEditorController = CommonAudioEditorController & {
+	readonly actions: CommonAudioEditorController['actions'] & {
 		readonly macros: CommonAudioEditorController['actions']['macros'] & Readonly<{ applyToFiles?: DesktopMacroFileBatchAction }>;
 		readonly project: CommonAudioEditorController['actions']['project'] & Readonly<{ recovery: ReturnType<typeof bindSoundscaperProjectRecovery> }>;
 		readonly audioAutomation: Readonly<SoundscaperAutomationControllerActions>;
 		readonly audioFreeze: Readonly<SoundscaperAudioFreezeActions>;
 		readonly nativePlugins: Readonly<SoundscaperNativePluginActions>;
-	}>;
-}>;
+	};
+};
 
 /** Bind the common editor implementation to baseline product authority. */
 export function createSoundscaperAudioEditorController(

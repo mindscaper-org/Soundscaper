@@ -44,15 +44,15 @@ import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export type SoundscaperProjectCommandOptions = SoundscaperProjectFoundationCommandOptions;
 type SoundscaperNativePluginStateMutationCommand =
-	| Readonly<{ readonly type: 'native-plugin-state/upsert'; readonly state: unknown }>
-	| Readonly<{ readonly type: 'native-plugin-state/remove'; readonly instanceId: string }>;
-export type SoundscaperNativePluginBindingCommand = Readonly<{
+	| { readonly type: 'native-plugin-state/upsert'; readonly state: unknown }
+	| { readonly type: 'native-plugin-state/remove'; readonly instanceId: string };
+export type SoundscaperNativePluginBindingCommand = {
 	readonly type: 'native-plugin/bind';
 	readonly operation: 'author' | 'restore';
 	readonly trackId: string;
 	readonly effect: unknown;
 	readonly state: unknown;
-}>;
+};
 export type SoundscaperNativePluginStateCommand =
 	| SoundscaperNativePluginStateMutationCommand
 	| SoundscaperNativePluginBindingCommand;

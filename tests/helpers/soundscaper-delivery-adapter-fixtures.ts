@@ -102,10 +102,10 @@ export function boundDestination(
 	return Object.freeze({ destinationGrantId, fileName, writer: boundWriter });
 }
 
-export function validateExactResult(request: Readonly<{
+export function validateExactResult(request: {
 	readonly plan: unknown;
 	readonly result: SoundscaperDeliveryResultV1;
-}>) {
+}) {
 	const plan = request.plan as Readonly<{ sampleRate?: unknown }>;
 	if (request.result.report.subject.sampleRate !== plan.sampleRate) {
 		throw new Error('The delivery report semantics do not match the exact plan.');

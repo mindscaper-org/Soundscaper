@@ -66,11 +66,11 @@ export interface SoundscaperProfessionalLinuxSystemRuntime {
 }
 
 export async function resolveSoundscaperProfessionalLinuxSystemRuntime(
-	options: Readonly<{
+	options: {
 		readonly target?: unknown;
 		readonly peer?: unknown;
 		readonly runtimeClosure?: unknown;
-	}> | null | undefined,
+	} | null | undefined,
 	dependencies: ResolverDependencies = {},
 ): Promise<Readonly<SoundscaperProfessionalLinuxSystemRuntime>> {
 	const target = linuxTarget(options?.target);

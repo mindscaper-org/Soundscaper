@@ -254,7 +254,7 @@ export function validateSoundscaperDesktopCatalogSnapshot(
 export function validateSoundscaperDesktopDeleteResult(
 	value: unknown,
 	expectedProjectId: string,
-): Readonly<{ readonly projectId: string; readonly metadataRevision: number; readonly deleted: true }> {
+): { readonly projectId: string; readonly metadataRevision: number; readonly deleted: true } {
 	const raw = exactRecord(value, DELETE_RESULT_FIELDS, 'Soundscaper desktop  delete result');
 	const projectId = validateSoundscaperDesktopProjectId(raw.projectId);
 	if (projectId !== validateSoundscaperDesktopProjectId(expectedProjectId) || raw.deleted !== true) {
@@ -323,7 +323,7 @@ export function soundscaperDesktopBodiesForProject(
 	profile: EditorProjectRuntimeProfile,
 	projectValue: SoundscaperProject,
 	projectSha256: string,
-): Readonly<{ readonly bodies: readonly Readonly<SoundscaperDesktopBody>[] }> {
+): { readonly bodies: readonly Readonly<SoundscaperDesktopBody>[] } {
 	const project = soundscaperProjectClone(profile, projectValue);
 	return Object.freeze({ bodies: soundscaperDesktopFreezeBodiesFromSnapshot(project, digest(projectSha256, 'project')) });
 }

@@ -76,12 +76,12 @@ export interface SoundscaperProjectRuntimeSelection {
 	readonly createProject: (options?: SoundscaperProjectOptions) => SoundscaperProject & ControllerRuntimeProject;
 	readonly cloneProject: (project: unknown) => SoundscaperProject & ControllerRuntimeProject;
 	readonly validateProject: (project: unknown) => project is SoundscaperProject;
-	readonly loadProject: (project: unknown) => Readonly<{
+	readonly loadProject: (project: unknown) => {
 		readonly project: SoundscaperProject | Readonly<Record<string, unknown>>;
 		readonly readOnly: boolean;
 		readonly intrinsicReadOnly: boolean;
 		readonly reason: 'foreign-family' | 'newer-schema' | null;
-	}>;
+	};
 	readonly createHistory: (project: unknown) => SoundscaperProjectHistorySelection & ControllerRuntimeHistory;
 	readonly createSessionController: () => ReturnType<typeof createAudioEditorSessionController>;
 	readonly createProjectStore: (options?: AudioEditorProjectStoreOptions) => AudioEditorProjectStore;

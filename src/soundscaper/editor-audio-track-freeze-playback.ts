@@ -39,10 +39,10 @@ export interface VerifiedSoundscaperAudioTrackFreeze {
 	readonly trackId: string;
 	readonly freeze: AudioTrackFreezeV1;
 	readonly derivedSource: DataRecord;
-	readonly sourceContentIdentities: readonly Readonly<{
+	readonly sourceContentIdentities: readonly {
 		readonly sourceId: string;
 		readonly contentSha256: string;
-	}>[];
+	}[];
 }
 
 export type SoundscaperAudioTrackFreezeStatus = 'none' | 'fresh' | 'stale' | 'unknown';
@@ -102,7 +102,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 
 	async function prepareProjectForActivation<Project extends object>(
 		project: Project,
-		options: Readonly<{ readonly signal?: AbortSignal }> = {},
+		options: { readonly signal?: AbortSignal } = {},
 	): Promise<PreparedPlaybackActivation | void> {
 		const inherited = await base.prepareProjectForActivation?.(project, options);
 		return completeFreezePlaybackActivation(inherited, () => prepareNativeFreezes(project, options.signal, false));
@@ -110,7 +110,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 
 	async function prepareProjectForPlayback<Project extends object>(
 		project: Project,
-		options: Readonly<{ readonly signal?: AbortSignal }> = {},
+		options: { readonly signal?: AbortSignal } = {},
 	): Promise<boolean> {
 		const baseChanged = await base.prepareProjectForPlayback?.(project, options);
 		return await prepareNativeFreezes(project, options.signal, true) || baseChanged === true;
@@ -215,10 +215,10 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		return addFreezeProjection(base.projectForVideoRenderedFallbackDelivery(project), project);
 	}
 
-	function addFreezeProjection<Result extends Readonly<{
+	function addFreezeProjection<Result extends {
 		readonly project: object;
 		readonly requiredAudioSourceIds: readonly string[];
-	}>>(result: Result, canonicalProject: object): Result {
+	}>(result: Result, canonicalProject: object): Result {
 		const selected = selectFreshAdmissions(canonicalProject);
 		if (!selected.length) return result;
 		const projection = projectVerifiedFreezes(result.project, selected);
@@ -344,7 +344,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 function projectVerifiedFreezes(
 	projectValue: object,
 	admissions: readonly FreezeAdmission[],
-): Readonly<{ readonly project: object; readonly sourceIds: readonly string[] }> {
+): { readonly project: object; readonly sourceIds: readonly string[] } {
 	const project = dataRecord(projectValue, 'freeze playback projection');
 	const byTrack = new Map(admissions.map((entry) => [entry.trackId, entry]));
 	const tracks = dataArray(project.tracks, 'project.tracks');
@@ -484,10 +484,10 @@ function verifiedAdmissionStatus(
 	}
 }
 
-function snapshotIdentities(value: readonly Readonly<{
+function snapshotIdentities(value: readonly {
 	readonly sourceId: string;
 	readonly contentSha256: string;
-}>[]): readonly Readonly<{ readonly sourceId: string; readonly contentSha256: string }>[] {
+}[]): readonly { readonly sourceId: string; readonly contentSha256: string }[] {
 	if (!Array.isArray(value) || value.length === 0) throw new RangeError('A verified freeze needs source identities.');
 	const result = value.map((identity) => Object.freeze({
 		sourceId: stableId(identity.sourceId, 'verified freeze source'),

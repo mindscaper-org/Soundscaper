@@ -95,21 +95,21 @@ const SCAPE_CREATION_FENCE_LOST = Symbol('scape-creation-fence-lost');
 /** Keep web on the exact local identity; desktop receives a closed project-lifecycle overlay only. */
 export function createSoundscaperDesktopProjectStoreAdapter<Store extends SoundscaperDesktopProjectStoreLocal>(
 	profileValue: EditorProjectRuntimeProfile | unknown,
-	compositionValue: Readonly<{ readonly localStore: Store; readonly desktopProjectLibrary: null }>,
+	compositionValue: { readonly localStore: Store; readonly desktopProjectLibrary: null },
 ): Store;
 export function createSoundscaperDesktopProjectStoreAdapter<Store extends SoundscaperDesktopProjectStoreLocal>(
 	profileValue: EditorProjectRuntimeProfile | unknown,
-	compositionValue: Readonly<{
+	compositionValue: {
 		readonly localStore: Store;
 		readonly desktopProjectLibrary: SoundscaperDesktopProjectLibraryRenderer;
-	}>,
+	},
 ): SoundscaperDesktopProjectStoreAdapter<Store>;
 export function createSoundscaperDesktopProjectStoreAdapter<Store extends SoundscaperDesktopProjectStoreLocal>(
 	profileValue: EditorProjectRuntimeProfile | unknown,
-	compositionValue: Readonly<{
+	compositionValue: {
 		readonly localStore: Store;
 		readonly desktopProjectLibrary: SoundscaperDesktopProjectLibraryRenderer | null;
-	}>,
+	},
 ): Store | SoundscaperDesktopProjectStoreAdapter<Store> {
 	assertSoundscaperProjectProfile(profileValue);
 	const composition = exactRecord(
@@ -411,7 +411,7 @@ function saveOptions(value: unknown): Record<string, unknown> {
 	return allowedRecord(value, SAVE_FIELDS, 'Soundscaper desktop  save options');
 }
 
-function duplicateOptions(value: unknown): Readonly<{ readonly id?: string; readonly title?: unknown }> & FileSizeWarningOptions {
+function duplicateOptions(value: unknown): { readonly id?: string; readonly title?: unknown } & FileSizeWarningOptions {
 	const raw = allowedRecord(value, DUPLICATE_FIELDS, 'Soundscaper desktop  duplicate options');
 	if (raw.id !== undefined && (typeof raw.id !== 'string' || !raw.id)) {
 		throw new TypeError('The Soundscaper desktop  duplicate project id is invalid.');

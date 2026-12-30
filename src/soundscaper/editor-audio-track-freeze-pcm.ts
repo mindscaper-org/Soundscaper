@@ -161,7 +161,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 /** A linked PCM token identifies the saved binding, so a warm play must also verify the external input. */
 async function linkedInputsAreCurrent(
 	authorities: readonly FreezePcmAuthority[],
-	expected: readonly Readonly<{ readonly sourceId: string; readonly contentSha256: string }>[],
+	expected: readonly { readonly sourceId: string; readonly contentSha256: string }[],
 	sources: ReadonlyMap<unknown, DataRecord | null>,
 	verifyInput: (source: DataRecord) => Promise<VerifiedFreezePcm>,
 ) {

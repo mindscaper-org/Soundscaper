@@ -58,10 +58,10 @@ interface DesktopSource {
 	readonly name: string;
 }
 
-type DisplayResult = Readonly<{
-	readonly video?: Readonly<{ readonly id?: unknown; readonly name?: unknown }>;
+type DisplayResult = {
+	readonly video?: { readonly id?: unknown; readonly name?: unknown };
 	readonly audio?: 'loopback';
-}>;
+};
 
 type DisplayRequestHandler = (
 	request: Readonly<DisplayRequest>,
@@ -78,7 +78,7 @@ interface CaptureSession {
 	setPermissionRequestHandler(value: PermissionRequest | null): void;
 	setDisplayMediaRequestHandler(
 		value: DisplayRequestHandler | null,
-		options?: Readonly<{ readonly useSystemPicker: boolean }>,
+		options?: { readonly useSystemPicker: boolean },
 	): void;
 	on(name: 'will-download', listener: DownloadListener): void;
 	removeListener(name: 'will-download', listener: DownloadListener): void;

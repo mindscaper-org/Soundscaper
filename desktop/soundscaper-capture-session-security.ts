@@ -35,10 +35,10 @@ interface DesktopCaptureSource {
 	readonly name?: unknown;
 }
 
-type DisplayMediaResult = Readonly<{
+type DisplayMediaResult = {
 	readonly video?: DesktopCaptureSource;
 	readonly audio?: 'loopback';
-}>;
+};
 
 type DisplayMediaRequestHandler = (
 	request: Readonly<DisplayMediaRequest>,
@@ -52,7 +52,7 @@ export interface SoundscaperCaptureSessionSecuritySession {
 	setPermissionRequestHandler(value: PermissionRequestHandler | null): void;
 	setDisplayMediaRequestHandler(
 		value: DisplayMediaRequestHandler | null,
-		options?: Readonly<{ readonly useSystemPicker: boolean }>,
+		options?: { readonly useSystemPicker: boolean },
 	): void;
 	on(name: 'will-download', listener: DownloadListener): void;
 	removeListener(name: 'will-download', listener: DownloadListener): void;
@@ -72,10 +72,10 @@ interface SoundscaperCaptureSessionSecurityOptions {
 	readonly trustedOrigin: string;
 	readonly platform: string;
 	readonly desktopCapturer: Readonly<{
-		getSources(options: Readonly<{
+		getSources(options: {
 			readonly types: readonly ['screen'];
-			readonly thumbnailSize: Readonly<{ readonly width: 0; readonly height: 0 }>;
-		}>): PromiseLike<readonly DesktopCaptureSource[]>;
+			readonly thumbnailSize: { readonly width: 0; readonly height: 0 };
+		}): PromiseLike<readonly DesktopCaptureSource[]>;
 	}>;
 	readonly session: SoundscaperCaptureSessionSecuritySession;
 	readonly windowFor: () => SoundscaperCaptureWindow | null;

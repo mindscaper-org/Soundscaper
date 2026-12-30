@@ -33,7 +33,7 @@ export interface SoundscaperVideoKeyframeExportPlanRequest {
 interface ExactCanvas {
 	readonly width: number;
 	readonly height: number;
-	readonly frameRate: Readonly<{ readonly num: number; readonly den: number }>;
+	readonly frameRate: { readonly num: number; readonly den: number };
 	readonly fit: VideoCanvasFit;
 	readonly backgroundColor: string;
 	readonly referenceClipId: string | null;

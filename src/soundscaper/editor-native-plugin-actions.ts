@@ -26,13 +26,13 @@ export interface SoundscaperNativePluginActions {
 
 interface ControllerPort {
 	readonly project: unknown
-	readonly actions: Readonly<{ readonly edit: Readonly<{
+	readonly actions: { readonly edit: Readonly<{
 		commit(
 			command: unknown,
 			selection?: Readonly<Record<string, never>>,
 			options?: Readonly<{ skipPlaybackEngine?: boolean }>,
 		): unknown
-	}> }>
+	}> }
 }
 
 /** Product-owned commands keep opaque state and rack continuity in one baseline history. */

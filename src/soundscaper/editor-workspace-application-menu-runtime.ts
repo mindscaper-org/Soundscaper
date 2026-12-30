@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export function useProductNativeServicesMenuRefresh(
-	_input: Readonly<{ readonly productId: string }>,
+	_input: { readonly productId: string },
 ) {}
 
 export function createProductWorkspaceApplicationMenuRuntime(): Readonly<Record<string, null>> {

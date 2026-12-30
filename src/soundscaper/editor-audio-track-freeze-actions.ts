@@ -35,11 +35,11 @@ export interface SoundscaperAudioFreezeEnvironment {
 }
 
 export interface SoundscaperAudioFreezeController extends SoundscaperFreezeCurrencyController {
-	readonly actions: Readonly<{
-		readonly edit: Readonly<{
+	readonly actions: {
+		readonly edit: {
 			readonly commit: (command: AudioTrackFreezeCoordinatorCommandV21) => unknown;
-		}>;
-	}>;
+		};
+	};
 }
 
 export interface SoundscaperAudioFreezeActions {

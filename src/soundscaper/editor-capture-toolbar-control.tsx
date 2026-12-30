@@ -10,7 +10,7 @@ export const createFramescaperCaptureSetupActions: typeof CreateCaptureSetupActi
 };
 
 interface CaptureSnapshot {
-	readonly capture?: Readonly<{ readonly phase?: string }> | null;
+	readonly capture?: { readonly phase?: string } | null;
 }
 
 export function useFramescaperCaptureRecordVisibility(_snapshot: CaptureSnapshot) {

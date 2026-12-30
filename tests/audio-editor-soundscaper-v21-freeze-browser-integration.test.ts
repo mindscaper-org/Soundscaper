@@ -387,7 +387,7 @@ function fakeRenderEngine(
 }
 
 function freezeTrack(project: SoundscaperProject): Record<string, unknown> & {
-	readonly audioFreeze?: Readonly<{ readonly derivedSourceId: string }>;
+	readonly audioFreeze?: { readonly derivedSourceId: string };
 } {
 	return project.tracks.find(({ id }) => id === 'voice') as never;
 }
@@ -404,11 +404,11 @@ function projectedClip(project: object) {
 
 interface StoredPcm {
 	readonly metadata: StorageRecord;
-	readonly chunks: readonly Readonly<{
+	readonly chunks: readonly {
 		readonly index: number;
 		readonly frames: number;
 		readonly channels: readonly Float32Array[];
-	}>[];
+	}[];
 }
 
 class MemoryFreezeStore {

@@ -459,9 +459,9 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 
 function freezeRecovery(
 	outcome: 'clean' | 'committed',
-	publication: Readonly<{
+	publication: {
 		readonly bundle: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>;
-	}> | null,
+	} | null,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationRecovery> {
 	return Object.freeze({
 		outcome,

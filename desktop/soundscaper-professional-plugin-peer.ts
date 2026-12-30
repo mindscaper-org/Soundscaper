@@ -62,7 +62,7 @@ export interface ProfessionalPluginParameter {
 export interface ProfessionalPluginPeerLauncher {
 	readonly pluginFilesystemAccess?: 'user';
 	readonly vst2LowAddressHeap?: true;
-	launch(request: Readonly<{
+	launch(request: {
 		readonly windowsVst2LowAddressHeap?: true;
 		readonly executable: NativeChildIsolationArtifactDescriptor;
 		readonly arguments: readonly string[];
@@ -72,13 +72,13 @@ export interface ProfessionalPluginPeerLauncher {
 		readonly runtimeClosure: readonly NativeChildIsolationArtifactDescriptor[];
 		readonly workloadPayload: NativeChildIsolationArtifactDescriptor;
 		readonly resourcePolicy: Readonly<{ maximumJobDurationMs: number; maximumRssBytes: number }>;
-		readonly framedControl: Readonly<{
+		readonly framedControl: {
 			readonly protocolFamily: 'M5F';
 			readonly protocolVersion: 2;
 			readonly maximumMessageBytes: number;
 			readonly maximumInFlightMessages: number;
-		}>;
-	}>): Promise<NativeChildIsolationLaunch | NativePluginProcessLaunch | WinePluginProcessLaunch>;
+		};
+	}): Promise<NativeChildIsolationLaunch | NativePluginProcessLaunch | WinePluginProcessLaunch>;
 }
 
 interface PeerInstance {
@@ -97,7 +97,7 @@ interface PeerSession {
 
 const instances = new WeakSet<object>();
 
-export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
+export function createSoundscaperProfessionalPluginPeer(options: {
 	readonly launcher: ProfessionalPluginPeerLauncher;
 	readonly peerExecutable: NativeChildIsolationArtifactDescriptor;
 	readonly entryExecutable?: NativeChildIsolationArtifactDescriptor;
@@ -107,7 +107,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 	readonly prepareCandidate?: (path: string, context: ProfessionalPluginPeerContext) => Promise<Readonly<{
 		path: string; identity: NativeChildFileIdentity; dispose: () => Promise<void>;
 	}>>;
-}>) {
+}) {
 	const formats = pluginFormats(options.pluginFormats);
 	const executable = options.peerExecutable;
 	const entryExecutable = options.entryExecutable ?? executable;

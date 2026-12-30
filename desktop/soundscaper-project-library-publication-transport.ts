@@ -192,10 +192,10 @@ export function validateSoundscaperDesktopProjectWriteFenceCheckRequest(
 	return prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value).request;
 }
 
-export function prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value: unknown): Readonly<{
+export function prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value: unknown): {
 	readonly request: Readonly<SoundscaperDesktopProjectWriteFenceCheckRequest>;
 	readonly expectedDocument: SoundscaperDesktopExpectedProjectDocument;
-}> {
+} {
 	const record = snapshotClosedRecord(value, FENCE_CHECK_FIELDS, 'Soundscaper desktop write fence check');
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(record.projectId);
 	if (typeof record.writeFence !== 'string' || !PUBLICATION_ID.test(record.writeFence)) {

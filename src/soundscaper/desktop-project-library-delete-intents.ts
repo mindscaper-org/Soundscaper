@@ -183,7 +183,7 @@ function intentRows(
 		|| value.length > MAXIMUM_INTENTS || Reflect.ownKeys(value).length !== value.length + 1) {
 		throw new TypeError('Desktop delete intent rows must be a bounded dense array.');
 	}
-	const rows: Readonly<{ readonly key: string; readonly value: unknown }>[] = [];
+	const rows: { readonly key: string; readonly value: unknown }[] = [];
 	for (let index = 0; index < value.length; index += 1) {
 		const item = Object.getOwnPropertyDescriptor(value, String(index));
 		if (!isEnumerableDataPropertyDescriptor(item)) {

@@ -124,10 +124,10 @@ export function cloneSoundscaperProjectForRestore(project: unknown): Record<stri
 }
 
 /** The Scape inspection callback receives its own newly decoded document. */
-export function admitSoundscaperScapeInspectionDocument(project: unknown): Readonly<{
+export function admitSoundscaperScapeInspectionDocument(project: unknown): {
 	readonly project: SoundscaperProject
 	readonly readOnly: false
-}> {
+} {
 	return Object.freeze({ project: admitOwnedSoundscaperProjectDocument(project), readOnly: false })
 }
 

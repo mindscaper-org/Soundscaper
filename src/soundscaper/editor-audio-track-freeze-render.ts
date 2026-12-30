@@ -119,17 +119,17 @@ export async function renderFreezeBody(
 	store: FreezeStore,
 	controller: SoundscaperFreezeCurrencyController,
 	createEngine: () => SoundscaperAudioFreezeRenderEngine,
-	request: Readonly<{
+	request: {
 		readonly project: SoundscaperProject;
 		readonly trackId: string;
 		readonly renderStartFrame: number;
 		readonly renderFrameCount: number;
 		readonly sampleRate: number;
 		readonly signal?: AbortSignal;
-	}>,
+	},
 	options: FreezeTimePitchRenderOptions = {},
 	capturedTicket?: SoundscaperFreezeTicket,
-): Promise<Readonly<{ readonly body: FreezeBody; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }>> {
+): Promise<{ readonly body: FreezeBody; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }> {
 	if (capturedTicket && (capturedTicket.project !== request.project || capturedTicket.trackId !== request.trackId)) {
 		throw new RangeError('The audio freeze render must match its captured project and track.');
 	}
@@ -259,7 +259,7 @@ function freezeRenderProject(
 
 export async function stageFreezeSource(
 	store: FreezeStore,
-	request: Readonly<{
+	request: {
 		readonly sourceId: string;
 		readonly contentSha256: string;
 		readonly frameCount: number;
@@ -267,7 +267,7 @@ export async function stageFreezeSource(
 		readonly channelCount: number;
 		readonly body: FreezeBody;
 		readonly signal?: AbortSignal;
-	}>,
+	},
 ): Promise<FreezeStage> {
 	throwIfAborted(request.signal);
 	const descriptor = Object.freeze(createAudioSource({

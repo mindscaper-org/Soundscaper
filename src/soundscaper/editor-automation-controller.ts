@@ -39,21 +39,21 @@ export interface SoundscaperAutomationControllerHost {
 	readonly project: unknown;
 	readonly engine: Readonly<{
 		getPositionFrames(): number;
-		getState(): Readonly<{ readonly state: string }>;
+		getState(): { readonly state: string };
 		subscribePosition(listener: () => void): () => boolean | void;
 		subscribeState(listener: () => void): () => boolean | void;
 		previewScheduledParameter?(address: unknown, value: number): boolean;
 		restoreScheduledAutomationLane?(lane: unknown): boolean;
 	}>;
-	readonly actions: Readonly<{
+	readonly actions: {
 		readonly edit: Readonly<{ commit(command: unknown): unknown }>;
-	}>;
-	getSnapshot(): Readonly<{
+	};
+	getSnapshot(): {
 		readonly readOnly?: boolean;
 		readonly lockReadOnly?: boolean;
 		readonly transportState?: string;
 		readonly projectActivationPending?: boolean;
-	}>;
+	};
 	captureProjectGeneration?(projectId: string): EditorProjectToken;
 	assertProjectGeneration?(token: EditorProjectToken): void;
 	subscribe(listener: () => void): () => boolean | void;

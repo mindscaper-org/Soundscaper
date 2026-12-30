@@ -72,10 +72,10 @@ const MAXIMUM_RETAINED_PUBLICATIONS = 32;
 
 export function readSoundscaperDesktopProjectLibraryMetadataSnapshot(
 	database: DatabaseSync,
-): Readonly<{
+): {
 	readonly row: SoundscaperDesktopProjectLibraryMetadataRow;
 	readonly metadata: Readonly<SoundscaperDesktopLibraryMetadata>;
-}> {
+} {
 	return createSoundscaperDesktopProjectLibraryMetadataReader(database)();
 }
 

@@ -55,7 +55,7 @@ export interface ProfessionalVampPeerContext {
 }
 
 export interface ProfessionalVampPeerLauncher {
-	launch(request: Readonly<{
+	launch(request: {
 		readonly executable: NativeChildIsolationArtifactDescriptor;
 		readonly arguments: readonly string[];
 		readonly readOnly: readonly NativeChildIsolationPathGrant[];
@@ -64,13 +64,13 @@ export interface ProfessionalVampPeerLauncher {
 		readonly runtimeClosure: readonly NativeChildIsolationArtifactDescriptor[];
 		readonly workloadPayload: NativeChildIsolationArtifactDescriptor;
 		readonly resourcePolicy: Readonly<{ maximumJobDurationMs: number; maximumRssBytes: number }>;
-		readonly framedControl: Readonly<{
+		readonly framedControl: {
 			readonly protocolFamily: 'M5A';
 			readonly protocolVersion: 1;
 			readonly maximumMessageBytes: number;
 			readonly maximumInFlightMessages: number;
-		}>;
-	}>): Promise<NativeChildIsolationLaunch>;
+		};
+	}): Promise<NativeChildIsolationLaunch>;
 }
 
 interface VampPeerSession {
@@ -94,13 +94,13 @@ interface MutableVampPeerInstance extends ProfessionalVampPeerInstance {
 
 const instances = new WeakSet<object>();
 
-export function createSoundscaperProfessionalVampPeer(options: Readonly<{
+export function createSoundscaperProfessionalVampPeer(options: {
 	readonly launcher: ProfessionalVampPeerLauncher;
 	readonly peerExecutable: NativeChildIsolationArtifactDescriptor;
 	readonly entryExecutable?: NativeChildIsolationArtifactDescriptor;
 	readonly entryArguments?: readonly string[];
 	readonly runtimeReadExecute: readonly NativeChildIsolationArtifactDescriptor[];
-}>) {
+}) {
 	if (typeof options?.launcher?.launch !== 'function') throw new TypeError('A Vamp peer launcher is required.');
 	const peerExecutable = options.peerExecutable;
 	const entryExecutable = options.entryExecutable ?? peerExecutable;
