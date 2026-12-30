@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -17,9 +16,10 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a failed delivery registration removes its installed handlers so retry can open the same native queue', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-registration-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-delivery-registration-');
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(appDataPath, 'delivery.sqlite'), readProjectIdentity: () => null,
 		filesystem: createSoundscaperDeliveryFilesystemFixture(join(appDataPath, 'private')),
@@ -83,7 +83,7 @@ test('a failed delivery registration removes its installed handlers so retry can
 });
 
 test('a delivery teardown failure still retires IPC and releases the persisted queue', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-teardown-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-delivery-teardown-');
 	const services = new Set<SoundscaperDeliveryService>();
 	context.after(async () => {
 		try { await Promise.all([...services].map(service => service.close())); }

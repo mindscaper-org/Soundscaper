@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
@@ -18,9 +16,10 @@ import { deferred } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('both native conditional Saves carry one detached predecessor through asynchronous admission', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-conditional-preimage-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-conditional-preimage-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

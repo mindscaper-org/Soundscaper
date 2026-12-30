@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 
@@ -13,9 +11,10 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { waitFor } from './helpers/async-test-control.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a live desktop writer survives a transient SQLite lock during heartbeat', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-renewal-contention-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-renewal-contention-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const losses: unknown[] = [];
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -58,7 +57,7 @@ test('a live desktop writer survives a transient SQLite lock during heartbeat', 
 });
 
 test('Desktop library startup survives transient heartbeat contention during recovery', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-startup-renewal-contention-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-startup-renewal-contention-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	let reportRecovery!: () => void;
 	let finishRecovery!: () => void;

@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { open, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -16,6 +15,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import type { SoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred, remainsPending, deferred as createTestDeferred } from './helpers/async-test-control.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('revoking a renderer before it connects prevents a later library handshake', async (context) => {
 	const fixture = await ipcFixture(context);
@@ -226,7 +226,7 @@ test('IPC registration preserves the setup error and attempts every removal when
 });
 
 async function ipcFixture(context: test.TestContext, remove?: (channel: string) => void) {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-library-ipc-lifecycle-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-library-ipc-lifecycle-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'ipc-lifecycle' },

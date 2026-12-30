@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -13,6 +12,7 @@ import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../deskto
 import { createSoundscaperDesktopProjectLibraryContentAddressedBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('native Freeze upload snapshots bytes only after accepting the owner and stream position', async context => {
 	const chunkFrames = 16_384;
@@ -39,7 +39,7 @@ test('native Freeze upload snapshots bytes only after accepting the owner and st
 	const body = bodies[0];
 	assert.ok(body);
 	assert.equal(body.byteLength, pcm.byteLength);
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-chunk-admission-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-chunk-admission-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
@@ -25,9 +23,10 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('desktop keeps an exact native document and its compact storage shadow in agreement', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-shadow-compaction-'));
+	const root = await allocateTestTempDirectory('soundscaper-shadow-compaction-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-shadow-compaction' },

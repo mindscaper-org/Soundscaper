@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -13,6 +12,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const THRESHOLD = 65 * 1024 ** 3;
 const ROOT = Object.freeze({
@@ -83,7 +83,7 @@ test('persistent delivery never overrides invalid sizes or a stale owner while a
 
 test('the delivery service passes native approval and fences cancellation and root revocation', async (context) => {
 	for (const action of ['accept', 'cancel', 'revoke-root'] as const) {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-size-warning-'));
+		const root = await allocateTestTempDirectory('soundscaper-delivery-size-warning-');
 		const outputRoot = join(root, 'output');
 		await mkdir(outputRoot);
 		const filesystem = createFilesystem();

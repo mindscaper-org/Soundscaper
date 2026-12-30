@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
@@ -26,9 +24,10 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
 import { snapshotSoundscaperDesktopProject } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('Soundscaper preload and main enforce exact and semantic fenced document checks', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-fence-ipc-'));
+	const root = await allocateTestTempDirectory('soundscaper-fence-ipc-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	let replaceAtCommit = false;
 	let replacement: Promise<string> | null = null;
@@ -177,7 +176,7 @@ test('Soundscaper preload and main enforce exact and semantic fenced document ch
 });
 
 test('ordinary native Saves reuse their SQLite statements while checking live blockers and predecessors', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-save-preflight-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-save-preflight-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-save-preflight' },

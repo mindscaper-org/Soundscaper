@@ -3,9 +3,7 @@
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
 import { readSoundscaperDesktopProjectRecoveryCandidates, listSoundscaperDesktopProjectRecoverySummaries } from '../desktop/soundscaper-project-recovery-reader.ts';
@@ -20,6 +18,7 @@ import {
 import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from '../desktop/soundscaper-project-library-main-channels.ts';
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
 import { SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('desktop recovery reads retained SQLite snapshots independently of missing or corrupt project files', (context) => {
 	const database = new DatabaseSync(':memory:');
@@ -483,7 +482,7 @@ test('desktop Recovery reuses titles only for exact latest saved documents', asy
 });
 
 async function recoveryIpcFixture(context: TestContext) {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-ipc-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-recovery-ipc-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: 919, instanceId: 'recovery-ipc' },

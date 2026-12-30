@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import { BlobReader, BlobWriter, Uint8ArrayReader, Uint8ArrayWriter, ZipReader, ZipWriter } from '@zip.js/zip.js';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
@@ -24,6 +22,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const PREFIX = `${'é'.repeat(505)}x`;
 const LONG_TITLE = `${PREFIX}😀${'b'.repeat(9)}`;
@@ -44,7 +43,7 @@ void test('short generated titles need no bounded UTF-8 output buffer', context 
 });
 
 void test('desktop project copies persist bounded UTF-8 titles', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-title-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-recovery-title-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),

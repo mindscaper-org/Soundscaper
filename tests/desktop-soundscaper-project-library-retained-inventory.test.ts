@@ -3,9 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
@@ -14,9 +12,10 @@ import { reclaimSoundscaperDesktopProjectLibraryStorage } from '../desktop/sound
 import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('ordinary Freeze saves reuse verified completed body inventories across retention passes', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-inventory-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-retained-inventory-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-retained-inventory' },

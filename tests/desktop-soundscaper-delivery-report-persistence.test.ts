@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
@@ -20,10 +19,10 @@ import { deferred } from './helpers/async-test-control.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('completing a retry loads prior reports only for the settled summary', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-retry-publication-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-retry-publication-');
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
 		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
@@ -128,7 +127,7 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 });
 
 test('batch enqueue reuses destination and insert results for its fresh summaries', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-enqueue-summary-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-enqueue-summary-');
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
 		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
@@ -155,7 +154,7 @@ test('batch enqueue reuses destination and insert results for its fresh summarie
 });
 
 test('persistent audio batch admission reuses the admitted plan and preserves its member before saving', { timeout: 10_000 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-enqueue-plan-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-enqueue-plan-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const projectIdentity = description().projectIdentity;
 	const checkingProject = deferred<void>();
@@ -280,7 +279,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 });
 
 test('validated success and failure reports survive service restart independently of results', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-reports-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-reports-');
 	const outputRoot = join(root, 'output');
 	const privateRoot = join(root, 'private');
 	const databasePath = join(root, 'delivery.sqlite');

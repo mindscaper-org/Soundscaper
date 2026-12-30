@@ -6,10 +6,10 @@ import { fixtureSha256 as sha256 } from './helpers/fixture-sha256.ts';
 import {
 	mkdtemp, readFile, readdir, rm, stat, writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { compileNativeTestFixture } from '../scripts/lib/node-native-test-fixtures.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE_ROOT = join(ROOT, 'native/soundscaper-professional-host/src');
@@ -25,7 +25,7 @@ let temporary;
 let executable;
 
 before(async () => {
-	temporary = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-fs-native-'));
+	temporary = await allocateTestTempDirectory('soundscaper-delivery-fs-native-');
 	executable = join(temporary, 'soundscaper_delivery_fs');
 	if (process.platform !== 'linux') return;
 	compileNativeTestFixture({ repositoryRoot: ROOT, kind: 'delivery-filesystem', outputPath: executable });

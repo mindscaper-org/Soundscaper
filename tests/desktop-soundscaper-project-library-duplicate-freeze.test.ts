@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { fixtureSha256 as hash } from './helpers/fixture-sha256.ts';
 import { readdirSync, statSync } from 'node:fs';
-import { link, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { link, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
@@ -29,6 +28,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { holdSoundscaperLibraryReads } from './helpers/soundscaper-project-library-range-barrier.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 void test('native Duplicate reuses the authenticated file for an exact Freeze binding', async context => {
 	const fixture = await publishedFixture(context);
@@ -451,7 +451,7 @@ async function publishedFixture(context: TestContext, bodyCount = 1) {
 		sequences: [{ id: 'main-sequence', trackIds: media.map(({ track }) => track.id) }],
 		primarySequenceId: 'main-sequence',
 	});
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-duplicate-freeze-'));
+	const root = await allocateTestTempDirectory('soundscaper-duplicate-freeze-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const stageRoot = join(paths.libraryRoot, 'stage');

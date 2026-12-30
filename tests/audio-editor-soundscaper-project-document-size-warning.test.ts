@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
@@ -23,6 +21,7 @@ import { deferred } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const project = createSoundscaperProject({ id: 'document-warning', title: 'Project' });
 const threshold = 256 * 1024 ** 2;
@@ -64,7 +63,7 @@ test('desktop publication requests keep warning options closed and snapshot call
 });
 
 test('ordinary desktop saves carry one detached snapshot across asynchronous admission', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-library-save-snapshot-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-library-save-snapshot-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'snapshot-admission' },

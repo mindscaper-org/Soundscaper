@@ -2,9 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
@@ -15,9 +13,10 @@ import {
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import type { SoundscaperDesktopLibraryProject } from '../desktop/soundscaper-project-library-metadata.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('native List counts bounded UTF-8 project text without allocating bytes for ordinary fields', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-text-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-catalog-text-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	try {
 		const main = await SoundscaperDesktopProjectLibraryMain.start({

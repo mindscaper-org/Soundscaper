@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { renameSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
@@ -17,10 +16,10 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('startup requeues a delivery interrupted before linking without loading its unused receipt', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-unlinked-receipt-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-unlinked-receipt-');
 	const output = join(root, 'outputs');
 	const staging = join(root, 'private');
 	const databasePath = join(root, 'delivery.sqlite');
@@ -96,7 +95,7 @@ test('startup requeues a delivery interrupted before linking without loading its
 });
 
 test('a destination detached after the live publication link can be reauthorized without rerendering', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-detached-link-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-detached-link-');
 	const output = join(root, 'outputs');
 	const detachedOutput = join(root, 'detached');
 	const staging = join(root, 'private');
@@ -149,7 +148,7 @@ test('a destination detached after the live publication link can be reauthorized
 });
 
 test('desktop startup preserves an authenticated final through receipt disagreement and destination loss', async () => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-receipt-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-recovery-receipt-');
 	const output = join(root, 'outputs');
 	const detachedOutput = join(root, 'detached-outputs');
 	const staging = join(root, 'private');

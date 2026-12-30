@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -17,9 +16,10 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('completed results reuse exact plan authority on Main queue refresh and still refuse mismatches', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-queue-result-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-queue-result-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const output = join(root, 'output');
 	let service: SoundscaperDeliveryService | undefined;

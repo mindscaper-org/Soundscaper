@@ -2,13 +2,11 @@
 
 import assert from 'node:assert/strict'
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import test from 'node:test'
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -259,7 +257,7 @@ test('a replaced startup leaves native plug-in state owned by the new writer int
 })
 
 async function nativeStateWriters(context: test.TestContext) {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-lease-'))
+	const appDataPath = await allocateTestTempDirectory('soundscaper-native-state-lease-')
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake()
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath)
 	const instances: SoundscaperDesktopProjectLibraryMain[] = []
@@ -307,7 +305,7 @@ test('an empty plug-in state store needs no project document reads for reclamati
 })
 
 test('Soundscaper desktop startup reclaims state left outside durable projects', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-gc-'))
+	const appDataPath = await allocateTestTempDirectory('soundscaper-native-state-gc-')
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath)
 	await mkdir(paths.libraryRoot, { recursive: true })
 	const database = new DatabaseSync(paths.databasePath)
@@ -397,7 +395,7 @@ function observeReclamationDocuments(context: test.TestContext): string[] {
 }
 
 async function publishedPluginHistory(context: test.TestContext, count: number, comments = '') {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-history-'))
+	const appDataPath = await allocateTestTempDirectory('soundscaper-native-state-history-')
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath)
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake()
 	const owners: SoundscaperDesktopProjectLibraryMain[] = []

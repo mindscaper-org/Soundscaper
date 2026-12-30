@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
@@ -15,6 +14,7 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 void test('delivery shutdown rejects a new stage before observing its destination', async context => {
 	const fixture = await deliveryClaimFixture(context, 1);
@@ -453,7 +453,7 @@ void test('delivery shutdown refuses a new publication while older staging clean
 
 for (const operation of ['write', 'patch'] as const) {
 	void test(`cancelling a delivery rejects a late native ${operation} receipt`, { timeout: 10_000 }, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-stage-late-receipt-'));
+		const root = await allocateTestTempDirectory('soundscaper-stage-late-receipt-');
 		const output = join(root, 'outputs');
 		const staging = join(root, 'private');
 		await mkdir(output);

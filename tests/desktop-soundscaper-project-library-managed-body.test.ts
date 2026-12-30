@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -17,6 +16,7 @@ import {
 } from '../desktop/soundscaper-project-library-media-binding.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a range session parses the persisted descriptor once and notices a changed row', async (context) => {
 	const { host, database, body, bytes, descriptor } = await managedBody(context);
@@ -67,7 +67,7 @@ test('a managed body read refuses a different stored path with the same bytes', 
 });
 
 async function managedBody(context: test.TestContext) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-managed-body-'));
+	const root = await allocateTestTempDirectory('soundscaper-managed-body-');
 	const database = new DatabaseSync(':memory:');
 	context.after(async () => {
 		database.close();

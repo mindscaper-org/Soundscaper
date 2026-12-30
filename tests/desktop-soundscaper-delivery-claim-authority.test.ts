@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -16,6 +15,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 for (const targeted of [false, true]) {
 	test(`a ${targeted ? 'targeted' : 'queue-wide'} claim resolves correctly when its first job is cancelled during destination observation`, async context => {
@@ -43,7 +43,7 @@ for (const targeted of [false, true]) {
 }
 
 test('a delivery claim rechecks committed project, destination and job authority after directory observation', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-claim-authority-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-claim-authority-');
 	const output = join(appDataPath, 'output');
 	const databasePath = join(appDataPath, 'delivery.sqlite');
 	await mkdir(output);

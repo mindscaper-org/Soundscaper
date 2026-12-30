@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
@@ -16,6 +15,7 @@ import { deferred } from './helpers/async-test-control.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const NEXT_PROJECT = Object.freeze({ projectId: 'next-album', projectRevision: 4, projectSha256: 'b'.repeat(64) });
 
@@ -153,7 +153,7 @@ test('switching a Delivery Queue project drops the previous binding while the ne
 });
 
 async function destinationFixture(context: TestContext) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-destination-owner-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-destination-owner-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const output = join(root, 'outputs');
 	const filesystem = createSoundscaperDeliveryFilesystemFixture(join(root, 'staging'));

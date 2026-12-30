@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -41,11 +39,12 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults, type DesktopLibraryBridgeHooks } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { assertColdFreezeShadowReceiptRefused } from './helpers/soundscaper-desktop-freeze-shadow-receipt.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const PROJECT_ID = 'desktop-conditional-publication';
 
 test('Soundscaper desktop conditional saves publish and compare against main authority', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-conditional-publication-'));
+	const root = await allocateTestTempDirectory('soundscaper-conditional-publication-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root,

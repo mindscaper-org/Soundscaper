@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
@@ -15,10 +13,11 @@ import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desk
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 for (const operation of ['beginPublication', 'abortPublication', 'finishPublication'] as const) {
 	test(`a delayed ${operation} reply preserves a same-ID native upload retry`, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-preload-upload-retry-'));
+		const root = await allocateTestTempDirectory('soundscaper-preload-upload-retry-');
 		const main = await SoundscaperDesktopProjectLibraryMain.start({
 			appDataPath: root,
 			owner: { product: 'soundscaper', processId: process.pid, instanceId: 'preload-upload-retry' },

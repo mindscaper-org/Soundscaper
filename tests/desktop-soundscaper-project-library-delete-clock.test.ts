@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
@@ -11,6 +9,7 @@ import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDeskt
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { validateSoundscaperDesktopProjectLibraryJournalRow } from '../desktop/soundscaper-project-library-persistence-codecs.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 for (const [scenario, timing] of [
 	['settled', 'normal completion after rollback'],
@@ -19,7 +18,7 @@ for (const [scenario, timing] of [
 	['forward', 'completion when the clock advances'],
 ] as const) {
 	test(`native Delete retains valid journal times during ${timing}`, async context => {
-		const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-delete-clock-'));
+		const appDataPath = await allocateTestTempDirectory('soundscaper-delete-clock-');
 		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 		const instances: SoundscaperDesktopProjectLibraryMain[] = [];
 		let now = Date.now();

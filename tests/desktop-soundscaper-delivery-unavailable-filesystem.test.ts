@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -22,6 +21,7 @@ import { description, result } from './helpers/soundscaper-delivery-adapter-fixt
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('preview fallback implements every filesystem operation as one typed unavailability', async () => {
 	const detail = 'Authenticated professional payload is pending.';
@@ -41,7 +41,7 @@ test('preview fallback implements every filesystem operation as one typed unavai
 });
 
 test('preview fallback permits fresh startup and contains interrupted journal recovery', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-unavailable-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-unavailable-');
 	const outputRoot = join(root, 'output');
 	const databasePath = join(root, 'delivery.sqlite');
 	await mkdir(outputRoot);

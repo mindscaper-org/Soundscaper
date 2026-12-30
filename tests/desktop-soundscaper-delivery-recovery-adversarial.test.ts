@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { link, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { link, lstat, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	acquireSoundscaperDeliveryWriterLease, initializeSoundscaperDeliveryDatabase,
 	releaseSoundscaperDeliveryWriterLease,
@@ -71,7 +70,7 @@ test('a delivery startup that fails during recovery releases its writer lease im
 });
 
 test('startup blocks ambiguous finals and foreign recovery stages without stopping other jobs', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-adversarial-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-recovery-adversarial-');
 	const outputRoot = join(root, 'outputs');
 	const privateRoot = join(root, 'private-staging');
 	const databasePath = join(root, 'delivery.sqlite');

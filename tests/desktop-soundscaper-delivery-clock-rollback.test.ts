@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -18,6 +17,7 @@ import { SoundscaperDeliveryRootStore } from '../desktop/soundscaper-delivery-ro
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const JOB = 'a'.repeat(48);
 const SECOND_JOB = 'b'.repeat(48);
@@ -144,7 +144,7 @@ test('delivery root authorization can be revoked after a backwards wall clock st
 });
 
 test('reopened delivery rows retain their timestamp across clock rollback and advance normally later', async context => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-rollback-'));
+	const directory = await allocateTestTempDirectory('soundscaper-delivery-rollback-');
 	const databases: DatabaseSync[] = [];
 	context.after(async () => {
 		for (const database of databases) if (database.isOpen) database.close();

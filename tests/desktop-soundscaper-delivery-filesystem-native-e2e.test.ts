@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, open, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -21,14 +20,14 @@ import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/sou
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { withTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..');
 
 test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 	skip: process.platform !== 'linux', timeout: 30_000,
 }, async context => {
-	const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-fs-adapter-'));
-	try {
+	await withTestTempDirectory('soundscaper-delivery-fs-adapter-', async (temporary) => {
 		const executable = join(temporary, 'soundscaper_delivery_fs');
 		compileNativeTestFixture({ repositoryRoot: REPOSITORY, kind: 'delivery-filesystem', outputPath: executable });
 		const recoveryRoot = await mkdtemp(join(temporary, 'recovery-output-'));
@@ -147,9 +146,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		);
 		await tampered.abandon();
 		await assert.rejects(readFile(join(outputRoot, 'tampered.wav')), /ENOENT/u);
-	} finally {
-		await rm(temporary, { recursive: true, force: true });
-	}
+	});
 });
 
 async function assertDirectoryPublicationConflict(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {

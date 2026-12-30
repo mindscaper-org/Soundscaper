@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -18,6 +17,7 @@ import { description, result } from './helpers/soundscaper-delivery-adapter-fixt
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('an invalid write declaration is refused before creating any filesystem artifact', async (context) => {
 	const fixture = await createFixture(context);
@@ -183,7 +183,7 @@ interface FixtureStartOptions {
 }
 
 async function createFixture(context: test.TestContext) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-adversarial-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-adversarial-');
 	const outputRoot = join(root, 'outputs');
 	const privateStagingRoot = join(root, 'private-staging');
 	await mkdir(outputRoot);

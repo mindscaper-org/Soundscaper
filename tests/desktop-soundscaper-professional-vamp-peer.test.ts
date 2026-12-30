@@ -3,13 +3,12 @@
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	createNativeChildIsolationLauncher,
 	type NativeChildIsolationArtifactDescriptor,
@@ -248,7 +247,7 @@ function unopenedVampPeer() {
 }
 
 test('the Vamp candidate lister excludes suffix-matching bundle directories', async (context) => {
-	const root = await realpath(await mkdtemp(join(tmpdir(), 'soundscaper-vamp-candidates-')));
+	const root = await realpath(await allocateTestTempDirectory('soundscaper-vamp-candidates-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, 'effect-bundle.so'));
 	await writeFile(join(root, 'analyzer.so'), 'Vamp library fixture');

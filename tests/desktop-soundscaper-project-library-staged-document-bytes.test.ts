@@ -2,17 +2,17 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('ordinary native Save stages the exact planner-owned UTF-8 bytes', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-stage-document-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-stage-document-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-stage-document-bytes' },

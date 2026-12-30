@@ -2,13 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import {
 	inspectDeliveryFile,
@@ -46,7 +45,7 @@ test('Windows recovery flushes only the authenticated published file', { skip: p
 });
 
 test('publication durably syncs the destination directory before advancing its journal', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-durability-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-durability-');
 	const outputRoot = join(root, 'outputs');
 	await mkdir(outputRoot);
 	context.after(async () => { await rm(root, { recursive: true, force: true }); });
@@ -113,7 +112,7 @@ test('publication durably syncs the destination directory before advancing its j
 
 for (const retirement of ['fail', 'release', 'cancel', 'revoke', 'cancel-before-link', 'cancel-after-detach', 'fail-after-inspection-refusal'] as const) {
 	test(`publication retirement resolves an outstanding receipt for ${retirement}`, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-resolve-receipt-'));
+		const root = await allocateTestTempDirectory('soundscaper-delivery-resolve-receipt-');
 		const output = join(root, 'outputs');
 		const detached = join(root, 'detached');
 		const databasePath = join(root, 'delivery.sqlite');

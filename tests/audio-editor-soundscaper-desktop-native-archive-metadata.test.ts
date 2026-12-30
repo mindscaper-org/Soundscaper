@@ -3,9 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
@@ -22,9 +20,10 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 void test('desktop Scape export verifies its native state at preflight and transfers its BLOB once', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-scape-native-state-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-scape-native-state-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),

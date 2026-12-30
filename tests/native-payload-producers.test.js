@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { auditNativePayloadProducers } from '../scripts/lib/native-payload-producers.mjs';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -190,7 +190,7 @@ test('helper-backed nightly package targets reject an x64-only selection that al
 });
 
 async function producerFixture() {
-	const fixture = await mkdtemp(join(tmpdir(), 'soundscaper-native-producers-'));
+	const fixture = await allocateTestTempDirectory('soundscaper-native-producers-');
 	const registerPath = resolve(ROOT, 'config/native-payload-producers.json');
 	const register = JSON.parse(await readFile(registerPath, 'utf8'));
 	const paths = new Set(['config/native-payload-producers.json']);

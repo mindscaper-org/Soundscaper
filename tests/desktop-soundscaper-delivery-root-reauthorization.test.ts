@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
@@ -16,9 +15,10 @@ import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a late native root reauthorization leaves the newest revocation in force', async context => {
-	const output = await mkdtemp(join(tmpdir(), 'soundscaper-reauthorize-'));
+	const output = await allocateTestTempDirectory('soundscaper-reauthorize-');
 	const databasePath = join(output, 'delivery.sqlite');
 	let onObservation: (() => Promise<void>) | undefined;
 	const service = await SoundscaperDeliveryService.start({
@@ -182,7 +182,7 @@ test('destination reauthorization requeues other deliveries when one queue updat
 
 for (const oldCleanupFailed of [false, true]) {
 	test(`reauthorization keeps waiting for its own cleanup after an older receipt, failed=${oldCleanupFailed}`, { timeout: 10_000 }, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-overlapping-reauthorization-'));
+		const root = await allocateTestTempDirectory('soundscaper-overlapping-reauthorization-');
 		const output = join(root, 'output');
 		await mkdir(output);
 		const filesystem = createSoundscaperDeliveryFilesystemFixture(join(root, 'private'));

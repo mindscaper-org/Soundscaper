@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -16,9 +15,10 @@ import {
 import { emptySoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-project-library-metadata.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('warm native Open reuses an exact verified plain project while still reading live authority', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-plain-transfer-proof-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-plain-transfer-proof-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

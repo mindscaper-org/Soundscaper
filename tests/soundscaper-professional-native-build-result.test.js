@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { packagedAppFixture } from './helpers/soundscaper-professional-packaged-app-fixture.ts';
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, win32 } from 'node:path';
 import test from 'node:test';
 import { architectureReceipt } from './helpers/native-test-architecture-receipt.ts';
@@ -390,8 +389,8 @@ test('a relocated macOS handoff retains build evidence and refuses another check
 		sourceAuthentication, macCodeSealResult, buildSelfTests } = mac.options;
 	const evidence = { target, sourceRevision, packagedAppAuthority, buildPlanSha256, toolchainReceipt,
 		sourceAuthentication, macCodeSealResult, buildSelfTests: buildSelfTests.filter(({ id }) => id === 'os-audio-codec-ctest') };
-	const compilerRoot = await mkdtemp(join(tmpdir(), 'macos-compile-'));
-	const verificationRoot = await mkdtemp(join(tmpdir(), 'macos-verify-'));
+	const compilerRoot = await allocateTestTempDirectory('macos-compile-');
+	const verificationRoot = await allocateTestTempDirectory('macos-verify-');
 	context.after(async () => {
 		await Promise.all([compilerRoot, verificationRoot].map(root => rm(root, { recursive: true, force: true })));
 	});

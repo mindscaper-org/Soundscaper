@@ -2,9 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
@@ -21,6 +19,7 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const CHUNK_FRAMES = 16_384;
 const CHUNK_COUNT = 32;
@@ -28,7 +27,7 @@ const FRAMES = CHUNK_FRAMES * CHUNK_COUNT;
 const RATE = 48_000;
 
 void test('warm desktop Open authenticates shared versioned Freeze PCM once without copying its planes', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-open-frozen-pcm-'));
+	const root = await allocateTestTempDirectory('soundscaper-open-frozen-pcm-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-open-freeze' },

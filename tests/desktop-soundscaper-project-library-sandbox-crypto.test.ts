@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash as createNodeHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { Script } from 'node:vm';
@@ -16,9 +15,10 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import type { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
 import { createHash } from '../desktop/soundscaper-project-library-sandbox-crypto.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('native Open hashes the persisted large document without copying it in the packaged sandbox preload', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-open-preload-digest-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-open-preload-digest-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'preload-open-digest' },

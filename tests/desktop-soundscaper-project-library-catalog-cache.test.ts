@@ -2,13 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
@@ -211,7 +210,7 @@ test('publication and catalog reads share exact metadata work on one SQLite conn
 });
 
 test('main sessions reuse unchanged project summaries and refresh from externally replaced metadata', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-projection-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-catalog-projection-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath,
@@ -275,7 +274,7 @@ test('main sessions reuse unchanged project summaries and refresh from externall
 });
 
 test('native Save and the first subsequent List share one validation of the exact committed catalog', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-reclamation-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-catalog-reclamation-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	let committedJson: unknown;
 	const committedCatalog: { readJson?: () => unknown } = {};
@@ -484,7 +483,7 @@ test('native Recovery looks up the current revision without visiting unrelated c
 });
 
 async function openCatalog(context: test.TestContext) {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-cache-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-catalog-cache-');
 	const connections: DatabaseSync[] = [];
 	context.after(async () => {
 		for (const connection of connections) connection.close();

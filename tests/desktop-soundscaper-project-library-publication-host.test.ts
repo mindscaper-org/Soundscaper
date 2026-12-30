@@ -2,13 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { chmodSync } from 'node:fs';
-import { access, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
@@ -240,7 +239,7 @@ test('a live Save cannot settle committed metadata from a different or expired l
 });
 
 test('lease loss preserves an aborted publication journal and stages for takeover recovery', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-lease-loss-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-publication-lease-loss-');
 	const database = new DatabaseSync(':memory:');
 	context.after(async () => {
 		database.close();
@@ -375,7 +374,7 @@ test('a clock rollback cannot make completed recovery predate journal preparatio
 });
 
 test('native recovery retains the previous save when the wall clock rolls back across restart', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-history-clock-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-publication-history-clock-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const options = { appDataPath, handshake, onLeaseLost: () => undefined,
 		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'history-clock' },
@@ -480,7 +479,7 @@ function delayedRecoveryClock(context: test.TestContext): () => void {
 }
 
 async function clockedPublication(context: test.TestContext, disk = false) {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-clock-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-publication-clock-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	if (disk) await mkdir(paths.libraryRoot, { recursive: true });
 	const database = new DatabaseSync(disk ? paths.databasePath : ':memory:');

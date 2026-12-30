@@ -2,12 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { migrateDesktopProjectLibraries } from '../desktop/desktop-project-library-migration.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
@@ -26,7 +25,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 
 test('a migrated SQLite library reopens with its exact catalog, project and frozen PCM', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-migration-roundtrip-'));
+	const root = await allocateTestTempDirectory('soundscaper-library-migration-roundtrip-');
 	const hosts: SoundscaperDesktopProjectLibraryMain[] = [];
 	context.after(async () => {
 		for (const host of hosts.reverse()) await host.close();

@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { openAsBlob } from 'node:fs';
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
@@ -18,7 +17,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const CAMERA_RATE = { num: 30, den: 1 };
 
@@ -188,7 +187,7 @@ void test('retained reviews recheck the timing body when the original video is s
 void test('a temporarily unreadable timing snapshot cannot authorize a pictureless Recover Copy', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await store.close(); });
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-timing-'));
+	const directory = await allocateTestTempDirectory('soundscaper-recovery-timing-');
 	context.after(async () => { await rm(directory, { recursive: true }); });
 	const fixture = videoTimingProbeMedia[0]!;
 	const { nominalRate, timescale, presentationTicks, finalFrameDurationTicks, sourceSha256 } = fixture;

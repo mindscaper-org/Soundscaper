@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { validateSoundscaperDesktopProjectLibraryDuplicateRequest } from '../desktop/soundscaper-project-library-lifecycle-contract.ts';
@@ -22,9 +20,10 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 void test('lost Duplicate replies reconcile only the requesting native session’s publication', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-duplicate-receipt-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-duplicate-receipt-');
 	let failAfterNativeCommit = false;
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake: createSoundscaperDesktopProjectLibraryHandshake(),

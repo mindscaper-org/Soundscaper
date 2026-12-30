@@ -3,9 +3,7 @@
 import assert from 'node:assert/strict';
 import { Hash } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
@@ -16,9 +14,10 @@ import {
 	readSoundscaperDesktopProjectRecoveryCandidates,
 } from '../desktop/soundscaper-project-recovery-reader.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('native Recovery prepares its SQLite reads once while observing changed retained rows', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-statements-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-recovery-statements-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,

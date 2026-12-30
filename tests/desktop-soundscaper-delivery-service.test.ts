@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -25,6 +24,7 @@ import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a V1 delivery survives service restart and publishes through a pathless claim', async (context) => {
 	const fixture = await createFixture(context);
@@ -556,7 +556,7 @@ function batchDescription(
 }
 
 async function createFixture(context: test.TestContext) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-');
 	const outputRoot = join(root, 'outputs');
 	const privateStagingRoot = join(root, 'private-staging');
 	await import('node:fs/promises').then(({ mkdir }) => mkdir(outputRoot));

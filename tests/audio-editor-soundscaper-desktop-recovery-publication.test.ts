@@ -2,9 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import {
@@ -23,9 +21,10 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 void test('desktop recovery verifies publication against the live native authority', async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-publication-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-recovery-publication-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const database = createInstrumentedIndexedDB();
 	const store = createSoundscaperProjectStore({ indexedDB: database, preferOpfs: false,

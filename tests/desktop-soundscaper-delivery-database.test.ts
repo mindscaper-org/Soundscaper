@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
@@ -26,6 +25,7 @@ import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const LEASE_ASSERTION = /SELECT active, lease_id, fencing_token, expires_at_ms/u;
 
@@ -102,7 +102,7 @@ test('delivery startup retries a transient SQLite lock and restores the existing
 });
 
 test('delivery migration rechecks versions after another SQLite connection finishes initialization', async context => {
-	const parent = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-schema-race-'));
+	const parent = await allocateTestTempDirectory('soundscaper-delivery-schema-race-');
 	context.after(async () => { await rm(parent, { recursive: true, force: true }); });
 	const path = join(parent, 'delivery.sqlite');
 	using earlier = new DatabaseSync(path);
@@ -124,7 +124,7 @@ test('delivery migration rechecks versions after another SQLite connection finis
 });
 
 test('checking an up-to-date delivery schema requires no SQLite writer lock', async context => {
-	const parent = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-schema-check-'));
+	const parent = await allocateTestTempDirectory('soundscaper-delivery-schema-check-');
 	context.after(async () => { await rm(parent, { recursive: true, force: true }); });
 	const path = join(parent, 'delivery.sqlite');
 	using writer = new DatabaseSync(path);

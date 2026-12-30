@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createMacroBatchSaveService } from '../desktop/macro-batch-save.ts';
@@ -14,6 +13,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { createSoundscaperMacroFileSession } from '../src/soundscaper/macro-file-session.ts';
 import { deferred, settle } from './helpers/async-test-control.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 type BindingParent = Parameters<typeof createDesktopMacroFileBatchBinding>[0];
 type SessionOptions = Parameters<typeof createSoundscaperMacroFileSession>[1];
@@ -134,7 +134,7 @@ void test('a desktop macro batch keeps the saved macros it started with across e
 });
 
 void test('desktop macro batch keeps its selected WAV arrangement through caller edits and failed cleanup replies', async context => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-macro-batch-receipt-'));
+	const directory = await allocateTestTempDirectory('soundscaper-macro-batch-receipt-');
 	const owner = {};
 	const targets = new SaveTargetStore({ maximumTargets: 1 });
 	const saves = new AtomicSaveManager({ targets });

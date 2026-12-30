@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { appendFile, mkdtemp, readFile, rm, unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { appendFile, readFile, rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -20,6 +19,7 @@ import { hasSoundscaperProjectOpenRecovery } from '../src/soundscaper/editor-pro
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const REVISION_MISMATCH = 'Soundscaper desktop baseline current project revision is missing or inconsistent';
 const IMMUTABLE_FILE_MISSING = 'Soundscaper desktop baseline immutable file is missing';
@@ -28,7 +28,7 @@ const PCM = Float32Array.of(0.125, -0.5, 0.75, -0);
 for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-file-missing', 'immutable-body-missing',
 	'unrelated-file-missing', 'closed-session'] as const) {
 	void test(`native open handles ${failure} with the appropriate recovery notice`, async context => {
-		const root = await mkdtemp(join(tmpdir(), 'soundscaper-open-recovery-'));
+		const root = await allocateTestTempDirectory('soundscaper-open-recovery-');
 		const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 		const main = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath: root, handshake,

@@ -3,9 +3,7 @@
 import assert from 'node:assert/strict';
 import { Hash } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
@@ -20,6 +18,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { captureSessionSnapshot } from '../src/common/editor/session-snapshots.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('native Save and Open reuse exact Freeze bindings across named session snapshots', async context => {
 	const bytes = new Uint8Array(36);
@@ -52,7 +51,7 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 	}
 	const saved = { ...project, metadata: { ...project.metadata, sessionSnapshots: snapshots } };
 	assert.deepEqual(createSoundscaperDesktopProjectLibraryContentAddressedBodies(saved), expected);
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-snapshot-freeze-bindings-'));
+	const root = await allocateTestTempDirectory('soundscaper-snapshot-freeze-bindings-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, handshake, onLeaseLost: () => undefined, testControl: null,
