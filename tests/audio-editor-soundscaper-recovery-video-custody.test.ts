@@ -18,6 +18,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 const CAMERA_RATE = { num: 30, den: 1 };
 
@@ -318,8 +319,7 @@ void test('retained reviews verify the original video body for each candidate', 
 
 for (const authority of ['digest-bound', 'legacy untimed'] as const) {
 	void test(`a native Blob cannot hide an unreadable ${authority} original in a later recovery candidate`, async context => {
-		const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-file-backed-picture-'));
-		context.after(async () => { await rm(directory, { recursive: true, force: true }); });
+		const directory = await createTestTempDirectory(context, 'soundscaper-recovery-file-backed-picture-');
 		const { body, source } = await camera();
 		const path = join(directory, 'camera.mp4');
 		await writeFile(path, new Uint8Array(await body.arrayBuffer()));

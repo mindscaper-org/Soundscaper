@@ -2,9 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { lstat, rm, writeFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -20,10 +19,10 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { deferred } from './helpers/async-test-control.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a concurrent Scape save cannot bind delivery to an older native project revision', { timeout: 10_000 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-project-authority-'));
-	context.after(() => rm(root, { force: true, recursive: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-delivery-project-authority-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const localOwner = { product: 'soundscaper' as const, processId: process.pid, instanceId: 'native-authority-test' };
 	const main = await SoundscaperDesktopProjectLibraryMain.start({

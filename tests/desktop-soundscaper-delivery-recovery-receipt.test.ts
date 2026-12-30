@@ -17,6 +17,7 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('startup requeues a delivery interrupted before linking without loading its unused receipt', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-unlinked-receipt-'));
@@ -332,8 +333,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 });
 
 test('reauthorizing the same directory settles an already linked delivery without rerendering it', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-live-recovery-'));
-	context.after(() => rm(root, { force: true, recursive: true }));
+	const root = await createTestTempDirectory(context, 'soundscaper-delivery-live-recovery-');
 	const output = join(root, 'outputs');
 	const detachedOutput = join(root, 'detached-outputs');
 	const staging = join(root, 'private');

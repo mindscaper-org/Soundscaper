@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
@@ -17,10 +16,10 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('ordinary queue refresh reuses verified plans and still reads live progress, reports, and changed descriptions', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-queue-description-'));
-	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const root = await createTestTempDirectory(context, 'soundscaper-delivery-queue-description-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const service = await SoundscaperDeliveryService.start({
 		databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),

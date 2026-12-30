@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
 import test from 'node:test';
@@ -15,10 +13,10 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('ordinary queue reorder reads only order and state while preserving saved plans', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-reorder-'));
-	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const root = await createTestTempDirectory(context, 'soundscaper-delivery-reorder-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const service = await SoundscaperDeliveryService.start({
 		databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),

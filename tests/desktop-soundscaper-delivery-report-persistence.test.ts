@@ -20,6 +20,7 @@ import { deferred } from './helpers/async-test-control.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('completing a retry loads prior reports only for the settled summary', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-retry-publication-'));
@@ -405,8 +406,7 @@ test('validated success and failure reports survive service restart independentl
 });
 
 test('Main queue refresh reuses sealed reports while persisted text stays identical', async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-report-refresh-'));
-	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const root = await createTestTempDirectory(context, 'soundscaper-delivery-report-refresh-');
 	const databasePath = join(root, 'delivery.sqlite');
 	const start = () => SoundscaperDeliveryService.start({
 		databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
