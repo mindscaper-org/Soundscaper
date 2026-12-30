@@ -143,7 +143,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	try {
 		reconcileRequirements(raw);
 		validateSoundscaperProject(raw);
-		return report(original, raw as unknown as SoundscaperProject, changes);
+		return report(original, raw as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
 	const noteRepairedSequenceNames = (slots: readonly number[]): void => {
 		for (const index of slots) note(`sequences[${index}].name`, 'Restored a missing sequence name from its stable ID.');
@@ -211,13 +211,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		masterChannels: integer(raw.masterChannels, 1, 64, 2),
 	});
 	const attempt: RecoverySectionAdmission = (path, update, relationships = false, reportFailure = true) => {
-		const draft = structuredClone(project) as unknown as RecordValue;
+		const draft = structuredClone(project) as RecordValue;
 		try {
 			update(draft);
 			if (relationships) rebuildRelations(draft);
 			reconcileRequirements(draft);
 			validateSoundscaperProject(draft);
-			project = draft as unknown as SoundscaperProject;
+			project = draft as SoundscaperProject;
 			return true;
 		} catch (error) {
 			const reportFailureTo = typeof reportFailure === 'function' ? reportFailure : reportFailure && note;

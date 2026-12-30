@@ -407,7 +407,7 @@ test('mixer graph replacement drops lanes owned by removed edges in the same rev
 	const result = applySoundscaperProjectCommand(project, {
 		type: 'mixer-graph/set',
 		expected: project.mixer as unknown as Readonly<Record<string, unknown>>,
-		mixer: candidate as unknown as Readonly<Record<string, unknown>>,
+		mixer: candidate as Readonly<Record<string, unknown>>,
 	});
 
 	assert.equal(result.automationLanes.some(({ id }) => id === 'reverb-level'), false);

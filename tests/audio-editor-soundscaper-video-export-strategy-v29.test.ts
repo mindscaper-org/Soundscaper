@@ -113,7 +113,7 @@ test('Soundscaper V29 keyed strategy refuses a stale export projection after can
 	const exportProject = strategy.createExportProject({
 		canonicalProject: project, delivery: fallbackFreeDelivery(project),
 	});
-	(project as unknown as { title: string }).title = 'Advanced after projection';
+	(project as { title: string }).title = 'Advanced after projection';
 
 	assert.throws(() => strategy.createPlan({
 		canonicalProject: project, exportProject, format: 'webm', range: 'project',

@@ -40,12 +40,12 @@ void test('Duplicate Track keeps a saved effect identity when it contains signif
 		address: { kind: 'effect', strip: { kind: 'track', id: trackId }, effectId, parameterId: 'frequency' },
 		points: [{ id: 'curve-start', position: 0, value: 120 }], segments: [],
 	} });
-	const before = controller.getSnapshot().project as unknown as SoundscaperProject;
+	const before = controller.getSnapshot().project as SoundscaperProject;
 	const originalTrack = before.tracks.find(track => track.id === trackId);
 	assert.ok(originalTrack?.type === 'audio');
 	assert.equal(originalTrack.effects[0]?.id, effectId);
 	controller.actions.track.duplicate(trackId);
-	const after = controller.getSnapshot().project as unknown as SoundscaperProject;
+	const after = controller.getSnapshot().project as SoundscaperProject;
 	const copied = after.tracks.find(track => track.id === controller.getSnapshot().selectedTrackId);
 	assert.ok(copied?.type === 'audio' && copied.id !== trackId);
 	const copyEffectId = copied.effects[0]?.id;

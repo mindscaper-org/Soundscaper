@@ -62,10 +62,10 @@ void test('Touch on a reopened mixer group avoids copying unrelated sends and cu
 	assertPcmChannelsEqual(stored, pcm, 'reopened dialogue PCM');
 	const clock = new MockAudioContext();
 	const engine = createAudioEditorEngine({ audioContextFactory: () => clock as unknown as EngineAudioContext });
-	const engineRuntime = engine as unknown as EngineRuntimeHost;
+	const engineRuntime = engine as EngineRuntimeHost;
 	const buffer = new MockAudioBuffer(2, FRAMES, SAMPLE_RATE);
 	for (const [channel, samples] of stored.entries()) buffer.getChannelData(channel).set(samples);
-	engine.loadProject(opened as unknown as EngineProject, new Map([[voice.id, buffer as unknown as AudioBuffer]]));
+	engine.loadProject(opened as EngineProject, new Map([[voice.id, buffer as unknown as AudioBuffer]]));
 	let current = opened;
 	let commits = 0;
 	const binding = createSoundscaperAutomationControllerBinding({

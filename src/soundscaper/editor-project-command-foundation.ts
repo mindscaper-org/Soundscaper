@@ -74,7 +74,7 @@ export function applyPreparedSoundscaperProjectFoundationCommand(
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
-	const commandView = projectForCommandConsumers(project as unknown as Record<string, unknown>);
+	const commandView = projectForCommandConsumers(project as Record<string, unknown>);
 	const transaction: SoundscaperInheritedCommandTransaction = {
 		...createEditorCommandMutationTransaction(project, commandView), baseProject: project, commandView,
 	};
@@ -114,7 +114,7 @@ function applyCommandTree(
 		|| command.type === 'audio-freeze/install' || command.type === 'audio-freeze/remove'
 		|| command.type === 'audio-freeze/commit') {
 		const draft: Record<string, unknown> = command.type === 'automation-lane/set' || command.type === 'mixer-graph/set'
-			? { ...project } : structuredClone(project) as unknown as Record<string, unknown>;
+			? { ...project } : structuredClone(project) as Record<string, unknown>;
 		if (command.type === 'automation-lane/set') {
 			PRODUCTION_HANDLERS['automation-lane/set'](draft, command);
 		} else if (command.type === 'mixer-graph/set') {
@@ -231,7 +231,7 @@ function retiredFolderIds(
 	project: Record<string, unknown>,
 ): ReadonlySet<string> {
 	const previousFolderIds = recordArray(
-		(previousProject as unknown as Record<string, unknown>).trackFolders,
+		(previousProject as Record<string, unknown>).trackFolders,
 		'previous project.trackFolders',
 	).map((folder) => String(folder.id));
 	const folderIds = new Set(recordArray(project.trackFolders, 'project.trackFolders')
@@ -457,7 +457,7 @@ function duplicateTrackAutomation(
 		})];
 	});
 	if (copies.length === 0) return project;
-	const draft = structuredClone(project) as unknown as Record<string, unknown>;
+	const draft = structuredClone(project) as Record<string, unknown>;
 	draft.automationLanes = [...project.automationLanes, ...copies];
 	return finalizeIntermediate(draft, validateResult);
 }

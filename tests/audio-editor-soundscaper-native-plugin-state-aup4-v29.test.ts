@@ -29,7 +29,7 @@ import {
 } from '../src/soundscaper/editor-project.ts'
 import { SQL } from './helpers/aup4-database-harness.js'
 
-const xmlChildren = audacityXmlChildren as unknown as (node: unknown, name: string) => readonly unknown[]
+const xmlChildren = audacityXmlChildren as (node: unknown, name: string) => readonly unknown[]
 
 function body(bytes: Uint8Array) {
 	const sha256 = fixtureSha256(bytes)
@@ -200,7 +200,7 @@ test('AUP4 V29 refuses missing, drifted, duplicate and ambiguous native-state cu
 	}), /changed identity during persistence/u)
 	const portableExtensions = portable.opaqueExtensions as Readonly<Record<string, unknown>>
 	const extension = (portableExtensions.aup4UnknownNodes as readonly unknown[]).at(-1)
-	const ambiguous = structuredClone(portable) as unknown as Record<string, unknown>
+	const ambiguous = structuredClone(portable) as Record<string, unknown>
 	ambiguous.nativePluginStates = []
 	ambiguous.opaqueExtensions = {
 		...portableExtensions,

@@ -29,7 +29,7 @@ const encoder = new TextEncoder();
 export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	projectValue: Readonly<Record<string, unknown>>, graph: MixerGraphV21,
 	widths: ReadonlyMap<string, number>, audioTrackIds: ReadonlySet<string>): MixerGraphV21 {
-	const project = projectValue as unknown as SoundscaperProject;
+	const project = projectValue as SoundscaperProject;
 	const detectorsByStrip = new Map<string, Map<string, string>>();
 	const activeDetectors: { strip: StripRef; width: number; effect: Effect; key: string }[] = [];
 	for (const { strip, width, effects } of racks(project, graph)) {

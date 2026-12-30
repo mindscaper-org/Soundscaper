@@ -92,7 +92,7 @@ function mechanics(revision: SoundscaperProductionHistoryRevision): Mechanics {
 
 const asProduction = (
 	state: EditorProjectHistoryState<AudioEditorCommand>,
-): SoundscaperProductionHistoryState => state as unknown as SoundscaperProductionHistoryState;
+): SoundscaperProductionHistoryState => state as SoundscaperProductionHistoryState;
 
 export function createSoundscaperProductionHistory(
 	project: unknown,

@@ -30,7 +30,7 @@ const NAMED_MACRO_RUN = { type: 'macro/run', name: 'Restoration' } as unknown;
  * the macro runs cannot make it name a different entry.
  */
 function macroDepth(history: SoundscaperProjectHistory): number {
-	const value = history as unknown as Readonly<{ dropped?: unknown }>;
+	const value = history as Readonly<{ dropped?: unknown }>;
 	return (typeof value.dropped === 'number' ? value.dropped : 0) + history.undoStack.length;
 }
 

@@ -276,7 +276,7 @@ function playbackFixture() {
 	});
 	const clock = new MockAudioContext();
 	const engine = createAudioEditorEngine({ audioContextFactory: () => clock as unknown as EngineAudioContext });
-	const runtime = engine as unknown as EngineRuntimeHost;
+	const runtime = engine as EngineRuntimeHost;
 	let commits = 0;
 	let authorityReads = 0;
 	let lockReadOnly = false;
@@ -295,7 +295,7 @@ function playbackFixture() {
 			return () => documentListeners.delete(listener);
 		},
 	});
-	engine.loadProject(project as unknown as EngineProject,
+	engine.loadProject(project as EngineProject,
 		new Map([['voice-pcm', new MockAudioBuffer(1, SAMPLE_RATE, SAMPLE_RATE) as unknown as AudioBuffer]]));
 	return { binding, engine, runtime, get project() { return project; }, get commits() { return commits; }, get authorityReads() { return authorityReads; }, lockDocument() {
 		lockReadOnly = true;

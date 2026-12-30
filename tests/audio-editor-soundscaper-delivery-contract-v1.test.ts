@@ -227,7 +227,7 @@ test('report validation preflights depth, nodes and string bytes before serializ
 		[{ value: 'é'.repeat(33_000) }, /structural string-byte budget/iu],
 	] as const) {
 		const report = deliveryReport();
-		(report.items[0] as unknown as { data: unknown }).data = data;
+		(report.items[0] as { data: unknown }).data = data;
 		assert.throws(
 			() => sealSoundscaperDeliveryReportV1(report),
 			(error: unknown) => error instanceof SoundscaperDeliveryContractError

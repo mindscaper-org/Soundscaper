@@ -56,7 +56,7 @@ test('persistent delivery refuses absent or declined approval before staging', a
 	for (const accepted of [undefined, false] as const) {
 		const filesystem = createFilesystem();
 		const confirmFileSizeWarning = accepted === undefined ? undefined
-			: async () => accepted as unknown as boolean;
+			: async () => accepted as boolean;
 		await assert.rejects(SoundscaperDeliveryWrite.open(filesystem.authority, ROOT, {
 			...DECLARATION, ...(!!confirmFileSizeWarning && { confirmFileSizeWarning }),
 		}), accepted === undefined ? { code: 'FILE_SIZE_WARNING' } : { name: 'AbortError', code: 'ABORTED' });

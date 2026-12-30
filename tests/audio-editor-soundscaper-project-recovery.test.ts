@@ -132,7 +132,7 @@ void test('recovery reuses media checks only for the same stored audio generatio
 
 test('repair retains valid audio and drops missing clips, broken effects and dangling state', () => {
 	const original = fixture('repair');
-	const corrupt = structuredClone(original) as unknown as Record<string, unknown>;
+	const corrupt = structuredClone(original) as Record<string, unknown>;
 	const tracks = corrupt.tracks as Record<string, unknown>[];
 	tracks[0]!.effects = [{ id: 'broken', type: 'parametric-eq', parameters: null }];
 	tracks[0]!.clipIds = ['repair-clip', 'absent'];
@@ -195,7 +195,7 @@ test('repair refuses foreign or newer schemas and removes media that cannot be r
 
 test('repair resets a malformed track control while retaining its identity and valid timeline audio', () => {
 	const original = fixture('repair-control');
-	const corrupt = structuredClone(original) as unknown as Record<string, unknown>;
+	const corrupt = structuredClone(original) as Record<string, unknown>;
 	(corrupt.tracks as Record<string, unknown>[])[0]!.gain = -999;
 	const repaired = repairSoundscaperProject(corrupt, new Set(['repair-control-source']));
 	validateSoundscaperProject(repaired.project);
@@ -214,7 +214,7 @@ for (const state of ['selection', 'view'] as const) test(`repair preserves ${sta
 		selection: { startFrame: 1, endFrame: 3, trackIds: [kept.id, discarded.id], clipIds: [base.clips[0]!.id] },
 		view: { ...base.view, scrollFrame: 17, zoom: 2, selectedTrackIds: [kept.id, discarded.id] },
 	});
-	const damaged = structuredClone(original) as unknown as Record<string, unknown>;
+	const damaged = structuredClone(original) as Record<string, unknown>;
 	(damaged.tracks as Record<string, unknown>[])[1]!.type = 'invalid-track-type';
 	const repair = repairSoundscaperProject(damaged, new Set([base.sources[0]!.id]));
 	assert.deepEqual(repair.project.tracks.map(({ id }) => id), [kept.id]);

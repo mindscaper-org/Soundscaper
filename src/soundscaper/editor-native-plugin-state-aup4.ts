@@ -55,13 +55,13 @@ type AudacityContent =
 	| Readonly<{ kind: 'node'; node: AudacityNode }>
 	| Readonly<{ kind: string; [key: string]: unknown }>
 
-const xmlAttribute = audacityXmlAttribute as unknown as (
+const xmlAttribute = audacityXmlAttribute as (
 	node: AudacityNode, name: string, fallback?: unknown,
 ) => unknown
-const xmlAttributes = audacityXmlAttributes as unknown as (
+const xmlAttributes = audacityXmlAttributes as (
 	node: AudacityNode,
 ) => readonly Readonly<{ kind: 'attribute'; name: string; type: string; value: unknown }>[]
-const xmlChildren = audacityXmlChildren as unknown as (
+const xmlChildren = audacityXmlChildren as (
 	node: AudacityNode, name: string,
 ) => AudacityNode[]
 
@@ -81,7 +81,7 @@ export async function embedSoundscaperNativePluginStatesInAup4(
 ): Promise<SoundscaperProject> {
 	const project = cloneSoundscaperProject(projectValue)
 	const states = project.nativePluginStates
-	const draft = project as unknown as Record<string, unknown>
+	const draft = project as Record<string, unknown>
 	const extensions = dataRecord(draft.opaqueExtensions, 'project.opaqueExtensions')
 	if (states.length === 0) {
 		if (typeof store?.loadNativePluginStateBody !== 'function'
@@ -148,7 +148,7 @@ export async function recoverSoundscaperNativePluginStatesFromAup4(
 		}
 	}
 	// Carrier normalization already detached the project, including its binary XML payloads.
-	const draft = project as unknown as Record<string, unknown>
+	const draft = project as Record<string, unknown>
 	draft.opaqueExtensions = replaceNativeStateExtension(extensions)
 	draft.nativePluginStates = parsed.states
 	draft.featureRequirements = reconcileSoundscaperProjectFeatureRequirements(
@@ -156,7 +156,7 @@ export async function recoverSoundscaperNativePluginStatesFromAup4(
 		draft.featureRequirements as never,
 	)
 	validateSoundscaperProject(draft)
-	return draft as unknown as SoundscaperProject
+	return draft as SoundscaperProject
 }
 
 /** The unknown-node inventory and positional XML template represent the same root entries. */
@@ -199,7 +199,7 @@ function normalizeAup4CarrierProject(value: unknown): SoundscaperProject {
 		...manifest, requirements,
 	} as never)
 	validateSoundscaperProject(draft)
-	return draft as unknown as SoundscaperProject
+	return draft as SoundscaperProject
 }
 
 function createExtensionNode(

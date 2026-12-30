@@ -89,14 +89,14 @@ test('create rejects a foreign project before the delegate can publish it', asyn
 	const repository = new SoundscaperProjectRepository(delegate({
 		createIfAbsent: () => { called = true; return Promise.resolve(null); },
 	}));
-	const foreign = { ...project(), schemaFamily: 'framescaper' } as unknown as ProjectDocument;
+	const foreign = { ...project(), schemaFamily: 'framescaper' } as ProjectDocument;
 	await assert.rejects(repository.createIfAbsent(foreign), /schema identity/iu);
 	assert.equal(called, false);
 });
 
 test('save rejects a delegate result from a foreign project family', async () => {
 	const value = project();
-	const foreign = { ...value, schemaFamily: 'framescaper' } as unknown as ProjectDocument;
+	const foreign = { ...value, schemaFamily: 'framescaper' } as ProjectDocument;
 	const repository = new SoundscaperProjectRepository(delegate({
 		save: () => Promise.resolve(foreign),
 	}));
@@ -104,7 +104,7 @@ test('save rejects a delegate result from a foreign project family', async () =>
 });
 
 test('load rejects a malformed current project returned by the delegate', async () => {
-	const malformed = { ...project(), title: 42 } as unknown as ProjectDocument;
+	const malformed = { ...project(), title: 42 } as ProjectDocument;
 	const repository = new SoundscaperProjectRepository(delegate({
 		load: () => Promise.resolve(malformed),
 	}));
@@ -112,7 +112,7 @@ test('load rejects a malformed current project returned by the delegate', async 
 });
 
 test('revision listing rejects a malformed current project returned by the delegate', async () => {
-	const malformed = { ...project(), title: 42 } as unknown as ProjectDocument;
+	const malformed = { ...project(), title: 42 } as ProjectDocument;
 	const repository = new SoundscaperProjectRepository(delegate({
 		listRevisions: () => Promise.resolve([{ revision: 0, project: malformed }]),
 	}));

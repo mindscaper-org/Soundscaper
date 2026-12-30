@@ -64,12 +64,12 @@ function validateHistoryProject(project: unknown): void {
 const BASELINE: SoundscaperProductionHistoryRevision = {
 	label: 'Soundscaper',
 	validateProject: validateHistoryProject,
-	cloneProject: (project) => cloneSoundscaperProject(project) as unknown as Record<string, unknown>,
-	cloneAdmittedProject: (project) => cloneAdmittedSoundscaperProject(project as SoundscaperProject) as unknown as Record<string, unknown>,
+	cloneProject: (project) => cloneSoundscaperProject(project) as Record<string, unknown>,
+	cloneAdmittedProject: (project) => cloneAdmittedSoundscaperProject(project as SoundscaperProject) as Record<string, unknown>,
 	cloneProjectForRestore: cloneSoundscaperProjectForRestore,
 	snapshotCommand: (command) => snapshotSoundscaperProjectCommand(command) as AudioEditorCommand,
 	applyCommand: (project, command, options) => (
-		applyAdmittedSoundscaperProjectCommand(project as SoundscaperProject, command, options) as unknown as Record<string, unknown>
+		applyAdmittedSoundscaperProjectCommand(project as SoundscaperProject, command, options) as Record<string, unknown>
 	),
 };
 

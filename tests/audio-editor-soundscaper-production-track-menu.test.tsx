@@ -7,7 +7,7 @@ import React from 'react';
 
 // The overflow model reaches a JSX helper compiled against the classic runtime,
 // which expects React as a global. Publish it before the module graph loads.
-(globalThis as unknown as { React: unknown }).React = React;
+(globalThis as { React: unknown }).React = React;
 
 interface MenuItem {
 	readonly id?: unknown;
@@ -20,7 +20,7 @@ interface MenuItem {
 test('the track overflow opts a track into inline automation and preserves the freeze runtime seam', async () => {
 	const { createTimelineMenuModel } = await import(
 		'../src/common/editor/ui/timeline/timeline-menu-model.js'
-	) as unknown as {
+	) as {
 		createTimelineMenuModel(input: unknown): { trackMenuItems: readonly MenuItem[] };
 	};
 	const runtimeFreezeCalls: unknown[][] = [];

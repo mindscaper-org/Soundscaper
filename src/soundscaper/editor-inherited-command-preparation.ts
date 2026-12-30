@@ -48,13 +48,13 @@ export function prepareInheritedCommandDraft(project: SoundscaperProject, comman
 	transaction: SoundscaperInheritedCommandTransaction): Data {
 	assertNoLegacyEnvelopeCommand(command);
 	const projection = project === transaction.baseProject
-		? transaction.commandView : projectForCommandConsumers(project as unknown as Data);
+		? transaction.commandView : projectForCommandConsumers(project as Data);
 	const commanded = cloneProject(projection as never) as unknown as Data;
 	transaction.mutate(commanded, command);
 	delete dataRecord(commanded.mixer, 'project.mixer').routes;
 	// The resulting document re-derives freeze requirements after removed targets retire.
 	stripAudioFreezeRequirements(commanded);
-	preparePersistedProjectCommandDraft(commanded, project as unknown as Data);
+	preparePersistedProjectCommandDraft(commanded, project as Data);
 	return commanded;
 }
 

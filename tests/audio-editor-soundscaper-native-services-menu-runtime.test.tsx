@@ -98,7 +98,7 @@ function fakeBridge(overrides: Readonly<Record<string, unknown>> = {}) {
 }
 
 function withBridge(bridge: unknown): () => void {
-	const scope = globalThis as unknown as Record<string, unknown>;
+	const scope = globalThis as Record<string, unknown>;
 	const previous = scope.soundscaperDesktop;
 	scope.soundscaperDesktop = { v1: bridge };
 	return () => { scope.soundscaperDesktop = previous; };

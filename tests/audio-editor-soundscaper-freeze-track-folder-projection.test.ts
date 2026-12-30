@@ -61,7 +61,7 @@ test('a frozen track inside a folder still projects for playback and delivery', 
 	for (const projection of projections) {
 		// The rendered clip is what proves the freeze projection actually ran, so
 		// this asserts about the rebuilt document rather than a pass-through.
-		const clips = (projection.project as unknown as {
+		const clips = (projection.project as {
 			clips: readonly Record<string, unknown>[];
 		}).clips;
 		assert.ok(
@@ -79,7 +79,7 @@ test('a frozen track inside a folder still projects for playback and delivery', 
 
 		// The folder's own mute still reaches the leaf inside it, which is what
 		// the projection exists to do and what the rebuild must not undo.
-		const track = (projection.project as unknown as {
+		const track = (projection.project as {
 			tracks: readonly Record<string, unknown>[];
 		}).tracks.find(({ id }) => id === trackId);
 		assert.equal(track?.mute, true);

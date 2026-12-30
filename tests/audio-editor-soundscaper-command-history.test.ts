@@ -197,7 +197,7 @@ test('native baseline dispatch admits audio-warp commands without changing produ
 	const authority = createAudioWarpClipAuthority(project, 'warp-clip');
 	const result = applySoundscaperProjectCommand(project, {
 		type: 'audio-warp/set', clipId: 'warp-clip',
-		expectedClipAuthority: authority as unknown as Readonly<Record<string, unknown>>,
+		expectedClipAuthority: authority as Readonly<Record<string, unknown>>,
 		warpMap: {
 			feature: 'audio-warp',
 			points: [

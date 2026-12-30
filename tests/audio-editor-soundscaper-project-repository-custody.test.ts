@@ -16,7 +16,7 @@ test('repository reads retain future Soundscaper documents as opaque custody', a
 		id: 'future-project',
 		schemaVersion: current.schemaVersion + 1,
 		opaqueFutureState: { revision: 1 },
-	} as unknown as ProjectDocument;
+	} as ProjectDocument;
 	const repository = new SoundscaperProjectRepository({
 		createIfAbsent: () => Promise.resolve(null),
 		createForScapeImportIfAbsent: () => Promise.resolve(null),

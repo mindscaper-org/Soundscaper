@@ -103,7 +103,7 @@ test('V21 freeze validation rejects wrong owners, missing identity, geometry dri
 		}, /track|audioFreeze|video/iu],
 	];
 	for (const [mutate, message] of cases) {
-		const candidate = structuredClone(project) as unknown as Record<string, unknown>;
+		const candidate = structuredClone(project) as Record<string, unknown>;
 		mutate(candidate);
 		assert.throws(() => validateSoundscaperProject(candidate), message);
 	}
@@ -158,7 +158,7 @@ test('reopening a freeze authenticates legacy model PCM against its original WAV
 	assert.deepEqual(playback.projectForPlayback(reopened).requiredAudioSourceIds, ['voice-freeze']);
 	assert.equal(store.sourceReads, 1);
 
-	const withoutReceipt = structuredClone(reopened) as unknown as Record<string, unknown>;
+	const withoutReceipt = structuredClone(reopened) as Record<string, unknown>;
 	sourceRecord(withoutReceipt, 'voice-source').opaqueExtensions = {};
 	await playback.prepareProjectForActivation?.(withoutReceipt);
 	assert.equal(playback.getFreezeStatus(withoutReceipt, 'voice'), 'unknown');
@@ -193,7 +193,7 @@ test('playback retires a Freeze that relied on a legacy receipt removed from the
 	context.after(playback.dispose);
 	await playback.prepareProjectForActivation!(project);
 	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
-	const withoutReceipt = structuredClone(project) as unknown as Record<string, unknown>;
+	const withoutReceipt = structuredClone(project) as Record<string, unknown>;
 	sourceRecord(withoutReceipt, 'voice-source').opaqueExtensions = {};
 
 	const staleStatus = playback.getFreezeStatus(withoutReceipt, 'voice');
@@ -210,7 +210,7 @@ test('playback keeps a canonically verified Freeze after an unused legacy receip
 	const { project, playback, store } = legacyModelFreezeFixture({ canonical: true });
 	context.after(playback.dispose);
 	await playback.prepareProjectForActivation!(project);
-	const withoutReceipt = structuredClone(project) as unknown as Record<string, unknown>;
+	const withoutReceipt = structuredClone(project) as Record<string, unknown>;
 	sourceRecord(withoutReceipt, 'voice-source').opaqueExtensions = {};
 	assert.equal(await playback.prepareProjectForPlayback!(withoutReceipt), false);
 	assert.equal(playback.getFreezeStatus(withoutReceipt, 'voice'), 'fresh');

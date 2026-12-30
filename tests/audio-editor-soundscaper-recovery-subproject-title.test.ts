@@ -42,10 +42,10 @@ for (const damage of ['unrelated-track', 'missing-title', 'long-title', 'invalid
 		const createId = (prefix: string) => `${prefix}-${++serial}`;
 		const loadProject = async (id: string): Promise<SubprojectDocument | null> => {
 			const value: unknown = await store.loadProject(id);
-			return value && validateSoundscaperProject(value) ? value as unknown as SubprojectDocument : null;
+			return value && validateSoundscaperProject(value) ? value as SubprojectDocument : null;
 		};
 		const makeActions = () => createStoredSubprojectActions({
-			getProject: () => parent as unknown as SubprojectDocument, assertWritable() {}, getLibraryId: () => Promise.resolve('fixture-library'),
+			getProject: () => parent as SubprojectDocument, assertWritable() {}, getLibraryId: () => Promise.resolve('fixture-library'),
 			loadProject, listProjects: () => store.listProjects(),
 			commit: command => { parent = applySoundscaperProjectCommand(parent, command); },
 			createId, openProject: loadProject, prepare: () => Promise.resolve(),
