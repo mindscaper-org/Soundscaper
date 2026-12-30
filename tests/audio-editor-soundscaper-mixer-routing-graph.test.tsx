@@ -83,8 +83,9 @@ test('the Soundscaper mixer opts into its graph and routes each gesture through 
 			snapshot={{ ...snapshot(), effects: { rackTypes } }}
 		/>));
 
-		await act(async () => reactProps(dom.one('[data-routing-source="master"]')).onKeyDown?.({ key: 'Enter', preventDefault() {} }));
-		await act(async () => reactProps(dom.one('[data-routing-destination="output:main"]')).onKeyDown?.({ key: 'Enter', preventDefault() {} }));
+		for (const input of ['[data-routing-source="master"]', '[data-routing-destination="output:main"]'] as const) {
+			await act(async () => reactProps(dom.one(input)).onKeyDown?.({ key: 'Enter', preventDefault() {} }));
+		}
 		assert.equal(gestures.length, 1);
 		assert.equal(commands.length, 1);
 		assert.deepEqual(commands[0] && (commands[0] as { type: string; expected: unknown }).type, 'mixer-graph/set');

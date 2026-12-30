@@ -197,10 +197,13 @@ test('professional build plans bind exact SDK pins and never treat the VST3 meta
 	assert.match(linux.configure.argv.join(' '), /SOUNDSCAPER_VAMP_ROOT/u);
 	assert(linux.configure.argv.includes(`-DSOUNDSCAPER_FST_ROOT=${join(linux.sourceSnapshotRoot, 'fst')}`));
 	assert(linux.configure.argv.includes(`-DSOUNDSCAPER_ARA_SDK_ROOT=${linux.sourceSnapshotRoot}`));
-	assert.equal(linux.sourceAuthentication.find(({ id }) => id === 'ara-api').extractedTree.root,
-		join(linux.sourceSnapshotRoot, 'ARA_API'));
-	assert.equal(linux.sourceAuthentication.find(({ id }) => id === 'ara-library').extractedTree.root,
-		join(linux.sourceSnapshotRoot, 'ARA_Library'));
+	for (const [input, expected] of [
+		['ara-api', 'ARA_API'],
+		['ara-library', 'ARA_Library'],
+	]) {
+		assert.equal(linux.sourceAuthentication.find(({ id }) => id === input).extractedTree.root,
+			join(linux.sourceSnapshotRoot, expected));
+	}
 	assert.deepEqual(linux.features.araCompanionFormats, ['vst3']);
 	assert.deepEqual(linux.configure.argv.slice(4, 6), ['-G', 'Ninja']);
 	assert.match(linux.configure.argv.join(' '), /SOUNDSCAPER_NODE_API_INCLUDE=.*electron-node-api-headers/u);

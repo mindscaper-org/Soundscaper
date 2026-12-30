@@ -12,7 +12,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
-import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
+import { deferredSignal } from './helpers/async-test-control.ts';
 
 void test('a pending Freeze does not own the same track in a replacement document', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -126,6 +126,5 @@ void test('a Freeze started during preparation owns the render and retires the o
 });
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
-	const { promise, resolve } = createTestDeferred<void>();
-	return { promise, resolve };
+	return deferredSignal();
 }

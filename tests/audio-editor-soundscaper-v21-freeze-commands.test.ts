@@ -126,8 +126,9 @@ test('freeze commit is one undoable bake retaining strip/routing and retiring ef
 	const undone = undoSoundscaperProjectCommand(committed);
 	assert.deepEqual(undone.present.selection, before.selection);
 	assert.deepEqual(track(undone.present).audioFreeze, freeze);
-	assert.equal(undone.present.sources.some(({ id }) => id === 'voice-live'), true);
-	assert.equal(undone.present.sources.some(({ id }) => id === 'voice-freeze'), true);
+	for (const input of ['voice-live', 'voice-freeze'] as const) {
+		assert.equal(undone.present.sources.some(({ id }) => id === input), true);
+	}
 	assert.equal(freezeRequirements(undone.present).length, 1);
 });
 

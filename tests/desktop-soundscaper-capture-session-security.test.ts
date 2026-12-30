@@ -120,18 +120,14 @@ test('Electron 43 audio and speaker permissions keep the trusted main editor enu
 		{ requestingUrl: `${ORIGIN}/`, isMainFrame: true },
 	), true);
 
-	assert.equal(harness.permissionCheck(
-		harness.webContents,
-		'media',
-		ORIGIN,
-		{ ...checkDetails, mediaType: 'video' },
-	), false);
-	assert.equal(harness.permissionCheck(
-		harness.webContents,
-		'media',
-		ORIGIN,
-		{ ...checkDetails, mediaType: 'unknown' },
-	), false);
+	for (const input of ['video', 'unknown'] as const) {
+		assert.equal(harness.permissionCheck(
+			harness.webContents,
+			'media',
+			ORIGIN,
+			{ ...checkDetails, mediaType: input },
+		), false);
+	}
 	assert.equal(harness.permissionRequest(
 		harness.webContents,
 		'media',

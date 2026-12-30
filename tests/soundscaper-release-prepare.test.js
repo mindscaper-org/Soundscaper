@@ -135,8 +135,9 @@ test('release preparation refuses invalid versions and malformed package identit
 });
 
 test('release preparation CLI accepts a version, synchronization, or a read-only check', () => {
-	assert.deepEqual(parseSoundscaperReleasePrepareArguments(['1.2.3']), { version: '1.2.3' });
-	assert.deepEqual(parseSoundscaperReleasePrepareArguments(['1.2.3-rc.2']), { version: '1.2.3-rc.2' });
+	for (const input of ['1.2.3', '1.2.3-rc.2']) {
+		assert.deepEqual(parseSoundscaperReleasePrepareArguments([input]), { version: input });
+	}
 	assert.deepEqual(parseSoundscaperReleasePrepareArguments([]), {});
 	assert.deepEqual(parseSoundscaperReleasePrepareArguments(['--check']), { checkOnly: true });
 	for (const args of [['Soundscaper.2026.Oct.28.a', 'extra'], ['--version=1.0.0'], ['--check', 'Soundscaper.2026.Oct.28.a']]) {

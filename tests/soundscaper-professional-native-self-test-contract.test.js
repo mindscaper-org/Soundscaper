@@ -13,11 +13,15 @@ import {
 test('the self-test contract is closed and adds OS codec CTests only where applicable', () => {
 	const linux = requiredSoundscaperProfessionalNativeSelfTestIds('linux-x64');
 	const mac = requiredSoundscaperProfessionalNativeSelfTestIds('mac-arm64');
-	assert(linux.includes('m5f2-handshake'));
-	assert(linux.includes('m5a1-malformed-frame'));
-	assert(linux.includes('addon-exact-backend-format-inventory'));
-	assert(linux.includes('fixture-deterministic-process'));
-	assert(linux.includes('isolation-broker-filesystem-grant'));
+	for (const input of [
+		'm5f2-handshake',
+		'm5a1-malformed-frame',
+		'addon-exact-backend-format-inventory',
+		'fixture-deterministic-process',
+		'isolation-broker-filesystem-grant',
+	]) {
+		assert(linux.includes(input));
+	}
 	assert.equal(linux.includes('isolation-rss-ceiling'), false);
 	assert(linux.includes('packaged-electron-utility-process-smoke'));
 	assert(linux.includes('delivery-filesystem-protocol'));

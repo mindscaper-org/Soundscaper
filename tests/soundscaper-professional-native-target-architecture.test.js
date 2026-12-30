@@ -41,22 +41,24 @@ test('build-result executable paths retain the Windows PE suffix', () => {
 });
 
 test('binary architecture verification recognizes only exact target-native ELF, PE, and Mach-O', () => {
-	assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(elf(62), 'linux-x64'), {
-		schemaVersion: 1, target: 'linux-x64', format: 'elf64-le',
-		architecture: 'x64', machine: 'EM_X86_64',
-	});
-	assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(elf(183), 'linux-arm64'), {
-		schemaVersion: 1, target: 'linux-arm64', format: 'elf64-le',
-		architecture: 'arm64', machine: 'EM_AARCH64',
-	});
-	assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(pe(0x8664), 'win-x64'), {
-		schemaVersion: 1, target: 'win-x64', format: 'pe32-plus',
-		architecture: 'x64', machine: 'IMAGE_FILE_MACHINE_AMD64',
-	});
-	assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(pe(0xaa64), 'win-arm64'), {
-		schemaVersion: 1, target: 'win-arm64', format: 'pe32-plus',
-		architecture: 'arm64', machine: 'IMAGE_FILE_MACHINE_ARM64',
-	});
+	for (const [input, input2, expected, expected2] of [
+		[62, 'linux-x64', 'x64', 'EM_X86_64'],
+		[183, 'linux-arm64', 'arm64', 'EM_AARCH64'],
+	]) {
+		assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(elf(input), input2), {
+			schemaVersion: 1, target: input2, format: 'elf64-le',
+			architecture: expected, machine: expected2,
+		});
+	}
+	for (const [input, input2, expected, expected2] of [
+		[0x8664, 'win-x64', 'x64', 'IMAGE_FILE_MACHINE_AMD64'],
+		[0xaa64, 'win-arm64', 'arm64', 'IMAGE_FILE_MACHINE_ARM64'],
+	]) {
+		assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(pe(input), input2), {
+			schemaVersion: 1, target: input2, format: 'pe32-plus',
+			architecture: expected, machine: expected2,
+		});
+	}
 	assert.deepEqual(assertSoundscaperNativeBinaryArchitecture(machO(0x0100000c), 'mac-arm64'), {
 		schemaVersion: 1, target: 'mac-arm64', format: 'mach-o-64-le',
 		architecture: 'arm64', machine: 'CPU_TYPE_ARM64',
@@ -262,10 +264,14 @@ function peWithImports(machine, imports) {
 	bytes.writeUInt32LE((imports.length + 1) * 20, 0x98 + 124);
 	const section = 0x98 + 0xf0;
 	bytes.write('.rdata', section, 'ascii');
-	bytes.writeUInt32LE(0x200, section + 8);
-	bytes.writeUInt32LE(0x1000, section + 12);
-	bytes.writeUInt32LE(0x200, section + 16);
-	bytes.writeUInt32LE(0x200, section + 20);
+	for (const [input, value] of [
+		[0x200, 8],
+		[0x1000, 12],
+		[0x200, 16],
+		[0x200, 20],
+	]) {
+		bytes.writeUInt32LE(input, section + value);
+	}
 	let nameRva = 0x1100;
 	for (const [index, name] of imports.entries()) {
 		bytes.writeUInt32LE(nameRva, 0x200 + index * 20 + 12);

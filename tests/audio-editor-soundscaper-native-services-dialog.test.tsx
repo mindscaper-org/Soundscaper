@@ -418,12 +418,11 @@ test('a refused scan keeps its refusal against the root that was asked for', asy
 test('consent and root admission go through the bridge and re-read what the tier now allows', async () => {
 	const { bridge, calls } = fakeBridge();
 
-	await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
-		type: 'consent', format: 'fixture', consent: 'grant',
-	});
-	await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
-		type: 'consent', format: 'fixture', consent: 'revoke',
-	});
+	for (const value of ['grant', 'revoke'] as const) {
+		await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
+			type: 'consent', format: 'fixture', consent: value,
+		});
+	}
 	const admitted = await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
 		type: 'consent', format: 'fixture', consent: 'add-standard-root', rootId: 'r2',
 	});

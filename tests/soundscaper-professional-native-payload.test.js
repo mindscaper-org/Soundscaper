@@ -137,10 +137,10 @@ test('the Soundscaper plug-in peer authenticates bundled effects, instruments an
 	assert.equal(available.descriptor.pluginOnly, false);
 	assert.equal(available.descriptor.path, available.descriptor.pluginPeer.path);
 	assert.equal(available.descriptor.deliveryFilesystem, null);
-	assert.deepEqual(available.descriptor.isolation.runtimeClosure.map(({ sha256 }) => sha256),
-		release.isolation.runtimeClosure.map(({ sha256 }) => sha256));
-	assert.deepEqual(available.descriptor.isolation.pluginResources.map(({ sha256 }) => sha256),
-		release.isolation.pluginResources.map(({ sha256 }) => sha256));
+	for (const property of ['runtimeClosure', 'pluginResources']) {
+		assert.deepEqual(available.descriptor.isolation[property].map(({ sha256 }) => sha256),
+			release.isolation[property].map(({ sha256 }) => sha256));
+	}
 });
 
 test('stable packaging consumes neutral inputs from an exact matching build result', async (context) => {

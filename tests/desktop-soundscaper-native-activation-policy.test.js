@@ -34,8 +34,9 @@ test('activation requires the platform and every authenticated source', () => {
 	const mutableLicensing = structuredClone(licensing);
 	const mutableSources = structuredClone(sources);
 	activate(mutableLicensing.futureDistributionGates, 'native-audio', 'blocked');
-	activate(mutableLicensing.nativeFormatPolicies, 'native-audio-stack', 'blocked');
-	activate(mutableLicensing.nativeFormatPolicies, 'audio-backend-asio', 'blocked');
+	for (const value of ['native-audio-stack', 'audio-backend-asio']) {
+		activate(mutableLicensing.nativeFormatPolicies, value, 'blocked');
+	}
 	activate(mutableSources.sources, 'asio-sdk', 'blocked', 'activationStatus');
 	const sourceAudit = authenticatedSourceAudit(mutableSources);
 	const policy = createSoundscaperNativeActivationPolicy({

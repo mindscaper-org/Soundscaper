@@ -230,8 +230,9 @@ test('switching automation lanes reuses the validation of their shared document 
 		},
 	});
 	for (let index = 0; index < 10; index += 1) {
-		assert.equal(binding.actions.setMode('touch', 'voice-gain').laneId, 'voice-gain');
-		assert.equal(binding.actions.setMode('touch', 'voice-pan').laneId, 'voice-pan');
+		for (const input of ['voice-gain', 'voice-pan'] as const) {
+			assert.equal(binding.actions.setMode('touch', input).laneId, input);
+		}
 	}
 	assert.equal(validations, 1);
 	binding.dispose();

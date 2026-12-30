@@ -74,8 +74,9 @@ void test('adding a timeline marker keeps the existing order of folder and ordin
 	assertPcmChannelsEqual(await readCustodyPcm(store, voice), [voicePcm], 'unchanged dialogue PCM');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged guide PCM');
 	await controller.actions.edit.undo();
-	assert.deepEqual(clipboardProject(controller.project).timelineAnnotations, before.timelineAnnotations);
-	assert.deepEqual(clipboardProject(controller.project).mixer, before.mixer);
+	for (const property of ['timelineAnnotations', 'mixer'] as const) {
+		assert.deepEqual(clipboardProject(controller.project)[property], before[property]);
+	}
 	await controller.actions.edit.redo();
 	assert.deepEqual(clipboardProject(controller.project).timelineAnnotations, marked.timelineAnnotations);
 	assert.deepEqual(clipboardProject(controller.project).mixer, before.mixer);

@@ -116,14 +116,12 @@ test('inherited ADM width changes reconcile the baseline main output geometry', 
 	});
 	assert.equal(project.masterChannels, 6);
 	assert.equal(project.mixer.outputs.find(({ role }) => role === 'main')?.channelCount, 6);
-	assert.deepEqual(
-		project.mixer.edges.find(({ source }) => source.kind === 'master')?.channelMap,
-		[0, 1, 2, 3, 4, 5],
-	);
-	assert.deepEqual(
-		project.mixer.edges.find(({ source }) => source.kind === 'track')?.channelMap,
-		[0, 1, 2, 3, 4, 5],
-	);
+	for (const input of ['master', 'track'] as const) {
+		assert.deepEqual(
+			project.mixer.edges.find(({ source }) => source.kind === input)?.channelMap,
+			[0, 1, 2, 3, 4, 5],
+		);
+	}
 });
 
 test('an inherited mono import reconciles its default stereo assignment as dual mono', () => {
@@ -317,16 +315,16 @@ test('folder commands reconcile nested baseline group authority in the same tran
 		'main-sequence', 'voice', 'takes', 0,
 	));
 	assert.deepEqual(project.mixer.groups.map(({ id }) => id), ['dialogue', 'takes']);
-	assert.equal(project.mixer.edges.some((edge) => (
-		edge.kind === 'assignment'
-		&& edge.source.kind === 'track' && edge.source.id === 'voice'
-		&& edge.destination.kind === 'mixer-node' && edge.destination.id === 'takes'
-	)), true);
-	assert.equal(project.mixer.edges.some((edge) => (
-		edge.kind === 'assignment'
-		&& edge.source.kind === 'mixer-node' && edge.source.id === 'takes'
-		&& edge.destination.kind === 'mixer-node' && edge.destination.id === 'dialogue'
-	)), true);
+	for (const [input, input2, input3] of [
+		['track', 'voice', 'takes'],
+		['mixer-node', 'takes', 'dialogue'],
+	] as const) {
+		assert.equal(project.mixer.edges.some((edge) => (
+			edge.kind === 'assignment'
+			&& edge.source.kind === input && edge.source.id === input2
+			&& edge.destination.kind === 'mixer-node' && edge.destination.id === input3
+		)), true);
+	}
 });
 
 test('baseline folder reconciliation retains authored-ADM terminal ownership admission', () => {
