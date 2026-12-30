@@ -414,7 +414,7 @@ test('Soundscaper baseline IPC preserves prototype-named data fields for closed-
 	})
 	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_CHANNELS.readBodyChunk)?.(event, request)
 
-	assert.equal(Object.hasOwn(bodyRead as object, '__proto__'), true)
+	assert.ok(Object.hasOwn(bodyRead as object, '__proto__'))
 	assert.equal(Object.getOwnPropertyDescriptor(bodyRead as object, '__proto__')?.value, null)
 	assert.ok((bodyRead as { signal?: unknown }).signal instanceof AbortSignal)
 	await registration.dispose()

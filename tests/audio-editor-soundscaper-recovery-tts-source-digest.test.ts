@@ -151,7 +151,7 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 			if (targetAudioOmitted) assert.equal(survivingTarget, undefined);
 			else {
 				assert.ok(survivingTarget);
-				assert.equal(Object.hasOwn(survivingTarget, 'contentSha256'), false);
+				assert.ok(!Object.hasOwn(survivingTarget, 'contentSha256'));
 			}
 			return;
 		}

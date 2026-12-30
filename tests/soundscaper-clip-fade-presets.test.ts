@@ -38,7 +38,7 @@ for (const clearingValue of [undefined, null]) {
 			}, { now: NOW });
 			const cleared = history.present.clips[0];
 			assert.equal(validateSoundscaperProject(history.present), true);
-			assert.equal(Object.hasOwn(cleared, shapeField), false);
+			assert.ok(!Object.hasOwn(cleared, shapeField));
 			assert.equal(cleared[otherField], initial[otherField]);
 			for (const property of [
 				'fadeInFrames',

@@ -106,7 +106,7 @@ test('the Soundscaper keyed video strategy exports the frozen render playback re
 	const tracks = exportProject.tracks as readonly Readonly<Record<string, unknown>>[];
 	const track = tracks.find(({ id }) => id === 'voice');
 	assert.ok(track, 'the frozen track must survive the export projection');
-	assert.equal(Object.hasOwn(track, 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(track, 'audioFreeze'));
 	const clipIds = track.clipIds as readonly string[];
 	assert.equal(clipIds.length, 1);
 	const clips = exportProject.clips as readonly Readonly<Record<string, unknown>>[];

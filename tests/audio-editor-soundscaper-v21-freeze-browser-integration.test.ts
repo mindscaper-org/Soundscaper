@@ -80,7 +80,7 @@ test('browser freeze actions accept detached controller snapshots through render
 	assert.deepEqual(firstFreeze.clipIds, ['voice-clip']);
 	const derived = current.sources.find(({ id }) => id === 'voice-freeze-1') as Record<string, unknown>;
 	assert.match(String(derived.contentSha256), /^[a-f0-9]{64}$/u);
-	assert.equal(Object.hasOwn(derived, 'pcm'), false);
+	assert.ok(!Object.hasOwn(derived, 'pcm'));
 	assert.equal(store.has('voice-freeze-1'), true);
 	const playbackProjection = playback.projectForPlayback(current);
 	assert.deepEqual(playbackProjection.requiredAudioSourceIds, ['voice-freeze-1']);
@@ -131,7 +131,7 @@ test('browser freeze actions accept detached controller snapshots through render
 
 	await binding.actions.unfreeze('voice');
 	assert.equal(binding.actions.getStatus('voice'), 'none');
-	assert.equal(Object.hasOwn(freezeTrack(current), 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(freezeTrack(current), 'audioFreeze'));
 	assert.deepEqual(freezeTrack(current).clipIds, ['voice-clip']);
 	assert.deepEqual(playback.projectForPlayback(current).requiredAudioSourceIds, []);
 	assert.equal(store.has('voice-freeze-2'), true, 'unfreeze leaves history-owned bytes for retention');
@@ -139,7 +139,7 @@ test('browser freeze actions accept detached controller snapshots through render
 	await binding.actions.freeze('voice');
 	await binding.actions.commit('voice');
 	const committedTrack = freezeTrack(current);
-	assert.equal(Object.hasOwn(committedTrack, 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(committedTrack, 'audioFreeze'));
 	assert.deepEqual(committedTrack.effects, []);
 	assert.deepEqual(committedTrack.clipIds, ['voice-freeze-clip-1']);
 	const committed = current.clips.find(({ id }) => id === 'voice-freeze-clip-1') as Record<string, unknown>;
@@ -228,7 +228,7 @@ test('an edit to the frozen material during a freeze still discards the render',
 	);
 
 	await assert.rejects(() => binding.actions.freeze('voice'), /freeze project changed/iu);
-	assert.equal(Object.hasOwn(freezeTrack(current), 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(freezeTrack(current), 'audioFreeze'));
 	await binding.dispose();
 	playback.dispose();
 });

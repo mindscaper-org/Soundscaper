@@ -23,8 +23,8 @@ for (const format of ['mp4', 'mov'] as const) test(`Soundscaper V29 keyed strate
 	const canonicalJson = JSON.stringify(project);
 	const canonicalSource = project.sources[0];
 	const canonicalTempoMap = project.tempoMap;
-	assert.equal(Object.isFrozen(canonicalSource), false);
-	assert.equal(Object.isFrozen(canonicalTempoMap), false);
+	assert.ok(!Object.isFrozen(canonicalSource));
+	assert.ok(!Object.isFrozen(canonicalTempoMap));
 	const calls: Array<Readonly<Record<string, unknown>>> = [];
 	const strategy = createSoundscaperVideoExportStrategy(runtime, {
 		async encodeOffline(request: VideoKeyframeOfflineVideoExportRequest) {
@@ -44,8 +44,8 @@ for (const format of ['mp4', 'mov'] as const) test(`Soundscaper V29 keyed strate
 		delivery: fallbackFreeDelivery(project),
 	});
 	assert.equal(JSON.stringify(project), canonicalJson);
-	assert.equal(Object.isFrozen(canonicalSource), false);
-	assert.equal(Object.isFrozen(canonicalTempoMap), false);
+	assert.ok(!Object.isFrozen(canonicalSource));
+	assert.ok(!Object.isFrozen(canonicalTempoMap));
 	const plan = strategy.createPlan({
 		canonicalProject: project, exportProject, format, range: 'project',
 		includeAudio: true, canvas: undefined,

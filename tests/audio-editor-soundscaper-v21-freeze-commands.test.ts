@@ -61,7 +61,7 @@ test('freeze install/remove commands reconcile exact fallback state and survive 
 	const removed = executeSoundscaperProjectCommand(history, {
 		type: 'audio-freeze/remove', trackId: 'voice', expectedFreeze: freeze,
 	});
-	assert.equal(Object.hasOwn(track(removed.present), 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(track(removed.present), 'audioFreeze'));
 	assert.equal(removed.present.sources.some(({ id }) => id === 'voice-freeze'), false);
 	assert.deepEqual(freezeRequirements(removed.present), []);
 	const restored = undoSoundscaperProjectCommand(removed);
@@ -115,7 +115,7 @@ test('freeze commit is one undoable bake retaining strip/routing and retiring ef
 	}
 	assert.deepEqual(afterTrack.clipIds, ['voice-committed']);
 	assert.deepEqual(afterTrack.effects, []);
-	assert.equal(Object.hasOwn(afterTrack, 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(afterTrack, 'audioFreeze'));
 	assert.deepEqual(committed.present.automationLanes.map(({ id }) => id), ['voice-gain']);
 	assert.deepEqual(committed.present.mixer, before.mixer);
 	assert.deepEqual(committed.present.selection, { ...before.selection, clipIds: ['background-clip'] });

@@ -100,7 +100,7 @@ for (const extraTrack of [
 		assert.deepEqual(carrier.effectIds, [
 			{ sourceId: 'voice-gain', targetId: 'voice-copy-gain' },
 		]);
-		assert.equal(Object.isFrozen(carrier), true);
+		assert.ok(Object.isFrozen(carrier));
 	});
 }
 
@@ -111,10 +111,10 @@ test('track duplicate clipboard captures and normalizes detached immutable autho
 
 	assert.deepEqual(normalized, captured);
 	assert.notStrictEqual(normalized, captured);
-	assert.equal(Object.isFrozen(captured), true);
-	assert.equal(Object.isFrozen(captured.effectIds), true);
-	assert.equal(Object.isFrozen(normalized), true);
-	assert.equal(Object.isFrozen(normalized.effectIds), true);
+	assert.ok(Object.isFrozen(captured));
+	assert.ok(Object.isFrozen(captured.effectIds));
+	assert.ok(Object.isFrozen(normalized));
+	assert.ok(Object.isFrozen(normalized.effectIds));
 });
 
 

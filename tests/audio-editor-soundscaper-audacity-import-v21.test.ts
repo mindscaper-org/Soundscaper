@@ -49,7 +49,7 @@ test('Audacity interchange promotes exact V17 output into the baseline without w
 	assert.equal(imported.updatedAt, decoded.updatedAt)
 	assert.deepEqual(imported.opaqueExtensions, decoded.opaqueExtensions)
 	assert.deepEqual(imported.tracks[0]?.opaqueExtensions, decoded.tracks[0]?.opaqueExtensions)
-	assert.equal(Object.hasOwn(imported.tracks[0], 'envelope'), false)
+	assert.ok(!Object.hasOwn(imported.tracks[0], 'envelope'))
 	assert.equal(imported.automationLanes.length, 1)
 	assert.deepEqual(imported.automationLanes[0].address, { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' })
 	assert.deepEqual(imported.automationLanes[0].points.map(({ position, value }) => [position, value]), [[0, 0.75]])

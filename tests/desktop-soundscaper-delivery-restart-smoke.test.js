@@ -33,7 +33,7 @@ test('the restart smoke plan is a closed, Soundscaper-only two-stage protocol', 
 			encodeSoundscaperDeliveryRestartSmokePlan(plan),
 		), plan);
 		assert.equal(plan.productId, 'soundscaper');
-		assert.equal(Object.isFrozen(plan), true);
+		assert.ok(Object.isFrozen(plan));
 	}
 	assert.throws(
 		() => decodeSoundscaperDeliveryRestartSmokePlan(Buffer.from(JSON.stringify({

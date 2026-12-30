@@ -138,7 +138,7 @@ test('an unavailable audio-track-freeze capability projects only the derived fro
 	assert.deepEqual(target.clipIds, ['soundscaper:rendered-audio-fallback:track-clip']);
 	assert.deepEqual(target.effects, []);
 	assert.equal(target.effectsActive, false);
-	assert.equal(Object.hasOwn(target, 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(target, 'audioFreeze'));
 	const rendered = playback.clips.find(({ id }) => (
 		id === 'soundscaper:rendered-audio-fallback:track-clip'
 	)) as Readonly<Record<string, unknown>>;

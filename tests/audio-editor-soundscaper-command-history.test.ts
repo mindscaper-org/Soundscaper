@@ -89,7 +89,7 @@ test('inherited edits preserve baseline authority and reconcile added audio trac
 	assert.equal(renamed.title, 'Renamed production project');
 	assert.equal(renamed.schemaFamily, 'soundscaper');
 	assert.equal(renamed.schemaVersion, 1);
-	assert.equal(Object.hasOwn(renamed.tracks[0] as object, 'envelope'), false);
+	assert.ok(!Object.hasOwn(renamed.tracks[0] as object, 'envelope'));
 	assert.deepEqual(renamed.mixer, project.mixer);
 
 	const added = applySoundscaperProjectCommand(renamed, {
@@ -444,7 +444,7 @@ test('track duplication remaps strip automation identities without copying freez
 	assert.ok(copiedLane);
 	assert.notEqual(copiedLane.id, source.automationLanes[0]?.id);
 	assert.notEqual(copiedLane.points[0]?.id, source.automationLanes[0]?.points[0]?.id);
-	assert.equal(Object.hasOwn(duplicated.tracks.find(({ id }) => id === 'voice-copy')!, 'audioFreeze'), false);
+	assert.ok(!Object.hasOwn(duplicated.tracks.find(({ id }) => id === 'voice-copy')!, 'audioFreeze'));
 });
 
 test('mixed batches are one baseline transaction and mixer surface gestures author the exact graph', () => {
@@ -478,8 +478,8 @@ test('mixed batches are one baseline transaction and mixer surface gestures auth
 	assert.deepEqual(grouped.mixer.sends.map(({ id, collapsed }) => ({ id, collapsed })), [
 		{ id: 'reverb', collapsed: false },
 	]);
-	assert.equal(Object.hasOwn(grouped.mixer, 'routes'), false);
-	assert.equal(Object.hasOwn(grouped.mixer.groups[0], 'envelope'), false);
+	assert.ok(!Object.hasOwn(grouped.mixer, 'routes'));
+	assert.ok(!Object.hasOwn(grouped.mixer.groups[0], 'envelope'));
 	assert.equal(grouped.mixer.edges.some((edge) => (
 		edge.id === 'assignment:track:voice:mixer-node:dialogue'
 		&& edge.kind === 'assignment'
@@ -542,20 +542,20 @@ test('inherited send-rack commands retain exact baseline graph authority', () =>
 		type: 'effect/add', scope: 'send', trackId: 'reverb', busId: 'reverb', effect,
 	});
 	assert.deepEqual(added.mixer.sends[0]?.effects, [effect]);
-	assert.equal(Object.hasOwn(added.mixer, 'routes'), false);
+	assert.ok(!Object.hasOwn(added.mixer, 'routes'));
 
 	const disabled = applySoundscaperProjectCommand(added, {
 		type: 'effect/update', scope: 'send', trackId: 'reverb', busId: 'reverb',
 		effectId: effect.id, changes: { enabled: false },
 	});
 	assert.equal(disabled.mixer.sends[0]?.effects[0]?.enabled, false);
-	assert.equal(Object.hasOwn(disabled.mixer, 'routes'), false);
+	assert.ok(!Object.hasOwn(disabled.mixer, 'routes'));
 
 	const removed = applySoundscaperProjectCommand(disabled, {
 		type: 'effect/remove', scope: 'send', trackId: 'reverb', busId: 'reverb', effectId: effect.id,
 	});
 	assert.deepEqual(removed.mixer.sends[0]?.effects, []);
-	assert.equal(Object.hasOwn(removed.mixer, 'routes'), false);
+	assert.ok(!Object.hasOwn(removed.mixer, 'routes'));
 });
 
 test('baseline history restores lanes and graph exactly across undo and redo', () => {

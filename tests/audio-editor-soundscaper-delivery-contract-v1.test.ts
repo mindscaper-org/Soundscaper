@@ -73,9 +73,9 @@ test('a delivery description snapshots one exact canonical plan and project witn
 		destinationGrantId: 'delivery-grant-01',
 		recoveryClass: 'atomic-restart',
 	});
-	assert.equal(Object.isFrozen(value), true);
-	assert.equal(Object.isFrozen(value.projectIdentity), true);
-	assert.equal(Object.isFrozen(JSON.parse(value.planPayload)), false, 'the stored plan is data, not live object identity');
+	assert.ok(Object.isFrozen(value));
+	assert.ok(Object.isFrozen(value.projectIdentity));
+	assert.ok(!Object.isFrozen(JSON.parse(value.planPayload)), 'the stored plan is data, not live object identity');
 });
 
 test('description validation refuses drifted plans, fingerprints, authority and open fields', () => {
@@ -155,10 +155,10 @@ test('a result is closed, report-sealed, bounded, and bound to its description',
 
 	report.items[0].data.bitDepth = 16;
 	assert.equal(result.report.items[0]?.data.bitDepth, 24);
-	assert.equal(Object.isFrozen(result), true);
-	assert.equal(Object.isFrozen(result.report), true);
-	assert.equal(Object.isFrozen(result.report.items), true);
-	assert.equal(Object.isFrozen(result.report.items[0]?.data), true);
+	assert.ok(Object.isFrozen(result));
+	assert.ok(Object.isFrozen(result.report));
+	assert.ok(Object.isFrozen(result.report.items));
+	assert.ok(Object.isFrozen(result.report.items[0]?.data));
 	assert.equal(result.report.counts.preserved, 1);
 });
 
