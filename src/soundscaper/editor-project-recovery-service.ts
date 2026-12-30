@@ -126,8 +126,7 @@ export async function createSoundscaperProjectRecoveryCopy(
 async function publishRecoveryCopy(authority: InspectionAuthority, inspection: SoundscaperProjectRecoveryInspection,
 	candidateIndex: number, row: ProjectRecoveryCandidate, proposedChanges: SoundscaperProjectRepair['changes'],
 ): Promise<SoundscaperProjectRecoveryResult> {
-	const { store } = authority;
-	const pending = authority.publication;
+	const { store, publication: pending } = authority;
 	if (pending) {
 		if (pending.candidateIndex !== candidateIndex) throw new Error('A recovered copy publication is unresolved; retry the same recovery.');
 		return complete(inspection, await verifyPublication(store, pending.expected), pending.sourceRevision, pending.changes);

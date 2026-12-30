@@ -164,9 +164,7 @@ function createControllerFacade(
 	const beginDisposal = () => { shutdownStarted = true; batch?.cancel(); delegate.beginDisposal(); };
 	const actions = decorateActions(delegate, automation, freeze, nativePlugins, persistentDelivery, recovery, assertActive, batch);
 	const descriptors = Object.getOwnPropertyDescriptors(delegate);
-	const actionsDescriptor = descriptors.actions;
-	const beginDisposalDescriptor = descriptors.beginDisposal;
-	const disposeDescriptor = descriptors.dispose;
+	const { actions: actionsDescriptor, beginDisposal: beginDisposalDescriptor, dispose: disposeDescriptor } = descriptors;
 	if (!actionsDescriptor || !Object.hasOwn(actionsDescriptor, 'value')
 		|| !beginDisposalDescriptor || !Object.hasOwn(beginDisposalDescriptor, 'value')
 		|| !disposeDescriptor || !Object.hasOwn(disposeDescriptor, 'value')) {
