@@ -41,7 +41,7 @@ void test('restarting with persisted desktop delete intents verifies field names
 		const value: unknown = args[0];
 		if (Array.isArray(value) && value.length === 6 && value[0] === 'kind'
 			&& new Error().stack?.includes('desktop-project-library-delete-intents.ts')) fieldSerializations++;
-		return Reflect.apply(stringify, this, args) as ReturnType<typeof stringify>;
+		return Reflect.apply(stringify, this, args);
 	});
 	try { assert.deepEqual(await intents.list(), expected); }
 	finally { observe.mock.restore(); }

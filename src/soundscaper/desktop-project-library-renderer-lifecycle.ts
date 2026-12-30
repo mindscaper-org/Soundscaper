@@ -208,7 +208,7 @@ export function assertSoundscaperDesktopPublicationResult(
 }
 
 export function soundscaperDesktopShadowProject(project: SoundscaperProject): SoundscaperProject {
-	return compactProjectSourceMetadata(project) as SoundscaperProject;
+	return compactProjectSourceMetadata(project);
 }
 
 export function soundscaperDesktopShadowMode(

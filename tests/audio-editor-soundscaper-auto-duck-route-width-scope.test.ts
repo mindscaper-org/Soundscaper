@@ -61,7 +61,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 		const value: unknown = args[0];
 		if (Array.isArray(value) && typeof value[0] === 'string' && value[0].startsWith('track:guide-track-')
 			&& value[1] === duck.id && new Error().stack?.includes('at reconcileAutoDuckControlRoutes')) guideDetectorKeys++;
-		return Reflect.apply(stringify, this, args) as ReturnType<typeof stringify>;
+		return Reflect.apply(stringify, this, args);
 	});
 	const get = Map.prototype.get;
 	const widthReads: string[] = [];
