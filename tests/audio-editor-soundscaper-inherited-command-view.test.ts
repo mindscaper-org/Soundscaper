@@ -179,9 +179,9 @@ test('a title change retains the detached, admitted selection arrays', context =
 	});
 	const edited = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'After' }, { now: LATER });
 	assert.equal(selections.length, 1);
-	assert.strictEqual(edited.selection.trackIds, selections[0].trackIds);
-	assert.strictEqual(edited.selection.clipIds, selections[0].clipIds);
-	assert.strictEqual(edited.selection.annotationIds, selections[0].annotationIds);
+	for (const property of ['trackIds', 'clipIds', 'annotationIds'] as const) {
+		assert.strictEqual(edited.selection[property], selections[0][property]);
+	}
 	assert.deepEqual(edited.selection.annotationIds, ['cue']);
 	assert.notEqual(edited.selection.annotationIds, project.selection.annotationIds);
 });

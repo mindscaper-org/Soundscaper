@@ -106,10 +106,9 @@ for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earl
 		}
 		assert.equal(actual[30], expected[30], `dialogue after ${damage}`);
 		assert.deepEqual(actual, expected);
-		assert.deepEqual(reopened.sources, project.sources);
-		assert.deepEqual(reopened.tracks, project.tracks);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.selection, project.selection);
+		for (const property of ['sources', 'tracks', 'clips', 'selection'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		assert.deepEqual(offsetRepairs.map(({ path, reasonCode }) => [path, reasonCode]), sourceSlot === null
 			? [] : [[`clips[${sourceSlot}].sourceStartFrame`, 'data-reset']]);
 	});

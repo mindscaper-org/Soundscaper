@@ -120,9 +120,9 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 		assert.deepEqual(reopened.sequences, [project.sequences[0], { ...project.sequences[1], name: alternateName }]);
 		assert.deepEqual(reopened.clips, project.clips);
 		if (restoredName && damagedMetadata) {
-			assert.deepEqual(reopened.metadata, project.metadata);
-			assert.deepEqual(reopened.tracks, project.tracks);
-			assert.deepEqual(reopened.mixer, project.mixer);
+			for (const property of ['metadata', 'tracks', 'mixer'] as const) {
+				assert.deepEqual(reopened[property], project[property]);
+			}
 		}
 		assert.equal(sequenceTimecodeLabelAtSample(resolveSequenceTimingView(reopened, alternateId), 12_000, 48_000), originalLabel);
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(entries[1].video.storageKey)).arrayBuffer()), bytes);

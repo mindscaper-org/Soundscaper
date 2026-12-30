@@ -206,9 +206,9 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		assert.deepEqual([plan.canvas.width, plan.canvas.height, plan.canvas.frameRate], [1280, 720, RATE]);
 		const backgroundPlan = strategy.createPlan({ ...planRequest, range: { startFrame: SAMPLE_RATE, endFrame: 2 * SAMPLE_RATE } });
 		assertVideoKeyframeExportPlanV7(backgroundPlan);
-		assert.deepEqual(backgroundPlan.activeClipIds, []);
-		assert.deepEqual(backgroundPlan.activeSourceIds, []);
-		assert.deepEqual(backgroundPlan.inputs, []);
+		for (const property of ['activeClipIds', 'activeSourceIds', 'inputs'] as const) {
+			assert.deepEqual(backgroundPlan[property], []);
+		}
 		assert.equal(backgroundPlan.outputFrameCount, 4);
 		assert.deepEqual(backgroundPlan.canvas, { ...plan.canvas, referenceClipId: null, referenceSourceId: null });
 		if (variant === 'single-sequence') {

@@ -15,10 +15,9 @@ for (const sequenceId of ['intro', 'programme']) {
 			sequence.id === sequenceId ? { ...sequence, trackIds: [] } : sequence
 		)) };
 		const recovered = await recover(store, damaged);
-		assert.deepEqual(recovered.project.clips, original.clips);
-		assert.deepEqual(recovered.project.sources, original.sources);
-		assert.deepEqual(recovered.project.tracks, original.tracks);
-		assert.deepEqual(recovered.project.sequences, original.sequences);
+		for (const property of ['clips', 'sources', 'tracks', 'sequences'] as const) {
+			assert.deepEqual(recovered.project[property], original[property]);
+		}
 	});
 }
 
@@ -34,8 +33,9 @@ for (const hasTrackList of [false, true]) {
 			{ ...programme, trackIds: hasTrackList ? programme.trackIds : [] },
 		] };
 		const recovered = await recover(store, damaged);
-		assert.deepEqual(recovered.project.clips, hasTrackList ? original.clips : original.clips.slice(0, 1));
-		assert.deepEqual(recovered.project.sources, hasTrackList ? original.sources : original.sources.slice(0, 1));
+		for (const property of ['clips', 'sources'] as const) {
+			assert.deepEqual(recovered.project[property], hasTrackList ? original[property] : original[property].slice(0, 1));
+		}
 	});
 }
 

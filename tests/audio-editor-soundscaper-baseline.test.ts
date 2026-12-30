@@ -91,9 +91,9 @@ test('direct baseline commands preserve every product-owned field without predec
 	}, { now: NOW });
 	assert.equal(renamed.title, 'After');
 	assert.equal(renamed.revision, project.revision + 1);
-	assert.deepEqual(renamed.masteringSequences, project.masteringSequences);
-	assert.deepEqual(renamed.nativePluginStates, project.nativePluginStates);
-	assert.deepEqual(renamed.assistanceAssets, project.assistanceAssets);
+	for (const property of ['masteringSequences', 'nativePluginStates', 'assistanceAssets'] as const) {
+		assert.deepEqual(renamed[property], project[property]);
+	}
 	assert.equal(validateSoundscaperProject(renamed), true);
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const prerequisite = editorProjectRuntimeProfilePrerequisiteDefinition(

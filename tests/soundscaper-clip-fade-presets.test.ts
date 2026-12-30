@@ -40,11 +40,15 @@ for (const clearingValue of [undefined, null]) {
 			assert.equal(validateSoundscaperProject(history.present), true);
 			assert.equal(Object.hasOwn(cleared, shapeField), false);
 			assert.equal(cleared[otherField], initial[otherField]);
-			assert.equal(cleared.fadeInFrames, initial.fadeInFrames);
-			assert.equal(cleared.fadeOutFrames, initial.fadeOutFrames);
-			assert.equal(cleared.durationFrames, initial.durationFrames);
-			assert.equal(cleared.timelineStartFrame, initial.timelineStartFrame);
-			assert.equal(cleared.sourceStartFrame, initial.sourceStartFrame);
+			for (const property of [
+				'fadeInFrames',
+				'fadeOutFrames',
+				'durationFrames',
+				'timelineStartFrame',
+				'sourceStartFrame',
+			] as const) {
+				assert.equal(cleared[property], initial[property]);
+			}
 			assert.equal(history.undoStack.length, 1);
 			const undone = undoSoundscaperProjectCommand(history, { now: NOW });
 			assert.deepEqual(undone.present.clips, project.clips);

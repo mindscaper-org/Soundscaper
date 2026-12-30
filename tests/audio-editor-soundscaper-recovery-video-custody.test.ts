@@ -118,10 +118,9 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 		const reopened = await store.loadProject(recovered.project.id);
 		assert.ok(reopened);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.tracks, project.tracks);
-		assert.deepEqual(reopened.sequences, project.sequences);
-		assert.deepEqual(reopened.sources, project.sources);
+		for (const property of ['clips', 'tracks', 'sequences', 'sources'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		assert.equal(await digestMediaContent(canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey))), digest);
 		if (timed) assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(timing.reference.storageKey)).arrayBuffer()), timing.bytes);
 		assert.deepEqual(store.memory.projects.get(project.id), damaged);
@@ -235,9 +234,9 @@ void test('a temporarily unreadable timing snapshot cannot authorize a picturele
 	const copy = await createSoundscaperProjectRecoveryCopy(store, refreshed, 0);
 	const reopened = await store.loadProject(copy.project.id);
 	assert.ok(reopened);
-	assert.deepEqual(reopened.sources, project.sources);
-	assert.deepEqual(reopened.clips, project.clips);
-	assert.deepEqual(reopened.tracks, project.tracks);
+	for (const property of ['sources', 'clips', 'tracks'] as const) {
+		assert.deepEqual(reopened[property], project[property]);
+	}
 	assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey)).arrayBuffer()), original);
 	assert.deepEqual(new Uint8Array(await timingSnapshot.arrayBuffer()), timing.bytes);
 });

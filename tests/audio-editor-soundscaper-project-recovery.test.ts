@@ -243,17 +243,15 @@ test('repair preserves valid bin media, folder routing and mixer automation thro
 	const corrupt = { ...structuredClone(original), metadata: { malformed: true } };
 	const repaired = repairSoundscaperProject(corrupt, new Set(['repair-graph-source']));
 	validateSoundscaperProject(repaired.project);
-	assert.deepEqual(repaired.project.projectBin, original.projectBin);
-	assert.deepEqual(repaired.project.trackFolders, original.trackFolders);
-	assert.deepEqual(repaired.project.sequences, original.sequences);
-	assert.deepEqual(repaired.project.mixer, original.mixer);
-	assert.deepEqual(repaired.project.automationLanes, original.automationLanes);
+	for (const property of ['projectBin', 'trackFolders', 'sequences', 'mixer', 'automationLanes'] as const) {
+		assert.deepEqual(repaired.project[property], original[property]);
+	}
 	const brokenMixer = structuredClone(corrupt);
 	(brokenMixer.mixer.groups as unknown as Record<string, unknown>[])[0].gain = -999;
 	const rebuiltMixer = repairSoundscaperProject(brokenMixer, new Set(['repair-graph-source']));
-	assert.deepEqual(rebuiltMixer.project.trackFolders, original.trackFolders);
-	assert.deepEqual(rebuiltMixer.project.sequences, original.sequences);
-	assert.deepEqual(rebuiltMixer.project.automationLanes, original.automationLanes);
+	for (const property of ['trackFolders', 'sequences', 'automationLanes'] as const) {
+		assert.deepEqual(rebuiltMixer.project[property], original[property]);
+	}
 });
 
 test('recovery bypasses corrupt current loading, restores retained revision as a copy, and rejects forged receipts', async (context) => {

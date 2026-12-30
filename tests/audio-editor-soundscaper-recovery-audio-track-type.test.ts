@@ -111,9 +111,9 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			return;
 		}
 		if (damage === 'explicit-invalid-type' || damage === 'contradictory-audio-fields' || unverifiedPcm) {
-			assert.deepEqual(reopened.sources, project.sources.slice(1));
-			assert.deepEqual(reopened.tracks, project.tracks.slice(1));
-			assert.deepEqual(reopened.clips, project.clips.slice(1));
+			for (const property of ['sources', 'tracks', 'clips'] as const) {
+				assert.deepEqual(reopened[property], project[property].slice(1));
+			}
 			assert.equal(actual[30], 0);
 			assert.deepEqual(typeRepairs, []);
 			return;
@@ -134,13 +134,17 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			assert.deepEqual(typeRepairs, []);
 			return;
 		}
-		assert.deepEqual(reopened.sources, project.sources);
-		assert.deepEqual(reopened.tracks, project.tracks);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.sequences, project.sequences);
-		assert.deepEqual(reopened.selection, project.selection);
-		assert.deepEqual(reopened.mixer, project.mixer);
-		assert.deepEqual(reopened.automationLanes, project.automationLanes);
+		for (const property of [
+			'sources',
+			'tracks',
+			'clips',
+			'sequences',
+			'selection',
+			'mixer',
+			'automationLanes',
+		] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		const repairedType = damage.startsWith('absent-audio-type') ? 'tracks[0].type' : damage === 'empty-audio-type' ? 'tracks[2].type' : null;
 		assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), repairedType ? [[repairedType, 'data-reset']] : []);
 		if (emptyCase) assert.match(typeRepairs[0].reason, /saved insert rack and controls/u);

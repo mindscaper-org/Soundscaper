@@ -97,9 +97,9 @@ test('worker executes an exact persistent plan whose optional batch authority is
 		deliveryReport: report,
 	});
 	await worker.wake();
-	assert.equal(calls.filter(({ name }) => name === 'claim').length, 1);
-	assert.equal(calls.filter(({ name }) => name === 'execute').length, 1);
-	assert.equal(calls.filter(({ name }) => name === 'complete').length, 1);
+	for (const input of ['claim', 'execute', 'complete'] as const) {
+		assert.equal(calls.filter(({ name }) => name === input).length, 1);
+	}
 	await worker.dispose();
 });
 

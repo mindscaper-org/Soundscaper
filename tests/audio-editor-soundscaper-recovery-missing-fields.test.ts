@@ -72,9 +72,9 @@ void test('managed recovery rebuilds a damaged legacy tempo projection from the 
 	const inspection = await recovery.inspect(original.id);
 	assert.equal(inspection.candidates[0]?.status, 'repairable');
 	const result = await recovery.recover(inspection, 0);
-	assert.deepEqual(result.project.tempoMap, original.tempoMap);
-	assert.deepEqual(result.project.signatureMap, original.signatureMap);
-	assert.deepEqual(result.project.tempo, original.tempo);
+	for (const property of ['tempoMap', 'signatureMap', 'tempo'] as const) {
+		assert.deepEqual(result.project[property], original[property]);
+	}
 	assert.deepEqual(runtimeTimelineAnnotationContentRange(result.project), { startFrame: 224_000, endFrame: 224_000 });
 	assert.ok(result.changes.some(change => change.path === 'tempo' && change.reasonCode === 'data-reset'));
 	assert.deepEqual(store.memory.projects.get(original.id), damaged);

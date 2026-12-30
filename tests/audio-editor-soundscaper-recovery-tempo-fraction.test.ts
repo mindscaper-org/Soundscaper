@@ -61,9 +61,9 @@ for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 's
 		const reopened: unknown = await store.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.sources, project.sources);
-		assert.deepEqual(reopened.signatureMap, project.signatureMap);
+		for (const property of ['clips', 'sources', 'signatureMap'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		assertPcmChannelsEqual(await readCustodyPcm(store, audio), [PCM], 'verified stored PCM');
 		const repaired = damage === 'musical-tempo' || damage === 'sample-locked-tempo' || damage === 'initial-tempo';
 		const expectedStart = repaired || damage === 'unrelated-metadata' ? 560 : 480;

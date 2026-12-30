@@ -148,9 +148,13 @@ test('batch enqueue reuses destination and insert results for its fresh summarie
 	assert.deepEqual(summaries.map(({ label, reportHistory }) => [label, reportHistory]), [
 		['One', []], ['Two', []], ['Three', []],
 	]);
-	assert.equal(queries.filter((sql) => sql.includes('SELECT * FROM delivery_roots')).length, 1);
-	assert.equal(queries.filter((sql) => sql.includes('SELECT * FROM delivery_queue WHERE job_id')).length, 0);
-	assert.equal(queries.filter((sql) => sql.includes('FROM delivery_attempt_reports')).length, 0);
+	for (const [input, expected] of [
+		['SELECT * FROM delivery_roots', 1],
+		['SELECT * FROM delivery_queue WHERE job_id', 0],
+		['FROM delivery_attempt_reports', 0],
+	] as const) {
+		assert.equal(queries.filter((sql) => sql.includes(input)).length, expected);
+	}
 });
 
 test('persistent audio batch admission reuses the admitted plan and preserves its member before saving', { timeout: 10_000 }, async context => {

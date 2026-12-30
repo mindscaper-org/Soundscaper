@@ -83,9 +83,9 @@ void test('reopened selected clip fades share one project draft across the compl
 	assert.deepEqual(changed.clips, opening.clips.map((clip, index) => index < CLIP_COUNT ? {
 		...clip, fadeInFrames: FADE_FRAMES, fadeInShape: 2, fadeOutFrames: index % 2 === 0 ? 576 : 128,
 	} : clip));
-	assert.deepEqual(changed.tracks, opening.tracks);
-	assert.deepEqual(changed.mixer, opening.mixer);
-	assert.deepEqual(changed.automationLanes, opening.automationLanes);
+	for (const property of ['tracks', 'mixer', 'automationLanes'] as const) {
+		assert.deepEqual(changed[property], opening[property]);
+	}
 	const afterRender = await fixture.render(GUIDE_START + SOURCE_FRAMES);
 	assert.ok(Math.abs(beforeRender[0][0]) > 0);
 	assert.equal(afterRender[0][0], 0);

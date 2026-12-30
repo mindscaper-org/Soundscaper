@@ -31,9 +31,9 @@ void test('repair admits intact tracks in both sequences without cloning progres
 	});
 	try {
 		const repaired = repairSoundscaperProject(damaged, new Set());
-		assert.deepEqual(repaired.project.tracks, original.tracks);
-		assert.deepEqual(repaired.project.sequences, original.sequences);
-		assert.deepEqual(repaired.project.mixer, original.mixer);
+		for (const property of ['tracks', 'sequences', 'mixer'] as const) {
+			assert.deepEqual(repaired.project[property], original[property]);
+		}
 		assert.ok(repaired.changes.some(change => change.path === 'metadata'));
 		assert.ok(observedTrackCounts.includes(0));
 		assert.ok(observedTrackCounts.includes(tracks.length));

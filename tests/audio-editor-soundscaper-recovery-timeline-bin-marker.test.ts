@@ -87,9 +87,9 @@ for (const damage of ['unrelated-metadata', 'missing-picture-bin-marker', 'missi
 			?.filter(change => change.path.endsWith('.binItemId')) ?? [];
 		const restored = damage === 'missing-picture-bin-marker' || damage === 'missing-audio-bin-marker';
 		if (restored || damage === 'unrelated-metadata') {
-			assert.deepEqual(reopened.clips, project.clips);
-			assert.deepEqual(reopened.tracks, project.tracks);
-			assert.deepEqual(reopened.projectBin, project.projectBin);
+			for (const property of ['clips', 'tracks', 'projectBin'] as const) {
+				assert.deepEqual(reopened[property], project[property]);
+			}
 			const linked = reopened.clips.filter(clip => clip.avLinkId === 'camera-sync');
 			assert.deepEqual(linked.map(clip => {
 				const timing = resolveRuntimeClipProjection(reopened, clip);

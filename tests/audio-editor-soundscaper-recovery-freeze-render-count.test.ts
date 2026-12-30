@@ -152,9 +152,9 @@ for (const damage of ['unrelated-metadata', 'missing-render-count', 'missing-cap
 		assert.ok(projection.requiredAudioSourceIds.includes(derived.id));
 		assert.ok(clips.some(clip => clip.sourceId === derived.id));
 		assert.deepEqual(await readPcm(recipient, derived.storageKey), [...render]);
-		assert.deepEqual(reopened.automationLanes, project.automationLanes);
-		assert.deepEqual(reopened.mixer, project.mixer);
-		assert.deepEqual(reopened.featureRequirements, project.featureRequirements);
+		for (const property of ['automationLanes', 'mixer', 'featureRequirements'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		const expectedRepairs = [];
 		if (recoveredCount || damage === 'missing-both-fields' || damage === 'missing-all-musical-metadata') {
 			expectedRepairs.push(['tracks[0].audioFreeze.renderFrameCount', 'data-reset']);

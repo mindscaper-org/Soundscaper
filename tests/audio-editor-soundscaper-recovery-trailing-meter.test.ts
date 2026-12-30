@@ -77,9 +77,9 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 		const reopened: unknown = await recipient.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		assert.deepEqual(reopened.tempoMap, project.tempoMap);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.selection, project.selection);
+		for (const property of ['tempoMap', 'clips', 'selection'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		assert.equal(resolveRuntimeClipProjection(reopened, reopened.clips[0]).timelineStartFrame, 144_000);
 		const samples: number[] = [];
 		for await (const chunk of recipient.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]);

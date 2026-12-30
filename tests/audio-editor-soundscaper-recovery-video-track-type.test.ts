@@ -113,10 +113,9 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		assert.deepEqual(reopened.clips, retainsPicture ? project.clips : project.clips.slice(1));
 		assert.equal(externalReads, Number(external));
 		if (retainsTrack) {
-			assert.deepEqual(reopened.sources, project.sources);
-			assert.deepEqual(reopened.selection, project.selection);
-			assert.deepEqual(reopened.sequences, project.sequences);
-			assert.deepEqual(reopened.mixer, project.mixer);
+			for (const property of ['sources', 'selection', 'sequences', 'mixer'] as const) {
+				assert.deepEqual(reopened[property], project[property]);
+			}
 		}
 		const changes: readonly ProjectRecoveryChange[] = result.recoveryChanges ?? [];
 		assert.deepEqual(changes.filter(({ path }) => path.endsWith('.type')).map(({ path, reasonCode }) => [path, reasonCode]),

@@ -127,9 +127,9 @@ test('read-only desktop recovery requires the admitted renderer owner and closes
 	await registration.revokeOwner(owner);
 	assert.throws(() => selected(owner, selection), /handshake/u);
 	await registration.dispose();
-	assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read), false);
-	assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate), false);
-	assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list), false);
+	for (const property of ['read', 'readCandidate', 'list'] as const) {
+		assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS[property]), false);
+	}
 });
 
 test('one historical Recovery selection respects the same bounded revision order as inspection', async context => {

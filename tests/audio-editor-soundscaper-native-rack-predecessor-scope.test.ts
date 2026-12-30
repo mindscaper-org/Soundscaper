@@ -46,9 +46,9 @@ void test('renaming a reopened project with only first-party inserts skips nativ
 	assert.equal(renamed.title, 'Final assembly');
 	assert.equal(renamed.revision, opening.revision + 1);
 	assert.equal(controller.getSnapshot().history.undoEntries.length, beforeHistory + 1);
-	assert.deepEqual(renamed.tracks, opening.tracks);
-	assert.deepEqual(renamed.clips, opening.clips);
-	assert.deepEqual(renamed.mixer, opening.mixer);
+	for (const property of ['tracks', 'clips', 'mixer'] as const) {
+		assert.deepEqual(renamed[property], opening[property]);
+	}
 	assert.deepEqual(renamed.nativePluginStates, []);
 	assertPcmChannelsEqual(await fixture.render(frames), openingRender, 'exact first-party render after rename');
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'exact stored recording');

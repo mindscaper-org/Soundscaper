@@ -39,17 +39,18 @@ test('track ripple transforms only addressed track lanes through the exact inter
 	const result = applySoundscaperProjectCommand(project, rippleCommand(project, ['voice']));
 
 	assert.deepEqual(positions(result, 'voice-gain'), [0, 20, 60]);
-	assert.deepEqual(lane(result, 'music-gain'), lane(project, 'music-gain'));
-	assert.deepEqual(lane(result, 'master-gain'), lane(project, 'master-gain'));
+	for (const input of ['music-gain', 'master-gain'] as const) {
+		assert.deepEqual(lane(result, input), lane(project, input));
+	}
 });
 
 test('visibly all-track ripple transforms master authority as one common interval map', () => {
 	const project = fixture();
 	const result = applySoundscaperProjectCommand(project, rippleCommand(project, ['voice', 'music']));
 
-	assert.deepEqual(positions(result, 'voice-gain'), [0, 20, 60]);
-	assert.deepEqual(positions(result, 'music-gain'), [0, 20, 60]);
-	assert.deepEqual(positions(result, 'master-gain'), [0, 20, 60]);
+	for (const input of ['voice-gain', 'music-gain', 'master-gain'] as const) {
+		assert.deepEqual(positions(result, input), [0, 20, 60]);
+	}
 });
 
 test('a ripple range collapsed by the video grid leaves audio and master automation untouched', () => {

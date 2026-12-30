@@ -128,9 +128,9 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 			assert.deepEqual(laneRepairs, []);
 			return;
 		}
-		assert.deepEqual(reopened.tracks, project.tracks);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.selection, project.selection);
+		for (const property of ['tracks', 'clips', 'selection'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		assert.deepEqual(reopened.clips.filter(clip => clip.avLinkId === LINK).map(clip => {
 			const { timelineStartFrame, timelineEndFrame } = resolveRuntimeClipProjection(reopened, clip);
 			return [timelineStartFrame, timelineEndFrame];

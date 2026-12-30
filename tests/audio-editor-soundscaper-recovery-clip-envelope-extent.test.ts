@@ -94,9 +94,9 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 		}
 		assert.equal(rendered[start + 32], originalRender[start + 32], `Dialogue after reopen is ${rendered[start + 32]}, expected ${originalRender[start + 32]}`);
 		assert.deepEqual(rendered, originalRender);
-		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.sources, project.sources);
-		assert.deepEqual(reopened.selection, project.selection);
+		for (const property of ['clips', 'sources', 'selection'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		const omittedSlots = damage === 'multiple-outside-points' ? '3..5' : '3';
 		assert.deepEqual(envelopeReports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'unrelated-metadata'
 			? [] : [[`clips[0].envelope[${omittedSlots}]`, 'data-reset']]);

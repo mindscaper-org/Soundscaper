@@ -98,9 +98,9 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'missing-collapse',
 		const repairs = damage === 'folder-height' ? { height: TRACK_FOLDER_V12_DEFAULTS.height }
 			: damage === 'missing-collapse' || damage === 'invalid-collapse' ? { collapsed: TRACK_FOLDER_V12_DEFAULTS.collapsed } : {};
 		assert.deepEqual(reopened.trackFolders, [{ ...folder, ...repairs }]);
-		assert.deepEqual(reopened.mixer, project.mixer);
-		assert.deepEqual(reopened.automationLanes, project.automationLanes);
-		assert.deepEqual(reopened.sequences, project.sequences);
+		for (const property of ['mixer', 'automationLanes', 'sequences'] as const) {
+			assert.deepEqual(reopened[property], project[property]);
+		}
 		assert.deepEqual(presentationReports.map(({ path, reasonCode }) => [path, reasonCode]),
 			Object.keys(repairs).map(field => [`trackFolders[0].${field}`, 'data-reset']));
 	});
