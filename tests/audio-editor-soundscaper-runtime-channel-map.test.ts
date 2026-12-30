@@ -222,7 +222,7 @@ void test('individual clip export projects custom maps after the clip narrows it
 		offlineAudioContextFactory: settings => new OfflineAudioContext(settings) as globalThis.OfflineAudioContext,
 	});
 	try {
-		engine.loadProject(snapshot as EngineProject, new Map([['mono', mono as AudioBuffer]]));
+		engine.loadProject(snapshot as EngineProject, new Map([['mono', mono]]));
 		const audio = await engine.renderMix({
 			startFrame: output.range.startFrame, endFrame: output.range.endFrame, includeTail: false,
 			includeMaster: false, includeTrackPan: false,
@@ -264,7 +264,7 @@ async function renderVoice(project: SoundscaperProject, values: readonly number[
 	const buffer = context.createBuffer(values.length, FRAMES, SAMPLE_RATE);
 	for (const [channel, value] of values.entries()) buffer.getChannelData(channel).fill(value);
 	source.buffer = buffer;
-	(source as AudioBufferSourceNode).connect(input);
+	(source).connect(input);
 	source.start();
 	const rendered = await context.startRendering();
 	return createFixtureArray(project.masterChannels, (index) => rendered.getChannelData(index)[FRAMES - 1]);

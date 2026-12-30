@@ -181,7 +181,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 		const presetId = 'wave-master';
 		const label = `Track ${index + 1}`;
 		const target = { kind: 'project' } as const;
-		const mode = 'mix' as const;
+		const mode = 'mix';
 		const settings = { format: 'wav', programmeNotes: `${memberId} checked ${'x'.repeat(32 * 1_024)}` };
 		return {
 			description: createSoundscaperDeliveryDescriptionV1({ label, projectIdentity, destinationGrantId: grantId,

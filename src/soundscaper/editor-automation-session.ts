@@ -89,7 +89,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 
 	function setMode(
 		nextModeValue: AutomationWriteModeV21,
-		nextLaneIdValue: string | null = laneId,
+		nextLaneIdValue = laneId,
 	): SoundscaperAutomationSessionSnapshot {
 		assertActive();
 		const nextMode = automationMode(nextModeValue);
