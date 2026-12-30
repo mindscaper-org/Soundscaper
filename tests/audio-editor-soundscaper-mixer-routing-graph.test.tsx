@@ -13,14 +13,14 @@ import type {
 } from '../src/common/editor/ui/workspace/soundscaper-routing-graph-gesture.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
+import { captureReactActEnvironment } from './helpers/react-act-environment.ts';
 
 test('the Soundscaper mixer opts into its graph and routes each gesture through one interceptable command', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
+	const actEnvironment = captureReactActEnvironment();
 	const restoreReact = captureTestProperty(globalThis, 'React');
 	Object.defineProperty(globalThis, 'React', { configurable: true, value: React });
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	actEnvironment.enable();
 	const commands: unknown[] = [];
 	const gestures: SoundscaperRoutingGraphGestureIntercept[] = [];
 	const parameterGestures: SoundscaperRoutingParameterGesture[] = [];
@@ -110,7 +110,7 @@ test('the Soundscaper mixer opts into its graph and routes each gesture through 
 		assert.equal(dom.find('[aria-controls="soundscaper-mixer-routing-graph"]'), null);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		actEnvironment.restore();
 		restoreReact();
 		dom.restore();
 	}

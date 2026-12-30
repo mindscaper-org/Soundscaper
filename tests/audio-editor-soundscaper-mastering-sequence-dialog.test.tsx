@@ -14,6 +14,7 @@ import { SOUNDSCAPER_MASTERING_SEQUENCE_COPY } from
 	'../src/common/editor/ui/soundscaper-mastering-sequence-copy.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { installReactTestDom, reactProps, type ReactTestElement } from './helpers/react-test-dom.ts';
+import { enableReactActEnvironment } from './helpers/react-act-environment.ts';
 
 test('the standalone mastering dialog renders only its focused editor and supports inspection while read-only', () => {
 	const project = masteringProject();
@@ -40,9 +41,7 @@ test('the standalone mastering dialog renders only its focused editor and suppor
 
 test('the standalone mastering dialog commits ordinary mastering commands', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const project = masteringProject();
 	const committed: unknown[] = [];
 	const previewCopy = { ...SOUNDSCAPER_MASTERING_SEQUENCE_COPY, newMasteringSequence: 'Preview sequence label' };
@@ -70,7 +69,7 @@ test('the standalone mastering dialog commits ordinary mastering commands', asyn
 		assert.match(dom.container.textContent, /Mastering sequence updated/u);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });

@@ -18,6 +18,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { MockAudioBuffer, MockAudioContext } from './helpers/mock-audio-context.js';
 import { installReactTestDom } from './helpers/react-test-dom.ts';
+import { enableReactActEnvironment } from './helpers/react-act-environment.ts';
 
 const SAMPLE_RATE = 48_000;
 const ADDRESS = { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' } as const;
@@ -84,9 +85,7 @@ for (const lateMove of [false, true]) test(`Stop finishes Touch once and accepts
 	const fixture = playbackFixture();
 	const { binding, engine, observe } = fixture;
 	const dom = installReactTestDom();
-	const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = reactGlobal.IS_REACT_ACT_ENVIRONMENT;
-	reactGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
 	const controller = { actions: { audioAutomation: binding.actions } };
@@ -129,7 +128,7 @@ for (const lateMove of [false, true]) test(`Stop finishes Touch once and accepts
 		});
 	} finally {
 		await act(async () => { root.unmount(); });
-		reactGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 		binding.dispose();
 		await engine.dispose();

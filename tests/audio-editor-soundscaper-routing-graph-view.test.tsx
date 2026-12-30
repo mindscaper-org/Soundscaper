@@ -12,12 +12,11 @@ import SoundscaperRoutingGraphView, {
 } from '../src/common/editor/ui/workspace/SoundscaperRoutingGraphView.tsx';
 import { SOUNDSCAPER_ROUTING_GRAPH_COPY } from '../src/common/editor/ui/workspace/soundscaper-routing-graph-copy.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
+import { enableReactActEnvironment } from './helpers/react-act-environment.ts';
 
 test('routing graph view exposes spatial and non-spatial editing without a parameter dump', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const commits: SoundscaperRoutingGraphCommit[] = [];
 	const parameterGestures: SoundscaperRoutingParameterGesture[] = [];
 	const { createRoot } = await import('react-dom/client');
@@ -112,16 +111,14 @@ test('routing graph view exposes spatial and non-spatial editing without a param
 		assert.match(dom.one('[data-routing-zoom]').textContent, /110%/u);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('folder-owned groups and canonical assignments remain selectable without graph mutations', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const commits: SoundscaperRoutingGraphCommit[] = [];
 	const gestures: SoundscaperRoutingParameterGesture[] = [];
 	const { createRoot } = await import('react-dom/client');
@@ -165,16 +162,14 @@ test('folder-owned groups and canonical assignments remain selectable without gr
 		assert.equal(gestures.length, 0);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('an authoritative node focus request is consumed once and does not reclaim later edge selection', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const requestedSelection = { kind: 'node' as const, collection: 'sends' as const, id: 'reverb' };
 	let consumed = 0;
 	const { createRoot } = await import('react-dom/client');
@@ -202,16 +197,14 @@ test('an authoritative node focus request is consumed once and does not reclaim 
 		assert.equal(consumed, 1);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('routing deletion restores fallback focus only when no later control has focus', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const priorAnimationFrame = globalThis.requestAnimationFrame;
 	const frames: FrameRequestCallback[] = [];
 	globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
@@ -244,16 +237,14 @@ test('routing deletion restores fallback focus only when no later control has fo
 	} finally {
 		await act(async () => root.unmount());
 		globalThis.requestAnimationFrame = priorAnimationFrame;
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('supported effect sidechain ports are filtered and remain spatially distinct', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
 	try {
@@ -282,16 +273,14 @@ test('supported effect sidechain ports are filtered and remain spatially distinc
 		assert.equal(new Set(positions).size, 3);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('a new-node focus frame preserves a source port chosen by a later keyboard interaction', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const priorAnimationFrame = globalThis.requestAnimationFrame;
 	const frames: FrameRequestCallback[] = [];
 	globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
@@ -319,16 +308,14 @@ test('a new-node focus frame preserves a source port chosen by a later keyboard 
 	} finally {
 		await act(async () => root.unmount());
 		globalThis.requestAnimationFrame = priorAnimationFrame;
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('a newer requested routing node supersedes an earlier unpainted focus frame', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const priorAnimationFrame = globalThis.requestAnimationFrame;
 	const frames: FrameRequestCallback[] = [];
 	globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
@@ -347,16 +334,14 @@ test('a newer requested routing node supersedes an earlier unpainted focus frame
 	} finally {
 		await act(async () => root.unmount());
 		globalThis.requestAnimationFrame = priorAnimationFrame;
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
 
 test('routing results and failures use dismissible overlay toasts while connection guidance remains available', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
 	let failCommit = false;
@@ -384,7 +369,7 @@ test('routing results and failures use dismissible overlay toasts while connecti
 		assert.equal(dom.find('.kw-routing-graph__error'), null);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
@@ -490,9 +475,7 @@ const FOLDER_PROJECT = Object.freeze({
 
 test('routing feedback follows current copy without rebuilding or committing graph data', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
 	let commits = 0;
@@ -510,7 +493,7 @@ test('routing feedback follows current copy without rebuilding or committing gra
 		assert.equal(commits, 0);
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });

@@ -13,6 +13,7 @@ import {
 } from
 	'../src/common/editor/ui/workspace/SoundscaperNativeServicesSurface.tsx';
 import { installReactTestDom } from './helpers/react-test-dom.ts';
+import { enableReactActEnvironment } from './helpers/react-act-environment.ts';
 
 test('the workspace host mounts the Vamp surface only after its Analyze menu command opens', async () => {
 	const rendered: React.ReactNode[] = [];
@@ -71,9 +72,7 @@ test('the workspace host mounts the Vamp surface only after its Analyze menu com
 
 test('the lazy Vamp surface fails closed when an older bridge lacks analyzer operations', async () => {
 	const dom = installReactTestDom();
-	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
-	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const restoreActEnvironment = enableReactActEnvironment();
 	const [{ createRoot }, { default: SoundscaperVampAnalyzerSurface }] = await Promise.all([
 		import('react-dom/client'),
 		import('../src/common/editor/ui/workspace/SoundscaperVampAnalyzerSurface.tsx'),
@@ -95,7 +94,7 @@ test('the lazy Vamp surface fails closed when an older bridge lacks analyzer ope
 		assert.equal(dom.container.textContent, '');
 	} finally {
 		await act(async () => root.unmount());
-		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		restoreActEnvironment();
 		dom.restore();
 	}
 });
