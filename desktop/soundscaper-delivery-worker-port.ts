@@ -8,6 +8,7 @@ import {
 import { validateSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL } from './soundscaper-delivery-main-channels.ts';
 import { SoundscaperDeliveryService } from './soundscaper-delivery-service.ts';
+import { isFiniteNumber } from '../src/common/foundation/scalar-admission.ts';
 
 const PROTOCOL_VERSION = 1;
 const MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -450,7 +451,7 @@ function safeInteger(value: unknown, label: string): number {
 }
 
 function fraction(value: unknown): number {
-	if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+	if (!isFiniteNumber(value) || value < 0 || value > 1) {
 		throw new RangeError('Persistent delivery progress is invalid.');
 	}
 	return value;

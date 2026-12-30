@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 export type DataRecord = Readonly<Record<string, unknown>>;
 
 export function exactRecordById(values: readonly unknown[], id: string, name: string): DataRecord {
@@ -32,7 +33,7 @@ export function dataRecord(value: unknown, name: string): DataRecord {
 }
 
 export function stableId(value: unknown, name: string): string {
-	if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${name} ID must be nonempty.`);
+	if (!isNonEmptyString(value)) throw new TypeError(`${name} ID must be nonempty.`);
 	return value;
 }
 

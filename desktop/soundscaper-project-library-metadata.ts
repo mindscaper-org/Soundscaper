@@ -11,6 +11,7 @@ import {
 } from './soundscaper-project-library-media-binding.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 
 const METADATA_FIELDS = ['schemaVersion', 'revision', 'projects', 'media'] as const;
 const PROJECT_FIELDS = [
@@ -244,7 +245,7 @@ function opaqueId(value: unknown, name: string): string {
 
 function boundedText(value: unknown, name: string, maximumBytes: number): string {
 	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including replacement characters.
-	if (typeof value !== 'string' || value.length === 0 || value.length > maximumBytes || !value.trim()
+	if (!isNonEmptyString(value) || value.length > maximumBytes || !value.trim()
 		|| (value.length * 3 > maximumBytes && new TextEncoder().encode(value).byteLength > maximumBytes)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} is invalid`);
 	}

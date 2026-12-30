@@ -29,6 +29,7 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_FAMILY,
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_VERSION,
 } from './soundscaper-project-library-contract.ts';
+import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 
 export const MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024;
 
@@ -172,7 +173,7 @@ export function validateSoundscaperDesktopProjectLibraryTransferBody(
 }
 
 export function validateSoundscaperDesktopProjectLibraryProjectId(value: unknown): string {
-	if (typeof value !== 'string' || value.length === 0 || !value.trim()
+	if (!isNonEmptyString(value) || !value.trim()
 		|| new TextEncoder().encode(value).byteLength > MAXIMUM_PROJECT_ID_BYTES) {
 		throw new TypeError('Soundscaper desktop baseline project identity is invalid');
 	}
@@ -289,7 +290,7 @@ function authenticateDocument(
 	documentValue: unknown,
 	integrityMessage = 'Soundscaper desktop baseline project document byte length or digest changed',
 ): string {
-	if (typeof documentValue !== 'string' || documentValue.length === 0) {
+	if (!isNonEmptyString(documentValue)) {
 		throw new TypeError('Soundscaper desktop baseline project document must be JSON text');
 	}
 	if (documentValue.length > project.byteLength) {

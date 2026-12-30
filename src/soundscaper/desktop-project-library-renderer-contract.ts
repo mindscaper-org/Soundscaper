@@ -32,6 +32,7 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import { admitOwnedSoundscaperProjectDocument } from './editor-project.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 export const SOUNDSCAPER_DESKTOP_FREEZE_ENCODING = 'audio-f32le-chunks-v1' as const;
@@ -271,7 +272,7 @@ export function validateSoundscaperDesktopBundle(
 	const bundle = exactRecord(value, BUNDLE_FIELDS, 'Soundscaper desktop  bundle');
 	const row = projectRow(bundle.project, expectedProjectId, desktopProjectSchemaVersion(profile));
 	const document = bundle.document;
-	if (typeof document !== 'string' || document.length === 0) {
+	if (!isNonEmptyString(document)) {
 		throw new TypeError('The Soundscaper desktop  project document is invalid.');
 	}
 	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including paired surrogates.

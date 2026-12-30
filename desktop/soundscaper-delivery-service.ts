@@ -56,6 +56,7 @@ import {
 	soundscaperDeliveryEnqueuedSummary,
 	type SoundscaperDeliveryPageRequest,
 } from './soundscaper-delivery-service-view.ts';
+import { isFiniteNumber } from '../src/common/foundation/scalar-admission.ts';
 export type { SoundscaperDeliveryClaim, SoundscaperDeliveryEvent, SoundscaperDeliveryPersistedState,
 	SoundscaperDeliverySummary, SoundscaperDeliveryVisibleState } from './soundscaper-delivery-service-contract.ts';
 const TERMINAL = new Set<SoundscaperDeliveryPersistedState>(['completed', 'cancelled', 'failed', 'stale']);
@@ -307,7 +308,7 @@ export class SoundscaperDeliveryService {
 
 	updateProgress(claimId: string, progress: number): void {
 		const row = this.#claim(claimId, 'job-id');
-		if (typeof progress !== 'number' || !Number.isFinite(progress) || progress < 0 || progress > 1) {
+		if (!isFiniteNumber(progress) || progress < 0 || progress > 1) {
 			throw new RangeError('Soundscaper delivery progress must be from zero through one.');
 		}
 		this.#repository.progress(row.job_id, progress);

@@ -25,6 +25,7 @@ import {
 	createSoundscaperNativePluginRequirementReconciler,
 	reconcileSoundscaperNativePluginRequirements,
 } from './editor-native-plugin-playback.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX =
 	'soundscaper.audio-track-freeze.' as const;
@@ -363,7 +364,7 @@ function dataRecord(value: unknown, name: string): DataRecord {
 }
 
 function stableId(value: unknown, name: string): string {
-	if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${name} ID must be nonempty.`);
+	if (!isNonEmptyString(value)) throw new TypeError(`${name} ID must be nonempty.`);
 	return value;
 }
 

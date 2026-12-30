@@ -2,9 +2,10 @@
 
 import type { ParameterDescriptor } from '../common/editor/parameter-address.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isFiniteNumber } from '../common/foundation/scalar-admission.ts';
 
 export function normalizeControlValue(value: unknown, descriptor: ParameterDescriptor): number {
-	if (typeof value !== 'number' || !Number.isFinite(value)) {
+	if (!isFiniteNumber(value)) {
 		throw new RangeError('Automation control value must be a finite canonical number.');
 	}
 	if (value < descriptor.minimum || value > descriptor.maximum) {

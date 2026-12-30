@@ -37,6 +37,7 @@ import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './edi
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export interface SoundscaperProjectCommandOptions {
 	readonly now?: Date | string;
@@ -538,6 +539,6 @@ function dataRecord(value: unknown, name: string): Record<string, unknown> {
 }
 
 function stableCommandId(value: unknown, name: string): string {
-	if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${name} must be nonempty.`);
+	if (!isNonEmptyString(value)) throw new TypeError(`${name} must be nonempty.`);
 	return value;
 }

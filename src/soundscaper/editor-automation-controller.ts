@@ -29,6 +29,7 @@ import type { SoundscaperProject } from './editor-project.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isFiniteNumber } from '../common/foundation/scalar-admission.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 type SubscriptionRelease = () => boolean | void;
@@ -387,7 +388,7 @@ function effectElement(params: DataRecord | null, elementId: string): DataRecord
 
 function numericParameter(value: unknown, descriptor: ParameterDescriptor): number {
 	if (typeof value === 'boolean') return value ? 1 : 0;
-	if (typeof value === 'number' && Number.isFinite(value)
+	if (isFiniteNumber(value)
 		&& value >= descriptor.minimum && value <= descriptor.maximum) return value;
 	return descriptor.defaultValue;
 }

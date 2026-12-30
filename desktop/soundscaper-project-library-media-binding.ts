@@ -2,6 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING = 'audio-f32le-chunks-v1' as const;
 export const SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE =
@@ -110,7 +111,7 @@ export function exceedsSoundscaperDesktopFreezeIdentityByteLimit(value: string):
 }
 
 function boundedIdentity(value: unknown, name: string): string {
-	if (typeof value !== 'string' || value.length === 0 || !value.trim()) {
+	if (!isNonEmptyString(value) || !value.trim()) {
 		throw new TypeError(`${name} must be a non-empty string`);
 	}
 	if (exceedsSoundscaperDesktopFreezeIdentityByteLimit(value)) {
