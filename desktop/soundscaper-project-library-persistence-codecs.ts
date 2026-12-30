@@ -12,6 +12,7 @@ import {
 	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 const LEASE_FIELDS = [
 	'leaseId', 'fencingToken', 'owner', 'acquiredAtMs', 'expiresAtMs', 'tookOverStaleLease',
@@ -255,7 +256,7 @@ function increment(value: number, label: string): number {
 }
 
 function nonNegativeInteger(value: unknown, label: string): number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`${label} must be a non-negative safe integer`);
 	}
 	return value;

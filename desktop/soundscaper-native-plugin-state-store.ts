@@ -7,6 +7,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import {
 	validateSoundscaperDesktopCurrentProject,
 } from './soundscaper-project-library-current-project.ts'
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_STATE_BODY_MAXIMUM_BYTES = 16 * 1024 * 1024
 // SQLite statement handles can retain their last bound BLOBs until finalized.
@@ -177,7 +178,7 @@ function descriptorFor(
 	byteLengthValue: unknown,
 ): Readonly<SoundscaperNativePluginStateBodyDescriptor> {
 	const sha256 = digest(sha256Value)
-	if (!Number.isSafeInteger(byteLengthValue) || Number(byteLengthValue) < 0
+	if (!isSafeIntegerInRange(byteLengthValue, 0)
 		|| Number(byteLengthValue) > SOUNDSCAPER_NATIVE_PLUGIN_STATE_BODY_MAXIMUM_BYTES) {
 		throw new RangeError('A native plug-in state body has an invalid persisted byte length.')
 	}
@@ -205,7 +206,7 @@ function digest(value: unknown): string {
 }
 
 function timestamp(value: unknown): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0) {
+	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError('A native plug-in state timestamp must be a non-negative safe integer.')
 	}
 	return Number(value)

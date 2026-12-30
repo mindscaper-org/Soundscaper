@@ -22,6 +22,7 @@ import type {
 	SoundscaperProjectRecoveryActions, SoundscaperProjectRecoveryInspection,
 	SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore,
 } from './editor-project-recovery-types.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryResult,
 	SoundscaperProjectRecoveryStore, SoundscaperProjectRecoveryActions } from './editor-project-recovery-types.ts';
@@ -106,7 +107,7 @@ export async function createSoundscaperProjectRecoveryCopy(
 ): Promise<SoundscaperProjectRecoveryResult> {
 	const authority = INSPECTIONS.get(inspection);
 	if (!authority || authority.store !== store) throw new Error('A current recovery inspection is required.');
-	if (!Number.isSafeInteger(candidateIndex) || candidateIndex < 0) throw new Error('A recovery candidate is required.');
+	if (!isSafeIntegerInRange(candidateIndex, 0)) throw new Error('A recovery candidate is required.');
 	const row = authority.rows[candidateIndex];
 	const candidate = inspection.candidates[candidateIndex];
 	if (!row || (candidate?.status !== 'usable' && candidate?.status !== 'repairable')) throw new Error('This recovery candidate cannot be restored.');

@@ -28,6 +28,7 @@ import {
 } from './editor-native-plugin-playback.ts'
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export { SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE } from '../common/editor/audacity-binary-xml-values.ts'
 export const SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES = 128 * 1024 * 1024
@@ -384,7 +385,7 @@ function dataRecord(value: unknown, label: string): Record<string, unknown> {
 }
 
 function boundedCount(value: unknown, label: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0
+	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries) {
 		throw new RangeError(`The AUP4 native plug-in-state ${label} is invalid.`)
 	}
@@ -392,7 +393,7 @@ function boundedCount(value: unknown, label: string): number {
 }
 
 function boundedStateBytes(value: unknown): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0
+	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumStateBytes) {
 		throw new RangeError('An AUP4 native plug-in-state byte length is invalid.')
 	}
@@ -400,7 +401,7 @@ function boundedStateBytes(value: unknown): number {
 }
 
 function boundedAggregate(value: unknown): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0
+	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES) {
 		throw new RangeError('The AUP4 native plug-in-state aggregate byte count is invalid.')
 	}

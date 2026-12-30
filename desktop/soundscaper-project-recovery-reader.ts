@@ -9,6 +9,7 @@ import { soundscaperDesktopRecoveryCandidateKey } from '../src/soundscaper/deskt
 import type { SoundscaperDesktopLibraryProject } from './soundscaper-project-library-metadata.ts';
 import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
 // SQLite's integer range is wider than the revision numbers the Recovery bridge can select.
@@ -49,7 +50,7 @@ export function validateSoundscaperDesktopRecoveryCandidateSelection(value: unkn
 	const selection = readClosedDomainRecord(value, name, SELECTION_FIELDS);
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(readClosedDomainField(selection, 'projectId', name));
 	const revision = readClosedDomainField(selection, 'revision', name);
-	if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+	if (typeof revision !== 'number' || !isSafeIntegerInRange(revision, 0)) {
 		throw new TypeError('The desktop recovery candidate revision is invalid.');
 	}
 	return { projectId, revision };
@@ -242,8 +243,7 @@ function readRecoveryDocument(json: unknown, projectId: string, revision: number
 		if (id !== projectId && addressableRecoveryProjectId(id) !== null) {
 			throw new Error('The stored document belongs to a different project.');
 		}
-		if (typeof documentRevision === 'number' && Number.isSafeInteger(documentRevision)
-			&& documentRevision >= 0 && documentRevision !== revision) {
+		if (typeof documentRevision === 'number' && isSafeIntegerInRange(documentRevision, 0) && documentRevision !== revision) {
 			throw new Error('The stored document belongs to a different revision.');
 		}
 	}

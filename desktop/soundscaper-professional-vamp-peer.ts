@@ -41,6 +41,7 @@ import {
 	writeVampAnalyzerConfiguration,
 	writeVampAnalyzerPcm,
 } from './vamp-analyzer-peer-codec.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export const VAMP_PEER_CHILD_CRASH_CODE = 'vamp-peer-crash';
 
@@ -372,7 +373,7 @@ function loaderArguments(value: readonly string[]): readonly string[] {
 }
 
 function sampleRateValue(value: number): number {
-	if (!Number.isSafeInteger(value) || value < 8_000 || value > 768_000) {
+	if (!isSafeIntegerInRange(value, 8_000, 768_000)) {
 		throw new RangeError('The Vamp peer sample rate is invalid.');
 	}
 	return value;

@@ -21,6 +21,7 @@ import {
 	type SoundscaperDeliveryRoot,
 } from './soundscaper-delivery-root.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export interface SoundscaperDeliveryFilesystemProcessOptions {
 	readonly executablePath: string;
@@ -416,7 +417,7 @@ function exactRecord(value: unknown, fields: readonly string[], label: string): 
 }
 
 function boundedBytes(value: unknown, label: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0) {
+	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper delivery helper ${label} is invalid.`);
 	}
 	return Number(value);

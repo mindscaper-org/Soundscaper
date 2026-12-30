@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { endianness } from 'node:os';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export const PROFESSIONAL_PLUGIN_PEER_VERSION = 2;
 export const PROFESSIONAL_PLUGIN_PEER_MAXIMUM_FRAME_BYTES = 16 * 1024 ** 2;
@@ -185,6 +186,6 @@ function ordinaryBytes(value: Uint8Array): Buffer {
 }
 
 export function boundedProfessionalPeerInteger(value: number, maximum: number): number {
-	if (!Number.isSafeInteger(value) || value < 0 || value > maximum) throw new RangeError('A peer integer is out of range.');
+	if (!isSafeIntegerInRange(value, 0) || value > maximum) throw new RangeError('A peer integer is out of range.');
 	return value;
 }

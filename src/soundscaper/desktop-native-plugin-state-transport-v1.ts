@@ -3,6 +3,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export const SOUNDSCAPER_DESKTOP_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES_V1 = 16 * 1024 * 1024
 
@@ -123,7 +124,7 @@ export function createSoundscaperNativePluginStateReadBridgeV1(
 }
 
 function validateByteLength(value: unknown): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0
+	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_DESKTOP_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES_V1) {
 		throw new RangeError('The native plug-in state byte length is invalid.')
 	}

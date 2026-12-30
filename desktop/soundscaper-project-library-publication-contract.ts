@@ -37,6 +37,7 @@ import {
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export type SoundscaperDesktopProjectLibraryPublicationCheckpoint =
 	| 'prepared'
@@ -355,7 +356,7 @@ function digest(value: unknown, label: string): string {
 }
 
 function nonNegativeInteger(value: unknown, label: string): number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;

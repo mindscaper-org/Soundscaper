@@ -31,6 +31,7 @@ import {
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { admitOwnedSoundscaperProjectDocument } from './editor-project.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export const SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 export const SOUNDSCAPER_DESKTOP_FREEZE_ENCODING = 'audio-f32le-chunks-v1' as const;
@@ -535,7 +536,7 @@ function digest(value: unknown, label: string): string {
 
 function digestBytes(value: Uint8Array): string { return bytesToHex(sha256(value)); }
 function nonNegative(value: unknown, label: string): number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new RangeError(`${label} is invalid.`);
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) throw new RangeError(`${label} is invalid.`);
 	return value;
 }
 function positive(value: unknown, label: string): number {

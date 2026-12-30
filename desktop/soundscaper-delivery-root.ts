@@ -17,6 +17,7 @@ import {
 	type SoundscaperDeliveryFilesystemSession,
 } from './soundscaper-delivery-filesystem-authority.ts';
 import { confirmDesktopFileSizeWarning, type DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export interface SoundscaperDeliveryRoot {
 	readonly grantId: string;
@@ -518,7 +519,7 @@ function id(value: unknown, label: string): string {
 }
 
 function byteLength(value: unknown, label: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0) {
+	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`The Soundscaper delivery ${label} is invalid.`);
 	}
 	return Number(value);

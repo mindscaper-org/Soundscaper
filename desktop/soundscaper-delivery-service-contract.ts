@@ -15,6 +15,7 @@ import type { SoundscaperDeliveryRootObservation } from './soundscaper-delivery-
 import type { SoundscaperDeliveryFilesystemAuthority } from './soundscaper-delivery-filesystem-authority.ts';
 import type { DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export type SoundscaperDeliveryPersistedState =
 	| 'queued' | 'running' | 'needs-authorization' | 'stale'
@@ -155,7 +156,7 @@ export function soundscaperDeliveryId(value: unknown, label: string): string {
 }
 
 export function soundscaperDeliveryNonNegativeInteger(value: unknown, label: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0) {
+	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`The Soundscaper delivery ${label} is invalid.`);
 	}
 	return Number(value);

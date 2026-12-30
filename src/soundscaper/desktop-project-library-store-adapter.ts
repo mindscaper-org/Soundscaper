@@ -41,6 +41,7 @@ import {
 	type SoundscaperDesktopProjectLibraryRenderer,
 } from './desktop-project-library-renderer.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export interface SoundscaperDesktopProjectStoreComposition {
 	readonly localStore: SoundscaperDesktopProjectStoreLocal;
@@ -183,7 +184,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		const bridge = resolveSoundscaperDesktopProjectRecoveryBridge();
 		const revision = selection?.revision;
 		if (typeof bridge?.readProjectRecoveryCandidate === 'function'
-			&& typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
+			&& typeof revision === 'number' && isSafeIntegerInRange(revision, 0)
 			&& selection?.key === soundscaperDesktopRecoveryCandidateKey(projectId, revision)) {
 			const current = await bridge.readProjectRecoveryCandidate(projectId, revision);
 			return current ? [current] : [];

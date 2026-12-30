@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ParameterDescriptor } from '../common/editor/parameter-address.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export function normalizeControlValue(value: unknown, descriptor: ParameterDescriptor): number {
 	if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -14,14 +15,14 @@ export function normalizeControlValue(value: unknown, descriptor: ParameterDescr
 }
 
 export function nonNegativeFrame(value: unknown): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0) {
+	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError('Automation frame authority must be a non-negative safe integer.');
 	}
 	return Number(value);
 }
 
 export function positiveSafeInteger(value: unknown, name: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) <= 0) {
+	if (!isSafeIntegerInRange(value, 1)) {
 		throw new RangeError(`${name} must be a positive safe integer.`);
 	}
 	return Number(value);

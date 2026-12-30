@@ -3,6 +3,7 @@
 import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 type InventoryRepair = Readonly<{ index: number; missing: boolean }>;
@@ -62,6 +63,6 @@ function validTrackChannelIndex(value: unknown): boolean {
 	if (value == null) return true;
 	try {
 		const channelIndex = Number(value);
-		return Number.isSafeInteger(channelIndex) && channelIndex > 0;
+		return isSafeIntegerInRange(channelIndex, 1);
 	} catch { return false; }
 }

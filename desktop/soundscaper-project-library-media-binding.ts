@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 export const SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING = 'audio-f32le-chunks-v1' as const;
 export const SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE =
@@ -119,7 +120,7 @@ function boundedIdentity(value: unknown, name: string): string {
 }
 
 function nonNegativeSafeInteger(value: unknown): number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError('Soundscaper desktop baseline freeze revision must be a non-negative safe integer');
 	}
 	return value;

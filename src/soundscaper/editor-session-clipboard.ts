@@ -9,6 +9,7 @@ import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts'
 import type { SoundscaperProject } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export const SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8 = 8 as const
 
@@ -254,7 +255,7 @@ function denseArray(value: unknown, name: string): readonly unknown[] {
 		if (key === 'length') return false
 		if (typeof key === 'symbol') return true
 		const index = Number(key)
-		return !Number.isSafeInteger(index) || index < 0 || index >= value.length
+		return !isSafeIntegerInRange(index, 0) || index >= value.length
 			|| String(index) !== key
 	})) {
 		throw new TypeError(`${name} contains an unsupported property.`)
@@ -275,7 +276,7 @@ function storedId(value: unknown, name: string): string {
 }
 
 function nonNegativeSafeInteger(value: unknown, name: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0) {
+	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`${name} must be a non-negative safe integer.`)
 	}
 	return Number(value)

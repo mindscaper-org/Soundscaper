@@ -18,6 +18,7 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 interface PlannedAutomationEditsV21 {
 	readonly byTrackId: ReadonlyMap<string, readonly AutomationLaneTimelineReplacementV21[]>;
@@ -464,14 +465,14 @@ function dataRecord(value: unknown, name: string): DataRecord {
 }
 
 function nonNegativeSafeInteger(value: unknown, name: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) < 0 || Object.is(value, -0)) {
+	if (!isSafeIntegerInRange(value, 0) || Object.is(value, -0)) {
 		throw new RangeError(`${name} must be a non-negative safe integer.`);
 	}
 	return Number(value);
 }
 
 function positiveSafeInteger(value: unknown, name: string): number {
-	if (!Number.isSafeInteger(value) || Number(value) <= 0) {
+	if (!isSafeIntegerInRange(value, 1)) {
 		throw new RangeError(`${name} must be a positive safe integer.`);
 	}
 	return Number(value);
@@ -479,6 +480,6 @@ function positiveSafeInteger(value: unknown, name: string): number {
 
 function safeAdd(left: number, right: number): number {
 	const result = left + right;
-	if (!Number.isSafeInteger(result) || result < 0) throw new RangeError('Timeline geometry exceeds the safe integer domain.');
+	if (!isSafeIntegerInRange(result, 0)) throw new RangeError('Timeline geometry exceeds the safe integer domain.');
 	return result;
 }

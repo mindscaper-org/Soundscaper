@@ -7,6 +7,7 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { projectSafeInteger, validateProjectEnvelope } from '../common/editor/project-validation-primitives.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -337,7 +338,7 @@ function recoverSourceStart(clip: DataRecord, source: DataRecord): number | null
 /** Retain the verified prefix of an ordered envelope on a clip with a saved sample extent. */
 function repairClipEnvelopeExtent(clip: DataRecord): Readonly<{ points: readonly unknown[]; omittedTail: OmittedEnvelopeTail }> | null {
 	const duration = clip.durationFrames;
-	if (typeof duration !== 'number' || !Number.isSafeInteger(duration) || duration <= 0 || !Array.isArray(clip.envelope)
+	if (typeof duration !== 'number' || !isSafeIntegerInRange(duration, 1) || !Array.isArray(clip.envelope)
 		|| (clip.anchor !== 'sample' && (clip.anchor !== 'musical' || clip.musicalExtent !== 'fixedSamples'))) return null;
 	const points: readonly unknown[] = clip.envelope;
 	const lastFrame = record(points.at(-1))?.frame;

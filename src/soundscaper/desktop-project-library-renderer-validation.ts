@@ -2,6 +2,7 @@
 
 import { SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES } from './desktop-project-library-renderer-contract.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 const READ_FIELDS = ['signal', 'assertCurrent'] as const;
 
@@ -28,7 +29,7 @@ export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: n
 		const entry = Object.getOwnPropertyDescriptor(raw, String(position));
 		const index: unknown = entry?.value;
 		if (!entry?.enumerable || !Object.hasOwn(entry, 'value')
-			|| typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || index >= bodyCount
+			|| typeof index !== 'number' || !isSafeIntegerInRange(index, 0) || index >= bodyCount
 			|| position > 0 && index <= requiredBodyIndexes[position - 1]!) {
 			throw new TypeError('The Soundscaper desktop required body indexes changed.');
 		}

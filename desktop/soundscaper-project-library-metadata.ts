@@ -10,6 +10,7 @@ import {
 	isSoundscaperDesktopLibraryFreezeMediaBindingId,
 } from './soundscaper-project-library-media-binding.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 const METADATA_FIELDS = ['schemaVersion', 'revision', 'projects', 'media'] as const;
 const PROJECT_FIELDS = [
@@ -258,7 +259,7 @@ function digest(value: unknown, name: string): string {
 }
 
 function nonNegativeSafeInteger(value: unknown, name: string): number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} must be a non-negative safe integer`);
 	}
 	return value;

@@ -6,6 +6,7 @@ import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { raceAbortablePromise } from '../src/common/foundation/abort-race.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
@@ -98,7 +99,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 		signal?: AbortSignal,
 	): Promise<Uint8Array> {
 		const path = scopedSoundscaperProjectLibraryPath(libraryRoot, relativeFile);
-		if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1
+		if (!isSafeIntegerInRange(offset, 0) || !isSafeIntegerInRange(length, 1)
 			|| offset >= byteLength || length > byteLength - offset) {
 			throw new RangeError('Soundscaper desktop baseline body read leaves its immutable file range');
 		}

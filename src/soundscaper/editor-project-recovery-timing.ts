@@ -4,6 +4,7 @@ import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR, AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
 import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Record<string, unknown>;
 type TimingMapRepair = Readonly<{
@@ -77,7 +78,7 @@ function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): 
 		const timed: { event: DataRecord; sample: number }[] = [];
 		for (const event of events) {
 			const sample = event.samplePosition;
-			if (typeof sample !== 'number' || !Number.isSafeInteger(sample) || sample < 0) return null;
+			if (typeof sample !== 'number' || !isSafeIntegerInRange(sample, 0)) return null;
 			timed.push({ event, sample });
 		}
 		timed.sort((left, right) => left.sample - right.sample);
@@ -131,7 +132,7 @@ export function repairSignatureEvents(value: unknown): TimingMapRepair | null {
 		const event = record(value);
 		if (!event) return null;
 		const { numerator, denominator } = event;
-		const validNumerator = typeof numerator === 'number' && Number.isSafeInteger(numerator) && numerator >= 1 && numerator <= 1_000;
+		const validNumerator = typeof numerator === 'number' && isSafeIntegerInRange(numerator, 1, 1_000);
 		const validDenominator = validSignatureDenominator(denominator);
 		if (validNumerator && validDenominator) {
 			if (omitted.length) return null;
@@ -149,7 +150,7 @@ export function repairSignatureEvents(value: unknown): TimingMapRepair | null {
 		withHeldEvents: { ...map, events: checked }, retained: { ...map, events: events.slice(0, omitted[0]) }, omitted, omittedNumerators,
 	};
 	if (checked.length < 2
-		|| checked.some(({ bar }) => typeof bar !== 'number' || !Number.isSafeInteger(bar) || bar < 0)) return null;
+		|| checked.some(({ bar }) => typeof bar !== 'number' || !isSafeIntegerInRange(bar, 0))) return null;
 	const ordered = [...checked].sort((left, right) => Number(left.bar) - Number(right.bar));
 	if (ordered[0]?.bar !== 0 || ordered.every((event, index) => event === checked[index])) return null;
 	const repaired = { ...map, events: ordered };
@@ -158,7 +159,7 @@ export function repairSignatureEvents(value: unknown): TimingMapRepair | null {
 }
 
 function validSignatureDenominator(value: unknown): value is number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return false;
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 1)) return false;
 	const denominator = BigInt(value);
 	return (denominator & (denominator - 1n)) === 0n;
 }

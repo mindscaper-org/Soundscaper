@@ -28,6 +28,7 @@ import {
 import type { SoundscaperProject } from './editor-project.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 type SubscriptionRelease = () => boolean | void;
@@ -422,9 +423,9 @@ function text(value: unknown): string | null {
 }
 
 function integerOrNull(value: unknown): number | null {
-	return Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
+	return isSafeIntegerInRange(value, 0) ? Number(value) : null;
 }
 
 function positiveIntegerOr(value: unknown, fallback: number): number {
-	return Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : fallback;
+	return isSafeIntegerInRange(value, 1) ? Number(value) : fallback;
 }

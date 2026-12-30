@@ -4,6 +4,7 @@ import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createAssistanceAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
 import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts';
 import { createDigest, hex } from '../common/media/bytes.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 export type LegacyModelWaveBitDepth = 16 | 32;
@@ -52,8 +53,8 @@ function readLegacyModelWaveBitDepth(source: DataRecord, scriptReferences: (sour
 	const { byteLength, frameCount, channelCount, sampleRate, contentSha256 } = source;
 	if (source.mimeType !== 'audio/wav' || source.sampleFormat !== 'float32'
 		|| source.originalSampleRate !== sampleRate || typeof frameCount !== 'number'
-		|| !Number.isSafeInteger(frameCount) || frameCount < 1 || typeof channelCount !== 'number'
-		|| !Number.isSafeInteger(channelCount) || channelCount < 1 || channelCount > 64
+		|| !isSafeIntegerInRange(frameCount, 1) || typeof channelCount !== 'number'
+		|| !isSafeIntegerInRange(channelCount, 1, 64)
 		|| typeof contentSha256 !== 'string' || !SHA256.test(contentSha256)
 		|| typeof byteLength !== 'number' || !Number.isSafeInteger(byteLength) || byteLength - 8 > 0xffff_ffff) return null;
 	const floatLength = HEADER_BYTES + frameCount * channelCount * 4;

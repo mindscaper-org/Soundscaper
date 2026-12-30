@@ -19,6 +19,7 @@ import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './e
 import { repairRecoveryIxml } from './editor-project-recovery-ixml.ts';
 import { repairSignatureEvents, repairTempoEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Record<string, unknown>;
 type RecoveryNote = (path: string, reason: string) => void;
@@ -358,8 +359,7 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, project: Sou
 			if (!entry) return value;
 			const gap = entry.gapBeforeFrames;
 			let repairedEntry = entry;
-			if (gap != null && !(typeof gap === 'number' && Number.isSafeInteger(gap)
-				&& gap >= 0 && gap <= MASTERING_SEQUENCE_LIMITS.maximumGapFrames)) {
+			if (gap != null && !(typeof gap === 'number' && isSafeIntegerInRange(gap, 0) && gap <= MASTERING_SEQUENCE_LIMITS.maximumGapFrames)) {
 				resetGaps.push(index);
 				repairedEntry = { ...repairedEntry, gapBeforeFrames: undefined };
 			}

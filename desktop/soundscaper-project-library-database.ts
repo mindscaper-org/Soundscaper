@@ -9,6 +9,7 @@ import {
 	DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION,
 } from './soundscaper-project-library-contract.ts';
 import { emptySoundscaperDesktopLibraryMetadata } from './soundscaper-project-library-metadata.ts';
+import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 
 const identityStatements = {
 	application_id: new WeakMap<DatabaseSync, StatementSync>(),
@@ -197,7 +198,7 @@ function pragmaNumber(database: DatabaseSync, name: keyof typeof identityStateme
 		statements.set(database, statement);
 	}
 	const value = row?.[name];
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper desktop baseline PRAGMA ${name} is invalid`);
 	}
 	return value;

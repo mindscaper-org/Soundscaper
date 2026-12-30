@@ -8,6 +8,7 @@ import type { IsoBox } from '../common/editor/iso-box-reader.ts';
 import { VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT } from '../common/editor/video-keyframe-encoder-admission.ts';
 import { assertFiniteVideoKeyframeContainer } from '../common/editor/video-keyframe-video-container.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export const VIDEO_BUNDLED_AUDIO_SAMPLE_RATE = 48_000;
 const AAC_PACKET_SAMPLES = 1024;
@@ -147,8 +148,8 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 
 function createPictureTimestampAdmission(request: BundledVideoMuxOptions, timescale: number): (timestamp: number) => void {
 	const { frameRate, videoFrameCount } = request;
-	if (!Number.isSafeInteger(timescale) || timescale <= 0
-		|| !Number.isSafeInteger(videoFrameCount) || videoFrameCount < 0 || videoFrameCount > VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT) {
+	if (!isSafeIntegerInRange(timescale, 1)
+		|| !isSafeIntegerInRange(videoFrameCount, 0) || videoFrameCount > VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT) {
 		throw new Error('Video export has an invalid picture presentation clock.');
 	}
 	const rate = frameRate.num / frameRate.den;
@@ -158,7 +159,7 @@ function createPictureTimestampAdmission(request: BundledVideoMuxOptions, timesc
 	return timestamp => {
 		const slot = Math.round(timestamp * rate);
 		const ticks = Math.round(timestamp * timescale);
-		if (!Number.isSafeInteger(ticks) || !Number.isSafeInteger(slot) || slot < 0 || slot >= seen.length || seen[slot] !== 0) {
+		if (!Number.isSafeInteger(ticks) || !isSafeIntegerInRange(slot, 0) || slot >= seen.length || seen[slot] !== 0) {
 			throw new Error('The picture frame timestamps do not match the delivery plan.');
 		}
 		const difference = BigInt(ticks) * numerator - BigInt(slot) * ticksPerFrameNumerator;

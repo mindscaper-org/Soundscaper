@@ -21,6 +21,7 @@ import {
 	type SoundscaperRecoveryVideoEvidence,
 	type SoundscaperRecoveryVideoStore,
 } from './editor-project-recovery-video.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
 type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
@@ -255,15 +256,15 @@ function sampleBlockExceedsPool(source: Record<string, unknown>, pool: Record<st
 		const start = block?.start;
 		const poolStart = block?.poolStartFrame;
 		const frameCount = block?.frameCount;
-		if (typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0 || !positiveSafeFrameCount(frameCount)
-			|| typeof poolStart !== 'number' || !Number.isSafeInteger(poolStart) || poolStart < 0) return false;
+		if (typeof start !== 'number' || !isSafeIntegerInRange(start, 0) || !positiveSafeFrameCount(frameCount)
+			|| typeof poolStart !== 'number' || !isSafeIntegerInRange(poolStart, 0)) return false;
 		const requested = Math.min(frameCount, sourceFrames - start);
 		return requested > 0 && poolStart > poolFrames - requested;
 	}));
 }
 
 function positiveSafeFrameCount(value: unknown): value is number {
-	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+	return typeof value === 'number' && isSafeIntegerInRange(value, 1);
 }
 
 function recoveryAudioGeneration(metadata: Record<string, unknown> | null, storageKey: string): readonly unknown[] | null {

@@ -11,6 +11,7 @@ import type { VideoKeyframeExportPlanV7 } from '../common/editor/video-keyframe-
 import type { VideoKeyframeVideoEncoderResult } from '../common/editor/video-keyframe-video-encoder.ts';
 import { aggregateScapeErrors } from '../common/scape/abort.ts';
 import { prepareSoundscaperVideoAudioMux, VIDEO_BUNDLED_AUDIO_SAMPLE_RATE } from './bundled-video-audio-mux.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 const DIRECT_PCM_BLOCK_FRAMES = 8_192;
 
@@ -116,6 +117,6 @@ function bundledAacVideoBitrate(channelCount: number): number | undefined {
 
 function ceilRatio(numerator: bigint, denominator: bigint): number {
 	const value = Number((numerator + denominator - 1n) / denominator);
-	if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError('Video audio duration exceeds the sample clock.');
+	if (!isSafeIntegerInRange(value, 1)) throw new RangeError('Video audio duration exceeds the sample clock.');
 	return value;
 }

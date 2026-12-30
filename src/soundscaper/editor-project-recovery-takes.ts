@@ -5,6 +5,7 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { externalMediaForSource } from '../common/editor/desktop-external-media.ts';
 import { createTakeCompDocumentGroupsV17, validateTakeCompDocumentGroupsV17 } from '../common/editor/take-comp-document-v17.ts';
 import { TAKE_COMP_MAXIMUM_ENTITIES } from '../common/editor/take-comp-domain.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -495,9 +496,9 @@ function keepTakeLanes(group: DataRecord, takes: readonly unknown[], removedLane
 }
 
 function negativeOffset(value: unknown): boolean {
-	return typeof value === 'number' && Number.isSafeInteger(value) && value < 0;
+	return typeof value === 'number' && isSafeIntegerInRange(value, undefined, -1);
 }
 
 function sampleFrame(value: unknown): value is number {
-	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+	return typeof value === 'number' && isSafeIntegerInRange(value, 0);
 }

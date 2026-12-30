@@ -17,6 +17,7 @@ import {
 import type { VideoCanvasFit } from '../common/editor/video-canvas-fit.ts';
 import { resolveExactVideoExportCanvas, resolveVideoExportRange } from '../common/editor/video-export.js';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 
 export interface SoundscaperVideoKeyframeExportPlanRequest {
 	readonly format: 'mp4' | 'webm' | 'mov';
@@ -180,7 +181,7 @@ function canvasRequest(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 function positiveInteger(value: unknown, name: string): number {
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 1)) {
 		throw new RangeError(`${name} must be a positive safe integer.`);
 	}
 	return value;
