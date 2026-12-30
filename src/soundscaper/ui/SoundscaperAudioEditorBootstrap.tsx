@@ -145,7 +145,7 @@ export default function SoundscaperAudioEditorBootstrap({
 	/>;
 }
 
-function reportRuntimeDisposalFailure(error: unknown): void {
+function reportRuntimeDisposalFailure(error: unknown) {
 	console.error('The Soundscaper web editor runtime did not close cleanly:', error);
 }
 
@@ -173,7 +173,7 @@ function snapshotPresentation(value: unknown): SoundscaperWebEditorRuntimePresen
 	});
 }
 
-function snapshotCopy(value: unknown, label: string): Readonly<Record<string, unknown>> {
+function snapshotCopy(value: unknown, label: string) {
 	return snapshotBootstrapCopyFields(plainRecord(value, label), label, 'own enumerable data property',
 		new Set(Object.keys(bundledCatalogForLocale('en'))));
 }

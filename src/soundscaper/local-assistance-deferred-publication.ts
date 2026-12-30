@@ -20,6 +20,6 @@ export const createFramescaperAssistanceHighlightPublication: typeof Highlight.c
 	acceptReviewed: async () => { throw unavailable(); },
 });
 
-function unavailable(): Error {
+function unavailable() {
 	return new Error('Framescaper M7B publication is unavailable in Soundscaper.');
 }

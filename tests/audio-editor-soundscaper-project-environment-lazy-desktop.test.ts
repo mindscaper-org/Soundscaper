@@ -94,6 +94,6 @@ function storeOptions() {
 	};
 }
 
-function restore(previous: PropertyDescriptor | undefined): void {
+function restore(previous: PropertyDescriptor | undefined) {
 	restoreTestProperty(globalThis, GLOBAL_NAME, previous);
 }

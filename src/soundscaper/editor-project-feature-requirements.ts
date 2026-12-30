@@ -349,7 +349,7 @@ function exactRecordById(values: ReadonlyMap<unknown, DataRecord | null>, id: st
 	return record;
 }
 
-function sameRequirement(left: ProjectFeatureRequirement, right: ProjectFeatureRequirement): boolean {
+function sameRequirement(left: ProjectFeatureRequirement, right: ProjectFeatureRequirement) {
 	return sameJsonRepresentation(left, right);
 }
 
@@ -370,7 +370,7 @@ function stableId(value: unknown, name: string): string {
 	return value;
 }
 
-function digest(value: unknown, name: string): string {
+function digest(value: unknown, name: string) {
 	if (typeof value !== 'string' || !SHA256.test(value)) {
 		throw new TypeError(`${name} contentSha256 must be a lowercase SHA-256 digest.`);
 	}

@@ -86,7 +86,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 	};
 	options.on(SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL, listener);
 
-	async function accept(owner: Owner, port: MainPort, value: unknown): Promise<void> {
+	async function accept(owner: Owner, port: MainPort, value: unknown) {
 		const admission = { closed: false };
 		const onClose = () => { admission.closed = true; };
 		port.on('close', onClose);
@@ -288,7 +288,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		}
 	}
 
-	async function closeProtocol(session: Session, code: string): Promise<void> {
+	async function closeProtocol(session: Session, code: string) {
 		if (!session.closed) safeClosed(session.port, code);
 		await closeSession(session);
 	}
@@ -315,7 +315,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		return session.closing;
 	}
 
-	async function abortWrites(session: Session): Promise<void> {
+	async function abortWrites(session: Session) {
 		for (const writeId of [...session.writes]) {
 			await Promise.resolve(options.service.abortWrite(writeId)).catch(() => undefined);
 			session.writes.delete(writeId);
@@ -362,7 +362,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 function sameCurrentAuthority(
 	left: SoundscaperDeliveryCurrentAuthorityV1,
 	right: SoundscaperDeliveryCurrentAuthorityV1,
-): boolean {
+) {
 	return left.planFingerprint === right.planFingerprint
 		&& sameProject(left.projectIdentity, right.projectIdentity);
 }
@@ -370,7 +370,7 @@ function sameCurrentAuthority(
 function sameProject(
 	left: SoundscaperDeliveryCurrentAuthorityV1['projectIdentity'],
 	right: SoundscaperDeliveryCurrentAuthorityV1['projectIdentity'],
-): boolean {
+) {
 	return left.projectId === right.projectId
 		&& left.projectRevision === right.projectRevision
 		&& left.projectSha256 === right.projectSha256;
@@ -410,7 +410,7 @@ function messageData(event: unknown): unknown {
 		? (event as Readonly<{ data: unknown }>).data : event;
 }
 
-function exactRecord(value: unknown, fields: readonly string[], label: string): Record<string, unknown> {
+function exactRecord(value: unknown, fields: readonly string[], label: string) {
 	return optionalRecord(value, fields, label, fields);
 }
 
@@ -431,20 +431,20 @@ function optionalRecord(
 	return value as Record<string, unknown>;
 }
 
-function opaqueId(value: unknown, label: string): string {
+function opaqueId(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) {
 		throw new TypeError(`Persistent delivery ${label} id is invalid.`);
 	}
 	return value;
 }
 
-function ownedWrite(session: Session, value: unknown): string {
+function ownedWrite(session: Session, value: unknown) {
 	const writeId = opaqueId(value, 'write');
 	if (!session.writes.has(writeId)) throw new Error('Persistent delivery write belongs to another claim port.');
 	return writeId;
 }
 
-function safeInteger(value: unknown, label: string): number {
+function safeInteger(value: unknown, label: string) {
 	if (!Number.isSafeInteger(value) || Number(value) < 0) {
 		throw new RangeError(`Persistent delivery ${label} is invalid.`);
 	}
@@ -466,7 +466,7 @@ function leaf(value: unknown): string {
 	return value;
 }
 
-function failureCode(value: unknown): string {
+function failureCode(value: unknown) {
 	if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value)) {
 		throw new TypeError('Persistent delivery failure code is invalid.');
 	}
@@ -483,7 +483,7 @@ function chunk(value: unknown): Uint8Array {
 	return bytes.buffer instanceof SharedArrayBuffer ? Uint8Array.from(bytes) : bytes;
 }
 
-function boundedControl(value: unknown, label: string): void {
+function boundedControl(value: unknown, label: string) {
 	let encoded: string;
 	try { encoded = JSON.stringify(value); }
 	catch { throw new TypeError(`Persistent delivery ${label} must be serializable.`); }
@@ -493,7 +493,7 @@ function boundedControl(value: unknown, label: string): void {
 	assertPathless(value, label);
 }
 
-function assertPathless(value: unknown, label: string, seen = new Set<object>()): void {
+function assertPathless(value: unknown, label: string, seen = new Set<object>()) {
 	if (typeof value === 'string' && /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u.test(value)) {
 		throw new TypeError(`Persistent delivery ${label} must be pathless.`);
 	}
@@ -509,12 +509,12 @@ function assertPathless(value: unknown, label: string, seen = new Set<object>())
 	seen.delete(value);
 }
 
-function safeClosed(port: MainPort, code: string): void {
+function safeClosed(port: MainPort, code: string) {
 	try { port.postMessage(Object.freeze({ protocolVersion: PROTOCOL_VERSION, type: 'closed', code })); }
 	catch { /* already transferred away */ }
 	safeClose(port);
 }
 
-function safeClose(port: MainPort): void {
+function safeClose(port: MainPort) {
 	try { port.close(); } catch { /* already closed */ }
 }

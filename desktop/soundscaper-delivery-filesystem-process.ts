@@ -416,25 +416,25 @@ function exactRecord(value: unknown, fields: readonly string[], label: string): 
 	return row;
 }
 
-function boundedBytes(value: unknown, label: string): number {
+function boundedBytes(value: unknown, label: string) {
 	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper delivery helper ${label} is invalid.`);
 	}
 	return Number(value);
 }
 
-function boundedText(value: unknown, minimum: number, maximum: number, label: string): string {
+function boundedText(value: unknown, minimum: number, maximum: number, label: string) {
 	if (typeof value !== 'string' || value.length < minimum || Buffer.byteLength(value) > maximum || value.includes('\0')) {
 		throw new TypeError(`Soundscaper delivery helper ${label} is invalid.`);
 	}
 	return value;
 }
 
-function identityText(value: unknown, label: string): string {
+function identityText(value: unknown, label: string) {
 	return boundedText(value, 1, 512, label);
 }
 
-function digest(value: unknown): string {
+function digest(value: unknown) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) {
 		throw new TypeError('Soundscaper delivery helper digest is invalid.');
 	}
@@ -447,7 +447,7 @@ function isInspection(
 	return Object.hasOwn(value, 'byteLength') && Object.hasOwn(value, 'sha256');
 }
 
-function opaqueId(value: unknown, label: string): string {
+function opaqueId(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) {
 		throw new TypeError(`Soundscaper delivery helper ${label} id is invalid.`);
 	}

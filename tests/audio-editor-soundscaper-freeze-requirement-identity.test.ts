@@ -83,6 +83,6 @@ void test('an oversized inherited identifier keeps its exact derived digest with
 	assert.equal(observed.mock.calls.filter(call => call.arguments[0] === id).length, 2);
 });
 
-function expectedIdentity(id: string): string {
+function expectedIdentity(id: string) {
 	return `soundscaper.audio-track-freeze.${createHash('sha256').update(id, 'utf8').digest('hex')}`;
 }

@@ -120,14 +120,14 @@ function boundedIdentity(value: unknown, name: string): string {
 	return value;
 }
 
-function nonNegativeSafeInteger(value: unknown): number {
+function nonNegativeSafeInteger(value: unknown) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError('Soundscaper desktop baseline freeze revision must be a non-negative safe integer');
 	}
 	return value;
 }
 
-function positiveSafeInteger(value: unknown): number {
+function positiveSafeInteger(value: unknown) {
 	const result = nonNegativeSafeInteger(value);
 	if (result === 0) throw new RangeError('Soundscaper desktop baseline freeze byte length must be positive');
 	return result;

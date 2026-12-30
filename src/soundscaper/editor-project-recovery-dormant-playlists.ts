@@ -155,7 +155,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes, ...(!!repairedTakeGraph && { takeGraph: takeGroups }) };
 }
 
-function assertDormantBeatExtent(value: unknown, path: string): void {
+function assertDormantBeatExtent(value: unknown, path: string) {
 	const duration = record(value);
 	const num = projectSafeInteger(duration?.num, 1, `${path}.num`);
 	const den = projectSafeInteger(duration?.den, 1, `${path}.den`);

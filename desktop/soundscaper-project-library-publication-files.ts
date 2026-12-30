@@ -255,7 +255,7 @@ async function writeStaticStage(
 	stage: SoundscaperDesktopProjectLibraryPublicationStage,
 	bytes: Uint8Array,
 	signal?: AbortSignal,
-): Promise<void> {
+) {
 	try {
 		throwIfAborted(signal);
 		await writeExactly(handle, bytes, 0, signal);
@@ -298,14 +298,14 @@ async function writeStreamStage(
 	} finally { await handle.close(); }
 }
 
-async function ensureScopedRoots(paths: Readonly<SoundscaperDesktopProjectLibraryPaths>): Promise<void> {
+async function ensureScopedRoots(paths: Readonly<SoundscaperDesktopProjectLibraryPaths>) {
 	await ensureRealDirectory(paths.libraryRoot);
 	await ensureRealDirectory(paths.projectsRoot);
 	await ensureRealDirectory(paths.managedMediaRoot);
 	await ensureRealDirectory(resolve(paths.libraryRoot, 'stage'));
 }
 
-async function ensureRealDirectory(path: string): Promise<void> {
+async function ensureRealDirectory(path: string) {
 	let stat = await statIfPresent(path);
 	if (stat === null) {
 		await mkdir(path, { recursive: true, mode: 0o700 });
@@ -328,7 +328,7 @@ async function writeExactly(
 	bytes: Uint8Array,
 	position: number,
 	signal?: AbortSignal,
-): Promise<void> {
+) {
 	let offset = 0;
 	while (offset < bytes.byteLength) {
 		throwIfAborted(signal);
@@ -344,21 +344,21 @@ async function statIfPresent(path: string): Promise<Stats | null> {
 	catch (error) { if (errorCode(error) === 'ENOENT') return null; throw error; }
 }
 
-async function unlinkIfPresent(path: string): Promise<void> {
+async function unlinkIfPresent(path: string) {
 	try { await unlink(path); }
 	catch (error) { if (errorCode(error) !== 'ENOENT') throw error; }
 }
 
-function errorCode(error: unknown): string | null {
+function errorCode(error: unknown) {
 	return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
 		? error.code
 		: null;
 }
 
-function hardLinkUnavailable(error: unknown): boolean {
+function hardLinkUnavailable(error: unknown) {
 	return ['EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM', 'EMLINK'].includes(errorCode(error) ?? '');
 }
 
-function throwIfAborted(signal?: AbortSignal): void {
+function throwIfAborted(signal?: AbortSignal) {
 	signal?.throwIfAborted();
 }

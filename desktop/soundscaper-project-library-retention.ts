@@ -192,7 +192,7 @@ async function reclaimStorage(
 	});
 }
 
-function reportReclamationError(error: unknown): void {
+function reportReclamationError(error: unknown) {
 	console.error('Soundscaper project-library reclamation failed:', error);
 }
 
@@ -224,7 +224,7 @@ async function inspectReclamationFile(
 	}
 }
 
-function assertReclamationFile(entry: Pick<Awaited<ReturnType<typeof lstat>>, 'isFile' | 'isSymbolicLink'>): void {
+function assertReclamationFile(entry: Pick<Awaited<ReturnType<typeof lstat>>, 'isFile' | 'isSymbolicLink'>) {
 	if (!entry.isFile() || entry.isSymbolicLink()) {
 		throw new TypeError('Soundscaper desktop baseline reclamation target is not a regular file');
 	}
@@ -416,7 +416,7 @@ function queueUnreferenced(
 	return Object.freeze(queued);
 }
 
-function discardReintroducedPaths(database: DatabaseSync): void {
+function discardReintroducedPaths(database: DatabaseSync) {
 	database.exec(`
 		DELETE FROM storage_reclamation
 		WHERE (role = 'project' AND substr(relative_file, 1, 9) = 'projects/' AND EXISTS (
@@ -446,7 +446,7 @@ function reclamationPath(
 	return candidate;
 }
 
-function revisionKey(projectId: string, revision: number): string {
+function revisionKey(projectId: string, revision: number) {
 	return `${projectId}\0${revision}`;
 }
 
@@ -455,7 +455,7 @@ function transaction<Result>(database: DatabaseSync, operation: () => Result): R
 	return withProjectLibraryImmediateTransaction(database, operation);
 }
 
-function errorCode(error: unknown): string | null {
+function errorCode(error: unknown) {
 	return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
 		? error.code
 		: null;

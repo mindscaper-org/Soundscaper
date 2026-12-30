@@ -59,7 +59,7 @@ export function repairRecoveryIxml(value: unknown): Readonly<{
 	} catch { return null; }
 }
 
-function validTrackChannelIndex(value: unknown): boolean {
+function validTrackChannelIndex(value: unknown) {
 	if (value == null) return true;
 	try {
 		const channelIndex = Number(value);

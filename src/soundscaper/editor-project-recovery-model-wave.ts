@@ -75,7 +75,7 @@ function readLegacyModelWaveBitDepth(source: DataRecord, scriptReferences: (sour
 	return null;
 }
 
-function matchesEffectWaveReceipt(source: DataRecord, digest: string, byteLength: number): boolean {
+function matchesEffectWaveReceipt(source: DataRecord, digest: string, byteLength: number) {
 	const result = record(record(source.opaqueExtensions)?.['org.soundscaper.local-assistance-audio-v1']);
 	const claim = record(result?.outputClaim);
 	if (result?.version !== 1 || claim?.claimVersion !== 1 || claim.mediaType !== 'audio/wav'

@@ -110,7 +110,7 @@ test('native Save plans the detached Begin document without serializing and clon
 	const parse = JSON.parse;
 	const serializations = { admission: 0, planning: 0 };
 	const parses = { admission: 0, planning: 0 };
-	const countDocument = (value: unknown, counts: typeof parses): void => {
+	const countDocument = (value: unknown, counts: typeof parses) => {
 		if (value !== document) return;
 		const stack = new Error().stack;
 		if (stack?.includes('prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest')) counts.admission += 1;

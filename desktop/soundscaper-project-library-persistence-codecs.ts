@@ -241,35 +241,35 @@ function snapshotClosedRecord<const Field extends string>(
 	return result;
 }
 
-function digestMetadataJson(value: string): string {
+function digestMetadataJson(value: string) {
 	return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-function digestValue(value: unknown, label: string): string {
+function digestValue(value: unknown, label: string) {
 	const result = stringValue(value, label);
 	if (!DIGEST_PATTERN.test(result)) throw new TypeError(`${label} is invalid`);
 	return result;
 }
 
-function increment(value: number, label: string): number {
+function increment(value: number, label: string) {
 	if (value === Number.MAX_SAFE_INTEGER) throw new RangeError(`${label} cannot advance`);
 	return value + 1;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function positiveInteger(value: unknown, label: string): number {
+function positiveInteger(value: unknown, label: string) {
 	const result = nonNegativeInteger(value, label);
 	if (result === 0) throw new RangeError(`${label} must be positive`);
 	return result;
 }
 
-function stringValue(value: unknown, label: string): string {
+function stringValue(value: unknown, label: string) {
 	if (typeof value !== 'string') throw new TypeError(`${label} must be a string`);
 	return value;
 }

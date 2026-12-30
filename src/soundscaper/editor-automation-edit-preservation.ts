@@ -84,7 +84,7 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 
 function replacementBatchLeaves(command: AudioEditorCommand): readonly AudioEditorCommand[] | null {
 	const leaves: AudioEditorCommand[] = [];
-	const collect = (child: AudioEditorCommand): boolean => {
+	const collect = (child: AudioEditorCommand) => {
 		if (child.type === 'batch') return child.commands.every(collect);
 		if (child.type !== 'range/replace' && child.type !== 'range/ripple-delete' && child.type !== 'selection/set'
 			&& !(child.type === 'clipboard/paste' && child.mode === 'insert-track')) return false;
@@ -94,7 +94,7 @@ function replacementBatchLeaves(command: AudioEditorCommand): readonly AudioEdit
 	return collect(command) ? leaves : null;
 }
 
-function isSilentReplacementSuffix(edit: AutomationLaneTimelineReplacementV21, replacement: AutomationLaneTimelineReplacementV21): boolean {
+function isSilentReplacementSuffix(edit: AutomationLaneTimelineReplacementV21, replacement: AutomationLaneTimelineReplacementV21) {
 	const delta = replacement.insertedDurationFrames - (replacement.endFrame - replacement.startFrame);
 	return edit.endFrame === replacement.endFrame && (delta >= 0
 		? edit.startFrame === edit.endFrame && edit.insertedDurationFrames === delta
@@ -409,13 +409,13 @@ function emptyPlan(): PlannedAutomationEditsV21 {
 	return { byTrackId: new Map(), global: [] };
 }
 
-function coversEveryMediaTrack(project: SoundscaperProject, values: readonly string[]): boolean {
+function coversEveryMediaTrack(project: SoundscaperProject, values: readonly string[]) {
 	const requested = new Set(values);
 	const all = mediaTrackIds(project);
 	return all.length > 0 && all.every((trackId) => requested.has(trackId));
 }
 
-function mediaTrackIds(project: SoundscaperProject): string[] {
+function mediaTrackIds(project: SoundscaperProject) {
 	return project.tracks.filter((track) => Array.isArray(track.clipIds)).map(({ id }) => String(id));
 }
 
@@ -439,7 +439,7 @@ function sampleSpan(value: AutomationLaneTimelineReplacementV21): RangeSampleSpa
 	};
 }
 
-function clipStart(clip: DataRecord): number {
+function clipStart(clip: DataRecord) {
 	return requireNonNegativeSafeInteger(clip.timelineStartFrame, `clip ${String(clip.id)}.timelineStartFrame`, true);
 }
 
@@ -448,7 +448,7 @@ function resolvedRangeReplacementClip(project: RuntimeClipProject, clipId: strin
 	return clip && resolveAutomationClips(project, [clip])[0];
 }
 
-function clipEnd(clip: DataRecord): number {
+function clipEnd(clip: DataRecord) {
 	return safeAdd(clipStart(clip), positiveSafeInteger(
 		clip.durationFrames, `clip ${String(clip.id)}.durationFrames`,
 	));
@@ -464,7 +464,7 @@ function dataRecord(value: unknown, name: string): DataRecord {
 	return value as DataRecord;
 }
 
-function safeAdd(left: number, right: number): number {
+function safeAdd(left: number, right: number) {
 	const result = left + right;
 	if (!isSafeIntegerInRange(result, 0)) throw new RangeError('Timeline geometry exceeds the safe integer domain.');
 	return result;

@@ -41,7 +41,7 @@ export function bindSoundscaperProjectRecovery(
 			if (pending) return pending.index === index ? pending.operation
 				: Promise.reject(new Error('A different recovery candidate is already being restored.'));
 			const token = workspace?.project ? workspace.captureProjectGeneration(workspace.project.id) : null;
-			const assertCurrent = (): void => {
+			const assertCurrent = () => {
 				if (token) workspace?.assertProjectGeneration(token);
 				else if (workspace?.project) throw new EditorProjectChangedError();
 			};
@@ -75,7 +75,7 @@ export function bindSoundscaperProjectRecovery(
 	});
 }
 
-async function assertSavedRecoveryCopy(store: RecoveryBindingStore, project: SoundscaperProjectRecoveryResult['project']): Promise<void> {
+async function assertSavedRecoveryCopy(store: RecoveryBindingStore, project: SoundscaperProjectRecoveryResult['project']) {
 	if (!sameProjectSnapshot(await store.loadProject(project.id), project)) {
 		throw new Error('The saved recovered copy has changed or is no longer available.');
 	}

@@ -234,7 +234,7 @@ test('native damaged-delete deferral requires readable recovery evidence and kee
 	assert.deepEqual(await fixture.intents.list(), [fixture.intent]);
 });
 
-function installRecoveryBridge(context: test.TestContext, recovery: SoundscaperDesktopProjectRecoveryBridge): void {
+function installRecoveryBridge(context: test.TestContext, recovery: SoundscaperDesktopProjectRecoveryBridge) {
 	const restoreSoundscaperProjectRecoveryDesktop = captureTestProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', { configurable: true, value: Object.freeze(recovery) });
 	context.after(restoreSoundscaperProjectRecoveryDesktop);
@@ -299,15 +299,15 @@ function deletionFixture(
 	});
 }
 
-function validIntent(): SoundscaperDesktopDeleteIntent {
+function validIntent() {
 	return deletionFixture().intent;
 }
 
-function intentKey(projectId: string): string {
+function intentKey(projectId: string) {
 	return `${PREFIX}${encodeURIComponent(projectId)}`;
 }
 
-function bridge(catalog: unknown): SoundscaperDesktopRendererBridge {
+function bridge(catalog: unknown) {
 	return {
 		readProjectBundle: async () => null,
 		listProjects: async () => catalog,

@@ -86,7 +86,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		source: DataRecord,
 		signal?: AbortSignal,
 		inputProject?: DataRecord,
-	): Promise<VerifiedFreezePcm> {
+	) {
 		return verifyPcmSource(projectId, source, signal, inputProject ? value => legacyRecoveryModelWaveBitDepth(inputProject, value) : undefined);
 	}
 

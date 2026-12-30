@@ -334,7 +334,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		return { identities, authorities, legacyWaveDepths };
 	}
 
-	function dispose(): void {
+	function dispose() {
 		preparations.dispose();
 		pcm.dispose();
 		admissions.clear();
@@ -416,7 +416,7 @@ function identitiesMatchDescriptors(
 	sources: SourceIndex,
 	admission: FreezeAdmission,
 	bitDepthFor: WaveDepthLookup,
-): boolean {
+) {
 	for (const [sourceId, binding] of admission.sourceBindings) {
 		const source = sources.get(sourceId);
 		if (!source) return false;
@@ -500,7 +500,7 @@ function snapshotIdentities(value: readonly Readonly<{
 	return Object.freeze(result);
 }
 
-function admissionKey(trackId: string, sourceId: string): string {
+function admissionKey(trackId: string, sourceId: string) {
 	return `${trackId}\u0000${sourceId}`;
 }
 
@@ -536,12 +536,12 @@ function isRecord(value: unknown): value is DataRecord {
 	return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function stableId(value: unknown, name: string): string {
+function stableId(value: unknown, name: string) {
 	if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${name} ID must be nonempty.`);
 	return value;
 }
 
-function digest(value: unknown, name: string): string {
+function digest(value: unknown, name: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) {
 		throw new TypeError(`${name} content digest must be lowercase SHA-256.`);
 	}

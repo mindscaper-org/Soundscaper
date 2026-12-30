@@ -344,7 +344,7 @@ function receive(port: MessagePort): Promise<Record<string, unknown>> {
 	return new Promise((resolve) => port.once('message', (value) => resolve(value as Record<string, unknown>)));
 }
 
-async function until(predicate: () => boolean): Promise<void> {
+async function until(predicate: () => boolean) {
 	for (let index = 0; index < 100; index += 1) {
 		if (predicate()) return;
 		await waitForImmediate();
@@ -363,7 +363,7 @@ function deliveryReport() {
 	};
 }
 
-function assertPathless(value: unknown): void {
+function assertPathless(value: unknown) {
 	const encoded = JSON.stringify(value);
 	assert.doesNotMatch(encoded, /(?:root|staging|absolute|file)Path/iu);
 	assert.doesNotMatch(encoded, /\/private\/output/iu);

@@ -114,7 +114,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const priorProgramme = visitRoutes(programmeOutputs, priorAssignments);
 	const programme = visitRoutes(programmeOutputs, assignments);
 	// A send and the dry assignment each contribute independently.
-	const preservesPath = (key: string): boolean => reachesOutput.has(key) && (!priorProgramme.has(key) || programme.has(key));
+	const preservesPath = (key: string) => reachesOutput.has(key) && (!priorProgramme.has(key) || programme.has(key));
 	const affectedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id));
 	if ([...cutSources.keys()].every(preservesPath)) {
 		if (!affectedOutputs.length) return graph;
@@ -122,7 +122,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	}
 	const edges = [...graph.edges];
 	const indexes = indexRoutes(edges);
-	const rememberAssignment = (target: string, source: string): void => {
+	const rememberAssignment = (target: string, source: string) => {
 		addConnection(predecessors, target, source);
 		visitRoutes([source], predecessors, reachesOutput);
 		if (kind === 'group') {
@@ -189,7 +189,7 @@ function mixerNodesSilencedByChannelMaps(graph: MixerGraphV21): ReadonlySet<stri
 	return new Set([...visitRoutes(outputs, connections)].filter(key => key.startsWith('mixer-node:') && !carriesSignal.has(key)));
 }
 
-function indexRoutes(edges: readonly MixerEdgeV21[]): Map<string, number> {
+function indexRoutes(edges: readonly MixerEdgeV21[]) {
 	return new Map(edges.map(({ id }, index) => [id, index]));
 }
 
@@ -239,7 +239,7 @@ function downstreamFirst(sources: Iterable<string>, predecessors: ReadonlyMap<st
 	return order;
 }
 
-function addConnection(paths: Map<string, string[]>, from: string, to: string): void {
+function addConnection(paths: Map<string, string[]>, from: string, to: string) {
 	const connections = paths.get(from);
 	if (connections) connections.push(to);
 	else paths.set(from, [to]);

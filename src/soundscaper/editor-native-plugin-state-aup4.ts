@@ -331,7 +331,7 @@ function normalizeBody(value: Readonly<{ sha256: string; byteLength: number }>){
 	}])[0].stateBody
 }
 
-function exactAttributes(node: AudacityNode, names: readonly string[], label: string): void {
+function exactAttributes(node: AudacityNode, names: readonly string[], label: string) {
 	const attributes = xmlAttributes(node)
 	if (attributes.length !== names.length || attributes.some(
 		(attributeValue, index) => attributeValue.name !== names[index],
@@ -350,11 +350,11 @@ function extensionEntries(value: unknown): readonly Readonly<{ kind: 'node'; nod
 	))
 }
 
-function isOwnedExtension(entry: AudacityContent): boolean {
+function isOwnedExtension(entry: AudacityContent) {
 	return entry?.kind === 'node' && nodeEntry(entry)?.name === SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE
 }
 
-function nodeEntry(value: AudacityContent): AudacityNode {
+function nodeEntry(value: AudacityContent) {
 	return (value as Readonly<{ kind: 'node'; node: AudacityNode }>).node
 }
 
@@ -384,7 +384,7 @@ function dataRecord(value: unknown, label: string): Record<string, unknown> {
 	return value as Record<string, unknown>
 }
 
-function boundedCount(value: unknown, label: string): number {
+function boundedCount(value: unknown, label: string) {
 	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries) {
 		throw new RangeError(`The AUP4 native plug-in-state ${label} is invalid.`)
@@ -392,7 +392,7 @@ function boundedCount(value: unknown, label: string): number {
 	return Number(value)
 }
 
-function boundedStateBytes(value: unknown): number {
+function boundedStateBytes(value: unknown) {
 	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumStateBytes) {
 		throw new RangeError('An AUP4 native plug-in-state byte length is invalid.')
@@ -400,7 +400,7 @@ function boundedStateBytes(value: unknown): number {
 	return Number(value)
 }
 
-function boundedAggregate(value: unknown): number {
+function boundedAggregate(value: unknown) {
 	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES) {
 		throw new RangeError('The AUP4 native plug-in-state aggregate byte count is invalid.')

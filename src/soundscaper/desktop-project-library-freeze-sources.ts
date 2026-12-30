@@ -72,11 +72,11 @@ function indexFreezeSources(project: SoundscaperProject, bodies?: readonly Reado
 	return { byId, aliases };
 }
 
-function sameGeometry(left: DesktopFreezeSource, right: DesktopFreezeSource): boolean {
+function sameGeometry(left: DesktopFreezeSource, right: DesktopFreezeSource) {
 	return left.frameCount === right.frameCount && left.channelCount === right.channelCount
 		&& left.chunkFrames === right.chunkFrames && left.sampleRate === right.sampleRate;
 }
 
-function ambiguous(body: Readonly<SoundscaperDesktopBody>): Error {
+function ambiguous(body: Readonly<SoundscaperDesktopBody>) {
 	return new Error(`Freeze source ${body.sourceId} is missing or ambiguous.`);
 }

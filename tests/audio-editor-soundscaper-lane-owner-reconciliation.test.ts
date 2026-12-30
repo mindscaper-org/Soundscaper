@@ -51,7 +51,7 @@ void test('reopened clip rename with Master automation skips unrelated lane owne
 	const setAdd = Set.prototype.add;
 	let unrelatedRouteCopies = 0;
 	let validationOwnerEntries = 0;
-	const recordOwner = (id: unknown): void => {
+	const recordOwner = (id: unknown) => {
 		if (typeof id === 'string' && ownerIds.has(id) && new Error().stack?.includes('at validateAutomationLanes')) validationOwnerEntries += 1;
 	};
 	const indexedMap = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, owner: unknown) {

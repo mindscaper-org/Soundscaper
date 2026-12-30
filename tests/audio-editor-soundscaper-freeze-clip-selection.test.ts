@@ -179,7 +179,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 	assert.equal(malformedLaneManifest.requirements.filter(entry => entry.disposition === 'bypass').length, entries.length);
 });
 
-function watchId<Value extends object>(record: Value, onRead: () => void): Value {
+function watchId<Value extends object>(record: Value, onRead: () => void) {
 	return new Proxy(record, { getOwnPropertyDescriptor(target, key) {
 		if (key === 'id') onRead();
 		return Reflect.getOwnPropertyDescriptor(target, key);

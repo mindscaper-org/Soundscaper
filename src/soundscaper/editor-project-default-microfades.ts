@@ -98,7 +98,7 @@ function preservesLoopClosingWindow(before: AudioClip, after: AudioClip, frames:
 		: before.sourceStartFrame + oldOffset === after.sourceStartFrame + newOffset;
 }
 
-function comparableLoopEdges(before: AudioClip, after: AudioClip): boolean {
+function comparableLoopEdges(before: AudioClip, after: AudioClip) {
 	return clipCanLoop(before) && clipCanLoop(after) && before.sourceId === after.sourceId && before.reversed === after.reversed
 		&& before.timelineStartFrame === after.timelineStartFrame && before.durationFrames === after.durationFrames
 		&& before.speedRatio === 1 && after.speedRatio === 1 && before.pitchCents === 0 && after.pitchCents === 0

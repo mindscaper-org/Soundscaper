@@ -110,7 +110,7 @@ function audioSource(id: string, storageKey: string, pcm: Float32Array) {
 		contentSha256: fixtureSha256(packet) });
 }
 
-async function assertStoredPcm(store: Store, source: AudioSource, expected: Float32Array): Promise<void> {
+async function assertStoredPcm(store: Store, source: AudioSource, expected: Float32Array) {
 	const pcm: number[] = [];
 	for await (const chunk of store.readSourceChunks(source.storageKey)) {
 		assert.ok(chunk.channels[0]);

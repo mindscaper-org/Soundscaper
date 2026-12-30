@@ -386,7 +386,7 @@ function insertRevision(
 	`).run(project.projectId, project.projectRevision, media.id);
 }
 
-function installMetadata(database: DatabaseSync, value: ReturnType<typeof metadata>): void {
+function installMetadata(database: DatabaseSync, value: ReturnType<typeof metadata>) {
 	const json = JSON.stringify(value);
 	database.prepare(`
 		UPDATE library_metadata SET revision = ?, json = ?, digest = ?, published_at_ms = 0
@@ -437,7 +437,7 @@ function insertCompletedJournal(
 	);
 }
 
-async function writeManagedFile(root: string, relativeFile: string): Promise<void> {
+async function writeManagedFile(root: string, relativeFile: string) {
 	const path = join(root, ...relativeFile.split('/'));
 	await ensureTestFileParent(path);
 	await writeFile(path, Uint8Array.of(1));

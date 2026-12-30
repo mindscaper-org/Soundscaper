@@ -80,7 +80,7 @@ export function applySoundscaperMixerSurfaceCommand(
 	return restoreRemovedMixerGroupRoutes(project.mixer, retainedGraph, widths, masterChannels);
 }
 
-function sameTrackRoutes(before: readonly MixerEdgeV21[], after: readonly MixerEdgeV21[], trackId: string): boolean {
+function sameTrackRoutes(before: readonly MixerEdgeV21[], after: readonly MixerEdgeV21[], trackId: string) {
 	if (before.length !== after.length) return false;
 	const existing = new Map<string, MixerEdgeV21>();
 	for (const edge of before) {

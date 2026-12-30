@@ -130,7 +130,7 @@ test('reauthorizing unjournaled delivery attempts reads no saved plan or report 
 	assert.equal(await service.revokeRoot(grantId), true);
 
 	const bytes = { candidates: 0, liveAttempts: 0 };
-	const payloadBytes = (row: Record<string, unknown> | undefined): number =>
+	const payloadBytes = (row: Record<string, unknown> | undefined) =>
 		[row?.description_json, row?.report_json, row?.result_json, row?.batch_member_json]
 			.reduce<number>((total, value) => typeof value === 'string' ? total + Buffer.byteLength(value) : total, 0);
 	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;

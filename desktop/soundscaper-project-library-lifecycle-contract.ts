@@ -133,7 +133,7 @@ export function validateSoundscaperDesktopProjectLibraryDuplicateReadRequest(val
 	});
 }
 
-function duplicateOperationId(value: unknown): string {
+function duplicateOperationId(value: unknown) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) {
 		throw new TypeError('Soundscaper desktop baseline duplicate operation id is invalid');
 	}
@@ -206,7 +206,7 @@ function boundedTitle(value: unknown): string {
 	return value;
 }
 
-function canonicalTimestamp(value: unknown): string {
+function canonicalTimestamp(value: unknown) {
 	if (typeof value !== 'string') throw new TypeError('Soundscaper desktop baseline project timestamp is invalid');
 	const time = Date.parse(value);
 	if (!Number.isFinite(time) || new Date(time).toISOString() !== value) {
@@ -215,14 +215,14 @@ function canonicalTimestamp(value: unknown): string {
 	return value;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function digest(value: unknown, label: string): string {
+function digest(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} digest is invalid`);
 	}

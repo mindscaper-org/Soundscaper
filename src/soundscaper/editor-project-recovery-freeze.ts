@@ -39,7 +39,7 @@ export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks
 	const independent = new Set(freezes.map(({ id }) => id)).size === freezes.length;
 	restoreRange(0, freezes.length);
 
-	function restoreRange(start: number, end: number): void {
+	function restoreRange(start: number, end: number) {
 		if (!independent || end - start <= 4) {
 			for (let index = start; index < end; index += 1) admit(index, index + 1, true);
 			return;
@@ -145,7 +145,7 @@ export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, avail
 	} catch { return null; }
 }
 
-function recoverFreezeStart(saved: RuntimeClipProject, clips: readonly DataRecord[]): number {
+function recoverFreezeStart(saved: RuntimeClipProject, clips: readonly DataRecord[]) {
 	const projected = resolveRuntimeProjectProjection({ sampleRate: saved.sampleRate, tempoMap: saved.tempoMap, clips });
 	return projected.clips.reduce((earliest, clip) => Math.min(earliest, clip.timelineStartFrame), Number.POSITIVE_INFINITY);
 }

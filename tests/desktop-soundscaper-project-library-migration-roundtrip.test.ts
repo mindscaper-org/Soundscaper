@@ -227,7 +227,7 @@ test('a newly read-only temporary destination keeps the current catalog availabl
 	}
 });
 
-function start(appDataPath: string, instanceId: string): Promise<SoundscaperDesktopProjectLibraryMain> {
+function start(appDataPath: string, instanceId: string) {
 	return SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath,
 		owner: { product: 'soundscaper', processId: 931, instanceId },

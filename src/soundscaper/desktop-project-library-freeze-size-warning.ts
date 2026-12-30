@@ -37,17 +37,17 @@ export class SoundscaperDesktopFreezeSizeAdmission {
 		const previous = this.#accepted.get(projectId);
 		let admitted = previous && previous.entryId === nativeEntryId && !captured.confirmFileSizeWarning
 			? previous.byteLength : threshold;
-		const assertCurrent = (): void => {
+		const assertCurrent = () => {
 			assertSoundscaperDesktopMediaPublicationCurrent(captured);
 			if (generation !== this.#generation) throw new Error('The desktop media confirmation owner changed.');
 		};
-		const assertCurrentEntry = (entryId: string): void => {
+		const assertCurrentEntry = (entryId: string) => {
 			assertCurrent();
 			if (nativeEntryId !== undefined && nativeEntryId !== entryId) {
 				throw new Error('The desktop media approval belongs to a different project entry.');
 			}
 		};
-		const remember = (entryId: string): void => {
+		const remember = (entryId: string) => {
 			if (admitted <= threshold) return;
 			const current = this.#accepted.get(projectId);
 			const byteLength = current?.entryId === entryId ? Math.max(current.byteLength, admitted) : admitted;

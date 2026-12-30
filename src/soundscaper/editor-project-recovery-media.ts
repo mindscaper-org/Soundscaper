@@ -69,12 +69,12 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 	note: (path: string, reason: string) => void, hasVerifiedAudio: (id: string) => boolean, verifiedVideoOriginals?: ReadonlySet<string>,
 ): void {
 	if (sources.length > 1 && attempt('sources', draft => { draft.sources = sources; }, false, false)) return;
-	const append = (path: string, additions: readonly unknown[], reportFailure: boolean): boolean => attempt(path, draft => {
+	const append = (path: string, additions: readonly unknown[], reportFailure: boolean) => attempt(path, draft => {
 		draft.sources = [...draft.sources as readonly unknown[], ...additions];
 	}, false, reportFailure);
 	restoreRange(0, sources.length, false);
 
-	function restoreRange(start: number, end: number, tryBatch = true): void {
+	function restoreRange(start: number, end: number, tryBatch = true) {
 		if (end - start <= 8) {
 			for (let index = start; index < end; index += 1) restoreSource(index);
 			return;
@@ -244,7 +244,7 @@ async function isConfirmedPcmDependencyDamage(store: Pick<MediaReadStore, 'getSo
 	return false;
 }
 
-function sampleBlockExceedsPool(source: Record<string, unknown>, pool: Record<string, unknown>): boolean {
+function sampleBlockExceedsPool(source: Record<string, unknown>, pool: Record<string, unknown>) {
 	const sourceFrames = source.frameCount ?? source.frameLength;
 	const poolFrames = pool.frameCount ?? pool.frameLength;
 	const channels = source.sampleBlockChannels;
@@ -301,7 +301,7 @@ function createRecoveryPcmDigest() {
 	};
 }
 
-function isConfirmedMediaDamage(error: unknown): boolean {
+function isConfirmedMediaDamage(error: unknown) {
 	if (isSoundscaperRecoveryBlockedFailure(error)) return false;
 	if (error instanceof PcmStorageCorruptionError) return true;
 	if (error instanceof LinkedOriginalContentUnavailableError) return true;

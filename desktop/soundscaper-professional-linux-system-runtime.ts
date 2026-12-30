@@ -276,7 +276,7 @@ async function readArtifactDigest(handle: FileHandle, byteLength: number, label:
 	return { byteLength: bytesRead, sha256: digest.digest('hex') };
 }
 
-async function rootOwnedPath(path: string, label: string): Promise<void> {
+async function rootOwnedPath(path: string, label: string) {
 	const root = parse(path).root;
 	for (let current = dirname(path); ; current = dirname(current)) {
 		const metadata = await lstat(current);
@@ -332,7 +332,7 @@ function commandText(
 	command: string,
 	args: string[],
 	label: string,
-): string {
+) {
 	const result = run(command, args, {
 		encoding: 'utf8', shell: false, maxBuffer: MAXIMUM_COMMAND_OUTPUT_BYTES, timeout: 10_000,
 		env: { LANG: 'C', LC_ALL: 'C', PATH: '', HOME: '/nonexistent' },
@@ -385,13 +385,13 @@ function linuxTarget(value: unknown): SoundscaperProfessionalLinuxTarget {
 	return value;
 }
 
-function safeInteger(value: bigint, label: string): number {
+function safeInteger(value: bigint, label: string) {
 	const number = Number(value);
 	if (!Number.isSafeInteger(number) || number < 0) throw new Error(`The ${label} is unbounded.`);
 	return number;
 }
 
-function sameArtifact(left: ArtifactDescriptor, right: ArtifactDescriptor): boolean {
+function sameArtifact(left: ArtifactDescriptor, right: ArtifactDescriptor) {
 	return left.path === right.path && left.byteLength === right.byteLength
 		&& left.sha256 === right.sha256 && left.identity.dev === right.identity.dev
 		&& left.identity.ino === right.identity.ino;
@@ -431,7 +431,7 @@ function uniqueArtifacts(values: readonly ArtifactDescriptor[]): ArtifactDescrip
 	return [...output.values()];
 }
 
-function sha256(value: Uint8Array): string { return createHash('sha256').update(value).digest('hex'); }
+function sha256(value: Uint8Array) { return createHash('sha256').update(value).digest('hex'); }
 function deepFreeze<T>(value: T): T {
 	if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
 	for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);

@@ -29,7 +29,7 @@ const NAMED_MACRO_RUN = { type: 'macro/run', name: 'Restoration' } as unknown;
  * whole sequence of commits, so the bounded stack shifting underneath it while
  * the macro runs cannot make it name a different entry.
  */
-function macroDepth(history: SoundscaperProjectHistory): number {
+function macroDepth(history: SoundscaperProjectHistory) {
 	const value = history as Readonly<{ dropped?: unknown }>;
 	return (typeof value.dropped === 'number' ? value.dropped : 0) + history.undoStack.length;
 }
@@ -38,7 +38,7 @@ function trackNames(history: SoundscaperProjectHistory): readonly string[] {
 	return history.present.tracks.map(({ name }) => name);
 }
 
-function commit(history: SoundscaperProjectHistory, name: string): SoundscaperProjectHistory {
+function commit(history: SoundscaperProjectHistory, name: string) {
 	return executeSoundscaperProjectCommand(
 		history,
 		createAddTrackCommand(createAudioTrack({ id: name, name, clipIds: [] })),

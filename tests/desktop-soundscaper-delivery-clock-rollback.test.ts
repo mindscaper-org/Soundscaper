@@ -196,7 +196,7 @@ function createFixture(context: test.TestContext, path = ':memory:', initialNow 
 	return { database, lease, roots, repository, description, setNow: (value: number) => { now = value; } };
 }
 
-function assertTimestamp(database: DatabaseSync, jobId: string, updated: number): void {
+function assertTimestamp(database: DatabaseSync, jobId: string, updated: number) {
 	const row = database.prepare('SELECT created_at_ms, updated_at_ms FROM delivery_queue WHERE job_id = ?')
 		.get(jobId) as Readonly<{ created_at_ms: number; updated_at_ms: number }>;
 	assert.equal(row.created_at_ms, 1_000);

@@ -80,7 +80,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 		try { return await operation; } finally { active.delete(cancellation); }
 	};
 	return Object.freeze({ applyToFiles,
-		cancel: (): void => { for (const cancellation of active.keys()) cancellation.abort(new DOMException('Batch cancelled.', 'AbortError')); },
-		drain: async (): Promise<void> => { await Promise.allSettled(active.values()); },
+		cancel: () => { for (const cancellation of active.keys()) cancellation.abort(new DOMException('Batch cancelled.', 'AbortError')); },
+		drain: async () => { await Promise.allSettled(active.values()); },
 	});
 }

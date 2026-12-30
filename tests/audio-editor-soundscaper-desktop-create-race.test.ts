@@ -224,7 +224,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 		return JSON.parse(bundle.document) as unknown;
 	}
 
-	async function publishNative(project: ReturnType<typeof createSoundscaperProject>, publicationId: string): Promise<void> {
+	async function publishNative(project: ReturnType<typeof createSoundscaperProject>, publicationId: string) {
 		const { metadataRevision } = await competingSession.listProjects();
 		await competingSession.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision,
 			expectedProject: null, project, bodies: [] });

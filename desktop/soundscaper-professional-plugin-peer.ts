@@ -450,16 +450,16 @@ function admittedFormat(formats: readonly string[], value: HelperPluginFormat) {
 	if (!formats.includes(value)) throw new Error(`The isolated professional peer does not admit ${value}.`);
 }
 
-function opaqueWindowCapability(value: unknown): string {
+function opaqueWindowCapability(value: unknown) {
 	if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value)) {
 		throw new TypeError('A bounded opaque vendor-window capability is required.');
 	}
 	return value;
 }
 
-function parameterIndex(value: number): number { return boundedProfessionalPeerInteger(value, 4_095); }
+function parameterIndex(value: number) { return boundedProfessionalPeerInteger(value, 4_095); }
 
-function normalizedParameterValue(value: number): number {
+function normalizedParameterValue(value: number) {
 	if (!Number.isFinite(value) || value < 0 || value > 1) {
 		throw new RangeError('A normalized plug-in parameter value is required.');
 	}

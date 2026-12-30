@@ -495,7 +495,7 @@ function productionDuplicate(value: unknown): Readonly<{
 
 const DUPLICATE_ID_ENCODER = new TextEncoder();
 
-function duplicateIdentity(kind: 'lane' | 'point', sourceId: string, targetTrackId: string): string {
+function duplicateIdentity(kind: 'lane' | 'point', sourceId: string, targetTrackId: string) {
 	return `${kind}-${bytesToHex(sha256(DUPLICATE_ID_ENCODER.encode(
 		`soundscaper-v1-track-duplicate\u0000${sourceId}\u0000${targetTrackId}`,
 	)))}`;

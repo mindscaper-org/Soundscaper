@@ -162,6 +162,6 @@ function frozenProject(digest: string) {
 	});
 }
 
-function sha256(value: string | Uint8Array): string {
+function sha256(value: string | Uint8Array) {
 	return fixtureSha256(value);
 }

@@ -334,7 +334,7 @@ export function restoreVerifiedRecoveryVideoSourceFields(source: Record<string, 
 	source.timingAsset = repaired;
 }
 
-async function readLegacyVideoBody(blob: Blob): Promise<void> {
+async function readLegacyVideoBody(blob: Blob) {
 	for (let start = 0; start < blob.size; start += MEDIA_CONTENT_DIGEST_CHUNK_BYTES) {
 		const end = Math.min(blob.size, start + MEDIA_CONTENT_DIGEST_CHUNK_BYTES);
 		if ((await blob.slice(start, end).arrayBuffer()).byteLength !== end - start) {

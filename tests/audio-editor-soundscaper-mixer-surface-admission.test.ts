@@ -49,7 +49,7 @@ function project() {
 	});
 }
 
-function assertRejectedBusField(field: string, value: unknown): void {
+function assertRejectedBusField(field: string, value: unknown) {
 	const original = project();
 	const before = JSON.stringify(original);
 	assert.throws(() => applySoundscaperProjectCommand(original, {
@@ -101,7 +101,7 @@ void test('reapplying a send level preserves the graph and project revision', ()
 	assert.equal(changed.mixer.edges.find(edge => edge.kind === 'send')?.level, 0.5);
 });
 
-function assertRejectedSendLevel(level: unknown): void {
+function assertRejectedSendLevel(level: unknown) {
 	const original = applySoundscaperProjectCommand(project(), {
 		type: 'mixer/bus-add', busType: 'send', bus: { id: 'reverb', name: 'Reverb' },
 	} as never);

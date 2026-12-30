@@ -159,7 +159,7 @@ function nativeRequirement({ instanceId, format }: SoundscaperNativePluginState)
 	})
 }
 
-function nativeStates(project: DataRecord): readonly SoundscaperNativePluginState[] {
+function nativeStates(project: DataRecord) {
 	return Array.isArray(project.nativePluginStates)
 		? project.nativePluginStates as readonly SoundscaperNativePluginState[]
 		: Object.freeze([])

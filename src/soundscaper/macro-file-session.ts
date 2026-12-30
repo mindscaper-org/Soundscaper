@@ -53,7 +53,7 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 		}
 		return failures;
 	};
-	const dispose = async (): Promise<void> => {
+	const dispose = async () => {
 		const failures = await retire();
 		if (failures.length) {
 			throw aggregateScapeErrors(failures[0], failures.slice(1), TEMPORARY_SESSION_CLOSE_FAILURE);

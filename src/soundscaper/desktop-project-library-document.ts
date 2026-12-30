@@ -10,7 +10,7 @@ export function serializeSoundscaperDesktopProject(project: SoundscaperProject):
 		? serializeScapeProjectDocument(project) : JSON.stringify(project);
 }
 
-function hasOpaqueBinary(value: unknown): boolean {
+function hasOpaqueBinary(value: unknown) {
 	if (value instanceof Uint8Array || value instanceof ArrayBuffer) return true;
 	if (!value || typeof value !== 'object') return false;
 	return (Array.isArray(value) ? value : Object.values(value)).some(hasOpaqueBinary);

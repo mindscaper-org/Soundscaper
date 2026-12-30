@@ -224,6 +224,6 @@ export function admitSoundscaperDeliveryBatchPlan(
 	return Object.freeze({ batchId, member: member as unknown as Readonly<Record<string, unknown>> });
 }
 
-function canonical(value: unknown): string {
+function canonical(value: unknown) {
 	return fingerprintSoundscaperDeliveryPlanV1(value).canonical;
 }

@@ -106,7 +106,7 @@ export function snapshotSoundscaperDesktopPublicationProject(value: unknown) {
 	return Object.freeze({ document, project: validateSoundscaperDesktopCurrentProject(parseScapeProjectDocument(document)) });
 }
 
-function freezePublicationProject(value: unknown): void {
+function freezePublicationProject(value: unknown) {
 	if (!isObjectValue(value)) return;
 	// The decoder owns the detached tree. Expose binary leaves only through copies.
 	if (Array.isArray(value)) {
@@ -118,7 +118,7 @@ function freezePublicationProject(value: unknown): void {
 	Object.freeze(value);
 }
 
-function freezePublicationChild(parent: object, key: string, value: unknown): void {
+function freezePublicationChild(parent: object, key: string, value: unknown) {
 	if (value instanceof Uint8Array || value instanceof ArrayBuffer) definePublishedBinaryProperty(parent, key, value);
 	else freezePublicationProject(value);
 }
@@ -349,7 +349,7 @@ function validateExpectedProject(
 	});
 }
 
-function publicationId(value: unknown): string {
+function publicationId(value: unknown) {
 	if (typeof value !== 'string' || !PUBLICATION_ID.test(value)) {
 		throw new TypeError('Soundscaper desktop baseline publication id is invalid');
 	}
@@ -410,14 +410,14 @@ function snapshotClosedRecord<const Field extends string>(
 	return result;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function checkedAdd(left: number, right: number, label: string): number {
+function checkedAdd(left: number, right: number, label: string) {
 	if (left > Number.MAX_SAFE_INTEGER - right) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} exceeds the safe integer range`);
 	}

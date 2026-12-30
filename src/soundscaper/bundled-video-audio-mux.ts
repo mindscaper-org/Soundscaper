@@ -246,7 +246,7 @@ function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledV
 	const videoDuration = wideVideo ? Number(view.getBigUint64(tkhdDurationOffset(videoHeader))) : view.getUint32(tkhdDurationOffset(videoHeader));
 	writeDuration(tkhdDurationOffset(audioHeader), duration, view.getUint8(audioHeader.start) === 1);
 	writeDuration(movieTimescaleOffset + 4, Math.max(videoDuration, duration), view.getUint8(movieHeader.start) === 1);
-	function writeDuration(offset: number, value: number, wide: boolean): void {
+	function writeDuration(offset: number, value: number, wide: boolean) {
 		if (!Number.isSafeInteger(value) || (!wide && value > 0xffff_ffff)) throw new Error('Video duration exceeds its container field.');
 		if (wide) view.setBigUint64(offset, BigInt(value));
 		else view.setUint32(offset, value);

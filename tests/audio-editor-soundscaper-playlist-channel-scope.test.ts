@@ -95,7 +95,7 @@ for (const replacementChannels of [1, 2] as const) {
 		assert.deepEqual(result.clips.find(clip => clip.id === recalled.id), recalled);
 		assert.ok(!result.clips.some(clip => clip.id === active.id));
 		assert.equal(readTrackPlaylists(result)[0]?.activeId, 'alternative');
-		const channelMap = (edgeId: string): readonly number[] | undefined => result.mixer.edges.find(edge => edge.id === edgeId)?.channelMap;
+		const channelMap = (edgeId: string) => result.mixer.edges.find(edge => edge.id === edgeId)?.channelMap;
 		const voiceRoute = opening.mixer.edges.find(edge => edge.kind === 'assignment' && edge.source.kind === 'track' && edge.source.id === voice.id);
 		assert.ok(voiceRoute);
 		assert.deepEqual(voiceRoute.destination, { kind: 'mixer-node', id: groupIds[0] });

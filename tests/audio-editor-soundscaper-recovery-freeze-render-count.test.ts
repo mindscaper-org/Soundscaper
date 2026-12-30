@@ -172,7 +172,7 @@ for (const damage of ['unrelated-metadata', 'missing-render-count', 'missing-cap
 	});
 }
 
-function digest(pcm: Float32Array): string {
+function digest(pcm: Float32Array) {
 	const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 	packet.setUint32(0, pcm.length, true);
 	for (const [index, sample] of pcm.entries()) packet.setFloat32(4 + index * 4, sample, true);

@@ -91,13 +91,13 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 	const invoke = options.invoke as (channel: string, value?: unknown) => Promise<unknown>;
 	const local = createSoundscaperDesktopProjectLibraryHandshake();
 	const publications = new Map<string, PreloadPublication>();
-	const forgetPublication = (publicationId: string, publication: PreloadPublication | undefined): void => {
+	const forgetPublication = (publicationId: string, publication: PreloadPublication | undefined) => {
 		// A delayed reply may belong to a retired upload whose ID has since been reused.
 		if (publication && publications.get(publicationId) === publication) publications.delete(publicationId);
 	};
 	let state: SoundscaperDesktopProjectLibraryMainPreloadHandshakeState = 'pending';
 	let connection: Promise<Readonly<SoundscaperDesktopProjectLibraryHandshake>> | null = null;
-	const assertOperational = (): void => {
+	const assertOperational = () => {
 		if (state === 'pending') {
 			throw new Error('Soundscaper desktop baseline preload handshake is required before operational IPC');
 		}

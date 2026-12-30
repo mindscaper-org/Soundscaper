@@ -208,6 +208,6 @@ function identityFor(details: Readonly<{ dev: bigint; ino: bigint }>): Soundscap
 	});
 }
 
-function hasCode(error: unknown, code: string): boolean {
+function hasCode(error: unknown, code: string) {
 	return Boolean(error && typeof error === 'object' && 'code' in error && error.code === code);
 }

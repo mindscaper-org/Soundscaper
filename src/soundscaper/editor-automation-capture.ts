@@ -85,6 +85,6 @@ export function appendAutomationCaptureSample(
 	samples.push(identifyCaptureSample(sample));
 }
 
-function identifyCaptureSample(sample: CaptureSampleInput, id?: string): AutomationWriteCaptureSampleV21 {
+function identifyCaptureSample(sample: CaptureSampleInput, id?: string) {
 	return 'id' in sample ? sample : Object.freeze({ ...sample, id: id ?? createStableId('automation-capture') });
 }

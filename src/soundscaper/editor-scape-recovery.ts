@@ -73,7 +73,7 @@ export async function recoverSoundscaperScape<Result>(
 	consume: (input: ScapeProjectInput, overrides: Readonly<RecoveredArchiveOptions>) => Promise<Result>,
 ): Promise<(Result & { readonly recoveryChanges: readonly ProjectRecoveryChange[] }) | null> {
 	const signal = options.signal;
-	const assertCurrent = (): void => {
+	const assertCurrent = () => {
 		throwIfScapeAborted(signal);
 		options.assertCurrent?.();
 	};
@@ -115,7 +115,7 @@ export async function recoverSoundscaperScape<Result>(
 			if (!entry?.getData) throw new Error('The recovery archive contains an unreadable entry.');
 			const digest = createDigest();
 			let size = 0, budgetFailure = false;
-			const bounded = <Args extends unknown[]>(consume: (...args: Args) => void) => (...args: Args): void => {
+			const bounded = <Args extends unknown[]>(consume: (...args: Args) => void) => (...args: Args) => {
 				try { consume(...args); } catch (error) { budgetFailure = true; throw error; }
 			};
 			const consumeBytes = bounded((length: number, label: string) => {
@@ -223,7 +223,7 @@ export async function recoverSoundscaperScape<Result>(
 			const descriptor = verifiedAssets.get(id);
 			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
-		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
+		const hasVerifiedAudioOriginal = (id: string) => verifiedAudioDigest(id) !== null;
 		const speech = ttsSourceDigests?.prepare(available, verifiedAudioDigest);
 		// A verified offline descriptor retains edit geometry without proving PCM custody.
 		const retainableSourceIds = new Set([...available, ...verifiedOfflineSourceIds]);
@@ -333,11 +333,11 @@ function authoredFallbackSourceIds(project: Readonly<Record<string, unknown>>): 
 	return sourceIds;
 }
 
-function verifyExtensionBody(body: InvalidExtensionBody | undefined): void {
+function verifyExtensionBody(body: InvalidExtensionBody | undefined) {
 	if (body) verifyScapeExtractedAsset(body.asset, body.digest, body.size, body.asset.entry);
 }
 
-function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>> | undefined, body: Uint8Array | null): boolean {
+function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>> | undefined, body: Uint8Array | null) {
 	if (!source || !body) return false;
 	const expected = externalMediaForSource(source);
 	const actual = normalizeExternalMedia(JSON.parse(externalDescriptorDecoder.decode(body)) as unknown);

@@ -394,7 +394,7 @@ export function validateSoundscaperDesktopProjectId(value: unknown): string {
 }
 
 /** The document number the connecting revision's prerequisite declares. */
-function desktopProjectSchemaVersion(profile: EditorProjectRuntimeProfile): number {
+function desktopProjectSchemaVersion(profile: EditorProjectRuntimeProfile) {
 	return editorProjectRuntimeProfilePrerequisiteDefinition(
 		editorProjectRuntimeProfileDefinition(profile).prerequisite,
 	).desktopProjectSchemaVersion;
@@ -463,13 +463,13 @@ function bodyDescriptor(value: unknown): Readonly<SoundscaperDesktopBody> {
 	});
 }
 
-function sameFreezeBody(body: SoundscaperDesktopBody, expected: SoundscaperDesktopBody | undefined): boolean {
+function sameFreezeBody(body: SoundscaperDesktopBody, expected: SoundscaperDesktopBody | undefined) {
 	return expected !== undefined && body.bindingId === expected.bindingId && body.sha256 === expected.sha256
 		&& body.byteLength === expected.byteLength && body.sourceId === expected.sourceId && body.storageKey === expected.storageKey
 		&& body.kind === expected.kind && body.encoding === expected.encoding && body.mimeType === expected.mimeType;
 }
 
-function freezeBindingId(sourceId: string, storageKey: string, byteLength: number, contentSha256: string): string {
+function freezeBindingId(sourceId: string, storageKey: string, byteLength: number, contentSha256: string) {
 	return `f${digestBytes(new TextEncoder().encode(JSON.stringify([
 		SOUNDSCAPER_DESKTOP_FREEZE_ENCODING, sourceId, storageKey, byteLength, contentSha256,
 	])))}`;
@@ -481,7 +481,7 @@ function legacyFreezeBindingId(
 	storageKey: string,
 	revision: number,
 	projectSha256: string,
-): string {
+) {
 	return `f${digestBytes(new TextEncoder().encode(JSON.stringify([
 		SOUNDSCAPER_DESKTOP_FREEZE_ENCODING, projectId, revision, projectSha256,
 		JSON.stringify([sourceId, storageKey]),
@@ -516,7 +516,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 	return value.map((_, index) => ownData(value, String(index), name));
 }
 
-function exactTuple(value: unknown, expected: readonly unknown[], name: string): void {
+function exactTuple(value: unknown, expected: readonly unknown[], name: string) {
 	const actual = denseArray(value, name, expected.length);
 	if (actual.length !== expected.length || actual.some((item, index) => item !== expected[index])) {
 		throw new TypeError(`${name} changed.`);
@@ -530,17 +530,17 @@ function identity(value: unknown, label: string): string {
 	return value;
 }
 
-function digest(value: unknown, label: string): string {
+function digest(value: unknown, label: string) {
 	if (typeof value !== 'string' || !DIGEST.test(value)) throw new TypeError(`The ${label} digest is invalid.`);
 	return value;
 }
 
-function digestBytes(value: Uint8Array): string { return bytesToHex(sha256(value)); }
-function nonNegative(value: unknown, label: string): number {
+function digestBytes(value: Uint8Array) { return bytesToHex(sha256(value)); }
+function nonNegative(value: unknown, label: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) throw new RangeError(`${label} is invalid.`);
 	return value;
 }
-function positive(value: unknown, label: string): number {
+function positive(value: unknown, label: string) {
 	const result = nonNegative(value, label);
 	if (result === 0) throw new RangeError(`${label} is invalid.`);
 	return result;

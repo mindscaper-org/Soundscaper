@@ -484,7 +484,7 @@ async function publishDirectly(
 	session: SoundscaperSession,
 	project: SoundscaperProject,
 	publicationId: string,
-): Promise<void> {
+) {
 	const current = await session.readProjectBundle(project.id);
 	await session.beginPublication({
 		publicationId,
@@ -504,7 +504,7 @@ function isIndeterminateReply(
 	operation: SoundscaperDesktopProjectLibraryIndeterminateError['operation'],
 	projectId: string,
 	reason: RegExp,
-): boolean {
+) {
 	return error instanceof SoundscaperDesktopProjectLibraryIndeterminateError
 		&& error.operation === operation && error.projectId === projectId
 		&& error.cause instanceof AggregateError && error.cause.errors[0] === LOST_REPLY
@@ -535,7 +535,7 @@ async function readPcmChunks(store: ReturnType<typeof createSoundscaperProjectSt
 	return chunks;
 }
 
-function persistentStorage(): StorageManager {
+function persistentStorage() {
 	return {
 		estimate: async () => ({ usage: 0, quota: 1024 * 1024 * 1024 }),
 		persisted: async () => true,

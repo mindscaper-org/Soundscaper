@@ -66,7 +66,7 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	const some = Array.prototype.some;
 	let inspectedTracks = 0;
 	Array.prototype.some = function <Value>(this: Value[],
-		predicate: (value: Value, index: number, array: Value[]) => unknown, thisArg?: unknown): boolean {
+		predicate: (value: Value, index: number, array: Value[]) => unknown, thisArg?: unknown) {
 		if (this.length !== opening.tracks.length || !new Error().stack?.includes('at reconcileAutoDuckControlRoutes')) {
 			return some.call(this, predicate, thisArg);
 		}

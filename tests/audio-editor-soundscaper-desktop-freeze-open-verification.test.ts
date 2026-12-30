@@ -110,7 +110,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	let stopAtRead: (() => void) | undefined;
 	let cleanupError: Error | undefined;
 	let closedCursors = 0;
-	function observeCursorClose(): void {
+	function observeCursorClose() {
 		closedCursors += 1;
 		if (cleanupError) throw cleanupError;
 	}

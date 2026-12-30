@@ -238,7 +238,7 @@ test('main sessions reuse unchanged project summaries and refresh from externall
 	writeRow.run(json, sha256(json));
 	const format = Date.prototype.toISOString;
 	let formattedDates = 0;
-	context.mock.method(Date.prototype, 'toISOString', function formatCatalogDate(this: Date): string {
+	context.mock.method(Date.prototype, 'toISOString', function formatCatalogDate(this: Date) {
 		const time = this.getTime();
 		if (time >= 0 && time < metadata.projects.length) formattedDates += 1;
 		return format.call(this);
@@ -542,6 +542,6 @@ function catalogMetadata(projectCount = 32): SoundscaperDesktopLibraryMetadata {
 	};
 }
 
-function sha256(json: string): string {
+function sha256(json: string) {
 	return fixtureSha256(json);
 }

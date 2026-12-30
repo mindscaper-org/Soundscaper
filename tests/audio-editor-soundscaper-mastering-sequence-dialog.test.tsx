@@ -92,7 +92,7 @@ function buttonWithText(root: ReactTestElement, text: string): ReactTestElement 
 	return button;
 }
 
-async function click(button: ReactTestElement): Promise<void> {
+async function click(button: ReactTestElement) {
 	await act(async () => {
 		void reactProps(button).onClick({});
 		await Promise.resolve();

@@ -504,7 +504,7 @@ function decodeRoot(row: Record<string, unknown>): SoundscaperDeliveryRoot {
 	});
 }
 
-function fileName(value: unknown): string {
+function fileName(value: unknown) {
 	if (typeof value !== 'string' || value !== basename(value) || value === '.' || value === '..'
 		|| /[\0-\x1f/\\]/u.test(value) || new TextEncoder().encode(value).byteLength > 220) {
 		throw new TypeError('A Soundscaper delivery file name must be one bounded safe leaf name.');
@@ -512,21 +512,21 @@ function fileName(value: unknown): string {
 	return value;
 }
 
-function id(value: unknown, label: string): string {
+function id(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) {
 		throw new TypeError(`A Soundscaper delivery ${label} id is invalid.`);
 	}
 	return value;
 }
 
-function byteLength(value: unknown, label: string): number {
+function byteLength(value: unknown, label: string) {
 	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`The Soundscaper delivery ${label} is invalid.`);
 	}
 	return Number(value);
 }
 
-function validateWriteDeclaration(declaration: SoundscaperDeliveryWriteDeclaration): void {
+function validateWriteDeclaration(declaration: SoundscaperDeliveryWriteDeclaration) {
 	const exact = declaration.size !== undefined;
 	byteLength(exact ? declaration.size : declaration.maximumSize, exact ? 'declared size' : 'maximum size');
 	const prefix = declaration.finalPrefixByteLength ?? 0;
@@ -536,7 +536,7 @@ function validateWriteDeclaration(declaration: SoundscaperDeliveryWriteDeclarati
 	if (prefix && !exact) throw new Error('A Soundscaper delivery final prefix requires an exact-size write.');
 }
 
-function hasCode(error: unknown, code: string): boolean {
+function hasCode(error: unknown, code: string) {
 	return Boolean(error && typeof error === 'object' && 'code' in error && error.code === code);
 }
 

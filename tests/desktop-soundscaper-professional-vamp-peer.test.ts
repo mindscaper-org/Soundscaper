@@ -160,7 +160,7 @@ test('a failed Vamp Open retires its child and preserves the refusal when Close 
 	}
 });
 
-function assertVampOpenRefusal(error: unknown): void {
+function assertVampOpenRefusal(error: unknown) {
 	assert.ok(error instanceof Error && 'code' in error);
 	assert.equal(error.code, 'analyzer-not-found');
 	assert.equal(error.message, 'Fixture analyzer was not found.');

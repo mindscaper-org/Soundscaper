@@ -190,7 +190,7 @@ function descriptorFor(
 	})
 }
 
-function stateBodyId(value: unknown): string {
+function stateBodyId(value: unknown) {
 	if (typeof value !== 'string' || !value.startsWith('native-plugin-state:')) {
 		throw new TypeError('A native plug-in state body ID is required.')
 	}
@@ -198,14 +198,14 @@ function stateBodyId(value: unknown): string {
 	return `native-plugin-state:${sha256}`
 }
 
-function digest(value: unknown): string {
+function digest(value: unknown) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) {
 		throw new TypeError('A native plug-in state body SHA-256 is invalid.')
 	}
 	return value
 }
 
-function timestamp(value: unknown): number {
+function timestamp(value: unknown) {
 	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError('A native plug-in state timestamp must be a non-negative safe integer.')
 	}

@@ -94,7 +94,7 @@ export function resolveSoundscaperSelectedTrackWidths(
 	return resolveTerminalChannelWidths({ tracks, clips: mappedClips, sources: mappedSources }, masterChannels).tracks;
 }
 
-function needsSourceWidth(edge: MixerEdgeV21): boolean {
+function needsSourceWidth(edge: MixerEdgeV21) {
 	return edge.enabled && edge.channelMap.some(channel => channel > 0);
 }
 
@@ -116,7 +116,7 @@ export function restateSoundscaperMixerChannelMap(edge: MixerEdgeV21, previous: 
 	return sameChannelMap(edge.channelMap, channelMap) ? edge : { ...edge, channelMap };
 }
 
-function endpointWidth(endpoint: MixerEdgeV21['source'] | MixerEdgeV21['destination'], widths: MixerWidths): number {
+function endpointWidth(endpoint: MixerEdgeV21['source'] | MixerEdgeV21['destination'], widths: MixerWidths) {
 	switch (endpoint.kind) {
 		case 'track': return widths.tracks.get(endpoint.id) ?? widths.master;
 		case 'mixer-node': return widths.nodes.get(endpoint.id) ?? widths.master;
@@ -126,6 +126,6 @@ function endpointWidth(endpoint: MixerEdgeV21['source'] | MixerEdgeV21['destinat
 	}
 }
 
-function sameChannelMap(left: readonly number[], right: readonly number[]): boolean {
+function sameChannelMap(left: readonly number[], right: readonly number[]) {
 	return left.length === right.length && left.every((channel, index) => channel === right[index]);
 }

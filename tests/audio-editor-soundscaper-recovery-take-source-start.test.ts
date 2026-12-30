@@ -136,7 +136,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 	});
 }
 
-function framedPcmDigest({ source, channels }: CycleProducedPcm): string {
+function framedPcmDigest({ source, channels }: CycleProducedPcm) {
 	const digest = createDigest();
 	const header = new Uint8Array(4);
 	new DataView(header.buffer).setUint32(0, source.frameCount, true);

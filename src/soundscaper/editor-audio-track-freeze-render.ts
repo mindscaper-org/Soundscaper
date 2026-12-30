@@ -210,7 +210,7 @@ function freezeSources(sources: readonly DataRecord[], clips: readonly DataRecor
 }
 
 function assertFreezeRackWidth(project: DataRecord, track: DataRecord, clips: readonly DataRecord[],
-	sources: readonly DataRecord[]): number {
+	sources: readonly DataRecord[]) {
 	const trackId = String(track.id);
 	const masterChannels = Number(project.masterChannels);
 	const selected = { ...project, tracks: [track], clips, sources };
@@ -339,7 +339,7 @@ async function cleanupRenderResources(
 	engine: Pick<SoundscaperAudioFreezeRenderEngine, 'dispose'>,
 	providers: ReadonlyMap<string, ReturnType<typeof createStoredChunkProvider>>,
 	primary: unknown,
-): Promise<void> {
+) {
 	const settled = await Promise.allSettled([
 		Promise.resolve().then(() => engine.dispose()),
 		...Array.from(providers.values(), (provider) => Promise.resolve().then(() => provider.dispose())),

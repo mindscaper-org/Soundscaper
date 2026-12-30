@@ -295,7 +295,7 @@ class FakeAudioWorkletNode {
 /** Stands in for the window the preload relay posts to; offers carry it as their source. */
 const FIXTURE_WINDOW_SOURCE = {} as Window;
 
-function useFakeAudioWorklet(context: Readonly<{ after(callback: () => void): void }>): void {
+function useFakeAudioWorklet(context: Readonly<{ after(callback: () => void): void }>) {
 	const original = globalThis.AudioWorkletNode;
 	globalThis.AudioWorkletNode = FakeAudioWorkletNode as unknown as typeof AudioWorkletNode;
 	context.after(() => { globalThis.AudioWorkletNode = original; });
@@ -547,7 +547,7 @@ function audioRequest(_sessionId: string) {
 	};
 }
 
-function audioOffer(_sessionId: string): Event {
+function audioOffer(_sessionId: string) {
 	return {
 		source: FIXTURE_WINDOW_SOURCE,
 		data: { type: 'soundscaper-native-realtime-port-v1', offer: {
@@ -558,7 +558,7 @@ function audioOffer(_sessionId: string): Event {
 	} as unknown as Event;
 }
 
-function pluginOffer(instanceId: string): Event {
+function pluginOffer(instanceId: string) {
 	return {
 		source: FIXTURE_WINDOW_SOURCE,
 		data: { type: 'soundscaper-native-plugin-rpc-port-v1', offer: {

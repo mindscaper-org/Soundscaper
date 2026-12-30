@@ -236,7 +236,7 @@ function persistentFixture(overrides: Record<string, unknown> = {}) {
 			entries = entries.map((entry) => entry.jobId === request.jobId ? { ...entry, state: 'queued' } : entry);
 		},
 	};
-	function recordControl(name: string, request: unknown): void {
+	function recordControl(name: string, request: unknown) {
 		calls.controls.push([name, request]);
 	}
 	const project = { ...PROJECT, title: overrides.title ?? PROJECT.title };

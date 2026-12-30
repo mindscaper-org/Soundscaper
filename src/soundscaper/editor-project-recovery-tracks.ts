@@ -109,7 +109,7 @@ export function restoreSoundscaperRecoveryTracks(
 	let tracksById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	let savedClaims: ReadonlyMap<string, string | null> | undefined;
 	let exactTempo: boolean | undefined;
-	const admitsLabelClock = (anchor: LabelAnchor): boolean => raw.sampleRate === project.sampleRate
+	const admitsLabelClock = (anchor: LabelAnchor) => raw.sampleRate === project.sampleRate
 		&& (anchor === 'sample' || (exactTempo ??= sameProjectSnapshot(raw.tempoMap, project.tempoMap)));
 	const exactSavedOwner = (track: DataRecord, trackId: string): string | null => {
 		const owner = owners.get(trackId);
@@ -118,7 +118,7 @@ export function restoreSoundscaperRecoveryTracks(
 		savedClaims ??= savedTrackSequenceClaims(raw.sequences);
 		return tracksById.get(trackId) === track && savedClaims.get(trackId) === owner ? owner : null;
 	};
-	const appendTracks = (draft: DataRecord, additions: readonly unknown[]): void => {
+	const appendTracks = (draft: DataRecord, additions: readonly unknown[]) => {
 		const bySequence = new Map<unknown, unknown[]>();
 		for (const value of additions) {
 			const id = record(value)?.id;
@@ -136,7 +136,7 @@ export function restoreSoundscaperRecoveryTracks(
 	};
 	restoreTrackRange(candidates, 0, true);
 
-	function restoreTrackRange(range: readonly (DataRecord | null)[], start: number, tryBatch = range.length > 8): void {
+	function restoreTrackRange(range: readonly (DataRecord | null)[], start: number, tryBatch = range.length > 8) {
 		if (tryBatch && range.length > 1 && range.every(candidate => candidate !== null)
 			&& attempt('tracks', draft => { appendTracks(draft, range); }, true, false)) return;
 		if (range.length <= 8) {
@@ -154,7 +154,7 @@ export function restoreSoundscaperRecoveryTracks(
 		const candidate = candidates[index];
 		const path = `tracks[${index}]`;
 		if (!track || !candidate) { note(path, 'Removed an invalid track.', 'track-removed'); return; }
-		const addTrack = (value: unknown, reportFailure = true): boolean =>
+		const addTrack = (value: unknown, reportFailure = true) =>
 			attempt(path, draft => { appendTracks(draft, [value]); }, true, reportFailure);
 		const trackId = track.id;
 		if (!Object.hasOwn(track, 'type') && typeof trackId === 'string') {
@@ -195,7 +195,7 @@ export function restoreSoundscaperRecoveryTracks(
 	}
 }
 
-function hasSavedLabels(track: DataRecord): boolean {
+function hasSavedLabels(track: DataRecord) {
 	return Array.isArray(track.labels) && !Object.hasOwn(track, 'clipIds');
 }
 
@@ -207,7 +207,7 @@ function restoreTrackLabels(saved: readonly unknown[], trackId: string, trackPat
 
 	function restore(labels: readonly unknown[], start: number): void {
 		const path = `${trackPath}.labels[${start}]`;
-		const append = (additions: readonly unknown[], reportFailure: boolean): boolean => attempt(path, draft => {
+		const append = (additions: readonly unknown[], reportFailure: boolean) => attempt(path, draft => {
 			draft.tracks = values(draft.tracks).map(value => {
 				const current = record(value)!;
 				return current.id === trackId ? { ...current, labels: [...values(current.labels), ...additions] } : current;

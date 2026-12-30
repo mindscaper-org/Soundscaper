@@ -39,7 +39,7 @@ export function createSoundscaperFreezePreparations() {
 		}
 	}
 
-	function dispose(): void {
+	function dispose() {
 		disposed = true;
 		for (const preparation of preparations.values()) preparation.abort();
 		preparations.clear();

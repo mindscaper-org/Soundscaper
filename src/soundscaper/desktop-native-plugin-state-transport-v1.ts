@@ -124,7 +124,7 @@ export function createSoundscaperNativePluginStateReadBridgeV1(
 	}
 }
 
-function validateByteLength(value: unknown): number {
+function validateByteLength(value: unknown) {
 	if (!isSafeIntegerInRange(value, 0)
 		|| Number(value) > SOUNDSCAPER_DESKTOP_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES_V1) {
 		throw new RangeError('The native plug-in state byte length is invalid.')
@@ -132,7 +132,7 @@ function validateByteLength(value: unknown): number {
 	return Number(value)
 }
 
-function validateDigest(value: unknown): string {
+function validateDigest(value: unknown) {
 	if (typeof value !== 'string' || !DIGEST.test(value)) {
 		throw new TypeError('The native plug-in state digest is invalid.')
 	}

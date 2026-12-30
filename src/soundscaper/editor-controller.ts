@@ -159,8 +159,8 @@ function createControllerFacade(
 	const batch = createDesktopMacroFileBatchBinding(delegate, presentation);
 	let disposal: Promise<void> | null = null;
 	let shutdownStarted = false;
-	const assertActive = (): void => { if (shutdownStarted) throw new EditorDisposedError(); };
-	const beginDisposal = (): void => { shutdownStarted = true; batch?.cancel(); delegate.beginDisposal(); };
+	const assertActive = () => { if (shutdownStarted) throw new EditorDisposedError(); };
+	const beginDisposal = () => { shutdownStarted = true; batch?.cancel(); delegate.beginDisposal(); };
 	const actions = decorateActions(delegate, automation, freeze, nativePlugins, persistentDelivery, recovery, assertActive, batch);
 	const descriptors = Object.getOwnPropertyDescriptors(delegate);
 	const actionsDescriptor = descriptors.actions;

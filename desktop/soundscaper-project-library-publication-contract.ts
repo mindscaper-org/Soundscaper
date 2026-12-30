@@ -277,7 +277,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 function sameMedia(
 	left: Readonly<SoundscaperDesktopLibraryMedia> | undefined,
 	right: Readonly<SoundscaperDesktopLibraryMedia>,
-): boolean {
+) {
 	return left?.id === right.id && left.relativeFile === right.relativeFile
 		&& left.category === right.category && left.byteLength === right.byteLength && left.sha256 === right.sha256;
 }
@@ -350,21 +350,21 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 	return result;
 }
 
-function digest(value: unknown, label: string): string {
+function digest(value: unknown, label: string) {
 	if (typeof value !== 'string' || !DIGEST.test(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} digest is invalid`);
 	}
 	return value;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function increment(value: number, label: string): number {
+function increment(value: number, label: string) {
 	if (value === Number.MAX_SAFE_INTEGER) throw new RangeError(`Soundscaper desktop baseline ${label} cannot advance`);
 	return value + 1;
 }

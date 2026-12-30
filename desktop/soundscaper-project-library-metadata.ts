@@ -237,7 +237,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 	return result;
 }
 
-function opaqueId(value: unknown, name: string): string {
+function opaqueId(value: unknown, name: string) {
 	if (typeof value !== 'string' || !OPAQUE_ID.test(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} is invalid`);
 	}
@@ -253,27 +253,27 @@ function boundedText(value: unknown, name: string, maximumBytes: number): string
 	return value;
 }
 
-function digest(value: unknown, name: string): string {
+function digest(value: unknown, name: string) {
 	if (typeof value !== 'string' || !DIGEST.test(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} digest is invalid`);
 	}
 	return value;
 }
 
-function nonNegativeSafeInteger(value: unknown, name: string): number {
+function nonNegativeSafeInteger(value: unknown, name: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function positiveSafeInteger(value: unknown, name: string): number {
+function positiveSafeInteger(value: unknown, name: string) {
 	const result = nonNegativeSafeInteger(value, name);
 	if (result === 0) throw new TypeError(`Soundscaper desktop baseline ${name} must be positive`);
 	return result;
 }
 
-function assertUnique(values: readonly string[], name: string): void {
+function assertUnique(values: readonly string[], name: string) {
 	if (new Set(values).size !== values.length) {
 		throw new TypeError(`Soundscaper desktop baseline metadata has a duplicate ${name}`);
 	}

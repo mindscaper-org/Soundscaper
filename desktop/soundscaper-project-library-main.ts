@@ -453,7 +453,7 @@ function validateTestControl(
  * A test may only tighten a lease timing. Allowing a longer TTL would exercise
  * a fence the shipped product does not enforce.
  */
-function lowerOnlyMilliseconds(value: unknown, ceiling: number, name: string): number {
+function lowerOnlyMilliseconds(value: unknown, ceiling: number, name: string) {
 	return admitLowerOnly(value, {
 		ceiling,
 		floor: 1,
@@ -466,7 +466,7 @@ function lowerOnlyMilliseconds(value: unknown, ceiling: number, name: string): n
 
 async function createPrivateLibrary(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
-): Promise<void> {
+) {
 	assertLocalDesktopStorage(paths.libraryRoot);
 	await mkdir(paths.projectsRoot, { recursive: true, mode: 0o700 });
 	await mkdir(paths.managedMediaRoot, { recursive: true, mode: 0o700 });
@@ -501,7 +501,7 @@ function snapshotClosedRecord<const Field extends string>(
 	return result;
 }
 
-function throwFailures(failures: readonly unknown[]): void {
+function throwFailures(failures: readonly unknown[]) {
 	if (failures.length === 0) return;
 	if (failures.length === 1) throw failures[0];
 	throw new AggregateError(failures, 'Soundscaper desktop baseline main shutdown failed');

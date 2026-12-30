@@ -503,7 +503,7 @@ function staleAuthorityFailureCode(
 		&& (error.code === 'stale-plan' || error.code === 'stale-project') ? error.code : null;
 }
 
-function sealedRow(row: SoundscaperDeliveryPublicationAttempt): void {
+function sealedRow(row: SoundscaperDeliveryPublicationAttempt) {
 	if (row.staging_name === null || row.final_name === null
 		|| row.staging_volume_identity === null || row.staging_file_identity === null
 		|| row.staging_recovery_token === null
@@ -512,7 +512,7 @@ function sealedRow(row: SoundscaperDeliveryPublicationAttempt): void {
 	}
 }
 
-function recoveryToken(row: SoundscaperDeliveryStagingAttempt): string {
+function recoveryToken(row: SoundscaperDeliveryStagingAttempt) {
 	if (typeof row.staging_recovery_token !== 'string' || row.staging_recovery_token.length < 8) {
 		throw new SoundscaperDeliveryStageOwnershipError('The recorded Soundscaper delivery stage has no native recovery authority.');
 	}

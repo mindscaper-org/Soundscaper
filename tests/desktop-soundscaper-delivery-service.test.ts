@@ -581,12 +581,12 @@ async function createFixture(context: test.TestContext) {
 	};
 }
 
-function assertPathless(value: unknown): void {
+function assertPathless(value: unknown) {
 	const encoded = JSON.stringify(value);
 	assert.doesNotMatch(encoded, /rootPath|stagingPath|absolutePath/u);
 	assert.doesNotMatch(encoded, /soundscaper-delivery-/u);
 }
 
-async function visibleDeliveryFiles(root: string): Promise<string[]> {
+async function visibleDeliveryFiles(root: string) {
 	return readdir(root);
 }

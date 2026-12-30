@@ -175,7 +175,7 @@ function enumValue<const Values extends readonly string[]>(
 	return value
 }
 
-function opaqueId(value: unknown, label: string): string {
+function opaqueId(value: unknown, label: string) {
 	if (typeof value !== 'string' || !OPAQUE_ID.test(value)) throw new TypeError(`A native ${label} is invalid.`)
 	return value
 }
@@ -189,12 +189,12 @@ function boundedText(value: unknown, label: string): string {
 	return value
 }
 
-function digest(value: unknown, label: string): string {
+function digest(value: unknown, label: string) {
 	if (typeof value !== 'string' || !SHA256.test(value)) throw new TypeError(`A native ${label} digest is invalid.`)
 	return value
 }
 
-function boundedInteger(value: unknown, minimum: number, maximum: number, label: string): number {
+function boundedInteger(value: unknown, minimum: number, maximum: number, label: string) {
 	if (!Number.isSafeInteger(value) || Number(value) < minimum || Number(value) > maximum) {
 		throw new RangeError(`A native ${label} is outside its admitted bounds.`)
 	}

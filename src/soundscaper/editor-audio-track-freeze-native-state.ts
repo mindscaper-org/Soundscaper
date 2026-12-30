@@ -124,11 +124,11 @@ export function preserveLegacySoundscaperFreezeNativeState(
 	}
 }
 
-function activeNativeInstanceIds(track: DataRecord): readonly string[] {
+function activeNativeInstanceIds(track: DataRecord) {
 	return nativeInstanceIds(track, true);
 }
 
-function nativeInstanceIds(track: DataRecord, activeOnly: boolean): readonly string[] {
+function nativeInstanceIds(track: DataRecord, activeOnly: boolean) {
 	return track.type === 'audio' ? rackNativeInstanceIds(track, activeOnly) : [];
 }
 
@@ -180,7 +180,7 @@ function digestIndexedNativeStates(trackInstances: readonly string[], clipInstan
 	return hashIdentity(clipInstances.length ? [trackRows, rows(clipInstances)] : trackRows);
 }
 
-function hashIdentity(payload: unknown): string {
+function hashIdentity(payload: unknown) {
 	return bytesToHex(sha256(encoder.encode(JSON.stringify(payload))));
 }
 
@@ -191,15 +191,15 @@ function nativeStateIdentity(state: SoundscaperNativePluginState | undefined) {
 	] as const : null;
 }
 
-function nativeStates(project: DataRecord): readonly SoundscaperNativePluginState[] {
+function nativeStates(project: DataRecord) {
 	return Array.isArray(project.nativePluginStates) ? project.nativePluginStates as readonly SoundscaperNativePluginState[] : [];
 }
 
-function tracks(project: DataRecord): readonly DataRecord[] {
+function tracks(project: DataRecord) {
 	return project.tracks as readonly DataRecord[];
 }
 
-function mapTracks(draft: Record<string, unknown>, transform: (track: DataRecord) => DataRecord): void {
+function mapTracks(draft: Record<string, unknown>, transform: (track: DataRecord) => DataRecord) {
 	const current = tracks(draft);
 	const next = current.map(transform);
 	if (next.some((track, index) => track !== current[index])) draft.tracks = next;

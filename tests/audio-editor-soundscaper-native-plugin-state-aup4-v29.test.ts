@@ -324,7 +324,7 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 	assert.equal(writes, 0)
 })
 
-function nativeAup4CarrierBytes(value: unknown, projectId: string): number {
+function nativeAup4CarrierBytes(value: unknown, projectId: string) {
 	if (!value || typeof value !== 'object' || !('id' in value) || value.id !== projectId || !('opaqueExtensions' in value)) return 0
 	const extensions = value.opaqueExtensions as Readonly<{
 		aup4UnknownNodes: readonly unknown[]

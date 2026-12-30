@@ -162,7 +162,7 @@ export function createSoundscaperVideoExportStrategy(
 	});
 }
 
-function hasBundledAudio(plan: VideoKeyframeExportPlanV7): boolean {
+function hasBundledAudio(plan: VideoKeyframeExportPlanV7) {
 	return plan.codecs.audioEncoder === 'bundled-ac3' || plan.codecs.audioEncoder === 'bundled-fdk-aac';
 }
 
@@ -248,7 +248,7 @@ function snapshotDependencies(value: unknown): SoundscaperVideoExportStrategyDep
 	});
 }
 
-function ownDesktopFlag(value: unknown): boolean {
+function ownDesktopFlag(value: unknown) {
 	if (!value || typeof value !== 'object') return false;
 	const descriptor = Object.getOwnPropertyDescriptor(value, 'isDesktop');
 	return Boolean(isEnumerableDataPropertyDescriptor(descriptor) && descriptor.value === true);

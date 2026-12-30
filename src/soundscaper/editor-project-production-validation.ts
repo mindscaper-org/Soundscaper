@@ -145,7 +145,7 @@ export function validateSoundscaperProductionProject(
 	return true
 }
 
-function validateTrackFieldInventories(tracks: readonly Readonly<Record<string, unknown>>[]): void {
+function validateTrackFieldInventories(tracks: readonly Readonly<Record<string, unknown>>[]) {
 	for (const [index, track] of tracks.entries()) {
 		const allowed = track.type === 'audio' ? AUDIO_TRACK_FIELDS
 			: track.type === 'video' ? VIDEO_TRACK_FIELDS
@@ -293,11 +293,11 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 	}
 }
 
-function validateLaneDescriptor(lane: AutomationLaneV21, descriptor: ParameterDescriptor): void {
+function validateLaneDescriptor(lane: AutomationLaneV21, descriptor: ParameterDescriptor) {
 	prepareAutomationLaneForSchedulingV21(lane, { descriptor })
 }
 
-function effectArray(value: unknown, name: string): readonly Readonly<Record<string, unknown>>[] {
+function effectArray(value: unknown, name: string) {
 	return recordArray(value, name)
 }
 

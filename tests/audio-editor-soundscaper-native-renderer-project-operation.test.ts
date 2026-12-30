@@ -60,6 +60,6 @@ test('native project commits admit their own same-generation immutable revision'
 	assert.equal(operation.isCurrent(), true);
 });
 
-function isProjectOwnershipLoss(error: unknown): boolean {
+function isProjectOwnershipLoss(error: unknown) {
 	return error instanceof Error && error.name === 'AbortError' && /project changed/iu.test(error.message);
 }

@@ -143,12 +143,12 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 	flushIndependentClips();
 
-	function flushIndependentClips(): void {
+	function flushIndependentClips() {
 		admitIndependentRange(0, independent.length);
 		independent.length = 0;
 	}
 
-	function admitIndependentRange(start: number, end: number): void {
+	function admitIndependentRange(start: number, end: number) {
 		if (end - start <= 8) {
 			for (let index = start; index < end; index += 1) admit([independent[index]], false);
 			return;
@@ -221,7 +221,7 @@ function restoreRecoveryLaneGroupAssignments(tracks: readonly DataRecord[], atte
 		attempt(`tracks.laneGroupId[${group}]`, draft => assign(draft, assignments), true);
 	}
 
-	function assign(draft: DataRecord, assignments: ReadonlyMap<unknown, string>): void {
+	function assign(draft: DataRecord, assignments: ReadonlyMap<unknown, string>) {
 		draft.tracks = records(draft.tracks).map(track => {
 			const laneGroupId = assignments.get(track.id);
 			return laneGroupId === undefined ? track : { ...track, laneGroupId };
@@ -313,7 +313,7 @@ function createSavedTimelineClipEvidence(saved: DataRecord, infersAudioTrack: (t
 }
 
 /** A descriptor-only external picture cannot supply a title before its original bytes are acquired. */
-function canRetitleRetainedPicture(source: DataRecord): boolean {
+function canRetitleRetainedPicture(source: DataRecord) {
 	if (typeof source.contentSha256 !== 'string') return false;
 	try { return externalMediaForSource(source) === null; } catch { return false; }
 }

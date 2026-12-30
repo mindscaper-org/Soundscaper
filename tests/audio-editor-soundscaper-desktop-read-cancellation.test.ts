@@ -443,7 +443,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 		}
 	}
 
-	async function holdReply(kind: HeldReplyKind): Promise<void> {
+	async function holdReply(kind: HeldReplyKind) {
 		if (heldReply?.kind !== kind) return;
 		const held = heldReply;
 		heldReply = null;

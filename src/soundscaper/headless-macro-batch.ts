@@ -53,7 +53,7 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 			const planned = outputDirectory(plan);
 			if (planned.id !== folderId || planned.files.length !== inputs.length) throw new Error('The output plan changed.');
 			let reported = 0;
-			const report = (rows: readonly MacroFileBatchRow[], _total?: number, current?: string | null): void => {
+			const report = (rows: readonly MacroFileBatchRow[], _total?: number, current?: string | null) => {
 				for (const row of rows.slice(reported)) {
 					bridge.row({ ...row, ...(row.status === 'completed' && { output: planned.files[reported] }) });
 					reported += 1;

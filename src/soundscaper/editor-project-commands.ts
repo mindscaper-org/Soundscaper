@@ -138,12 +138,12 @@ function applyAdmittedSoundscaperProjectRename(
 	return draft as SoundscaperProject;
 }
 
-function needsOrderedProductBatch(command: Extract<AudioEditorCommand, { type: 'batch' }>): boolean {
+function needsOrderedProductBatch(command: Extract<AudioEditorCommand, { type: 'batch' }>) {
 	return command.commands.some(containsSnapshotCommand) || hasTrackPlaylistCommand(command)
 		|| commandTouchesMasteringSequences(command) && !onlyMasteringCommands(command);
 }
 
-function containsSnapshotCommand(command: AudioEditorCommand): boolean {
+function containsSnapshotCommand(command: AudioEditorCommand) {
 	return SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)
 		|| command.type === 'batch' && command.commands.some(containsSnapshotCommand);
 }
@@ -184,7 +184,7 @@ function applyNativePluginStateTree(
 	draft: Record<string, unknown>,
 	previous: SoundscaperProject,
 	{ states, instanceId }: ReturnType<typeof nextNativePluginStateMutation>,
-): void {
+) {
 	draft.nativePluginStates = states;
 	preserveLegacySoundscaperFreezeNativeState(draft, previous, instanceId);
 }
@@ -285,7 +285,7 @@ function nativePluginState(value: unknown) {
 function assertNativePluginBinding(
 	effect: NativePluginRackEffect,
 	state: ReturnType<typeof nativePluginState>,
-): void {
+) {
 	if (effect.params.instanceId !== state.instanceId
 		|| effect.context.format !== state.format
 		|| effect.context.stablePluginId !== state.stablePluginId
@@ -303,7 +303,7 @@ function assertRestoredEffectIdentity(
 	project: SoundscaperProject,
 	trackId: string,
 	effect: NativePluginRackEffect,
-): void {
+) {
 	const track = project.tracks.find((candidate) => candidate.id === trackId);
 	if (!track || track.type !== 'audio') throw new ReferenceError(`Unknown audio track: ${trackId}.`);
 	const currentValue = track.effects.find((candidate) => candidate.id === effect.id);
@@ -314,7 +314,7 @@ function assertRestoredEffectIdentity(
 	}
 }
 
-function sameNativePluginRackIdentity(first: NativePluginRackEffect, second: NativePluginRackEffect): boolean {
+function sameNativePluginRackIdentity(first: NativePluginRackEffect, second: NativePluginRackEffect) {
 	return first.params.instanceId === second.params.instanceId
 		&& first.context.format === second.context.format
 		&& first.context.stablePluginId === second.context.stablePluginId
@@ -327,12 +327,12 @@ export function soundscaperProjectForCommandConsumers(projectValue: unknown) {
 	return projectForCommandConsumers(projectValue);
 }
 
-function commandTouchesMasteringSequences(command: AudioEditorCommand): boolean {
+function commandTouchesMasteringSequences(command: AudioEditorCommand) {
 	if (command.type.startsWith('mastering-sequence/')) return true;
 	return command.type === 'batch' && command.commands.some(commandTouchesMasteringSequences);
 }
 
-function onlyMasteringCommands(command: AudioEditorCommand): boolean {
+function onlyMasteringCommands(command: AudioEditorCommand) {
 	return command.type === 'batch' ? command.commands.every(onlyMasteringCommands) : command.type.startsWith('mastering-sequence/');
 }
 
@@ -348,7 +348,7 @@ function applyMasteringSequenceCommand(
 	return finalize(structuredClone(draft), project, options);
 }
 
-function applyMasteringSequenceTree(draft: Record<string, unknown>, command: AudioEditorCommand): void {
+function applyMasteringSequenceTree(draft: Record<string, unknown>, command: AudioEditorCommand) {
 	if (command.type === 'batch') {
 		for (const child of command.commands) applyMasteringSequenceTree(draft, child);
 		return;
@@ -408,7 +408,7 @@ function applyInheritedCommand(
 function assertNoNewSidechainsIntoFrozenRacks(
 	previous: SoundscaperProject,
 	next: SoundscaperProject,
-): void {
+) {
 	const frozenTrackIds = new Set(next.tracks
 		.filter((track) => track.type === 'audio' && track.audioFreeze !== undefined)
 		.map(({ id }) => id));
@@ -428,7 +428,7 @@ function assertNoNewSidechainsIntoFrozenRacks(
 function assertNativePluginRackBindingsPreserved(
 	previous: ReadonlyMap<string, NativePluginRackEffect>,
 	next: ReadonlyMap<string, NativePluginRackEffect>,
-): void {
+) {
 	for (const [slot, effect] of next) {
 		const prior = previous.get(slot);
 		if (!prior || !sameNativePluginRackIdentity(prior, effect)) {
@@ -440,7 +440,7 @@ function assertNativePluginRackBindingsPreserved(
 function indexNativePluginRack(project: SoundscaperProject) {
 	const slots = new Map<string, NativePluginRackEffect>();
 	const instances = new Map<string, NativePluginRackEffect>();
-	const collect = (scope: string, ownerValue: unknown): void => {
+	const collect = (scope: string, ownerValue: unknown) => {
 		if (!isNonArrayObject(ownerValue)) return;
 		const owner = ownerValue as Readonly<Record<string, unknown>>;
 		if (!Array.isArray(owner.effects)) return;
@@ -519,7 +519,7 @@ function finalize(
 	return draft as SoundscaperProject;
 }
 
-function stripNativePluginRequirements(draft: Record<string, unknown>): void {
+function stripNativePluginRequirements(draft: Record<string, unknown>) {
 	const manifest = draft.featureRequirements as SoundscaperProject['featureRequirements'];
 	draft.featureRequirements = {
 		...manifest,
@@ -530,7 +530,7 @@ function stripNativePluginRequirements(draft: Record<string, unknown>): void {
 	};
 }
 
-function timestamp(now: Date | string | undefined): string {
+function timestamp(now: Date | string | undefined) {
 	if (typeof now === 'string') return new Date(now).toISOString();
 	return (now ?? new Date()).toISOString();
 }

@@ -3,7 +3,7 @@ import { fixtureSha256 } from './fixture-sha256.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-function sha256(value: Uint8Array): string { return fixtureSha256(value); }
+function sha256(value: Uint8Array) { return fixtureSha256(value); }
 
 export async function packagedAppFixture(root: string, sourceRevision: string): Promise<void> {
 	const resources = join(root, 'linux-unpacked/resources');

@@ -392,7 +392,7 @@ function freezeTrack(project: SoundscaperProject): Record<string, unknown> & {
 	return project.tracks.find(({ id }) => id === 'voice') as never;
 }
 
-function projectedTrack(project: object): Record<string, unknown> {
+function projectedTrack(project: object) {
 	return (project as { tracks: Record<string, unknown>[] }).tracks.find(({ id }) => id === 'voice')!;
 }
 

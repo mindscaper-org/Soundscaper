@@ -456,7 +456,7 @@ function project(
 function insertRevision(
 	database: DatabaseSync,
 	projectValue: ReturnType<typeof project>,
-): void {
+) {
 	const document = JSON.stringify(projectValue)
 	database.prepare(`
 		INSERT INTO project_revisions (

@@ -374,7 +374,7 @@ function loaderArguments(value: readonly string[]): readonly string[] {
 	return Object.freeze([...value]);
 }
 
-function sampleRateValue(value: number): number {
+function sampleRateValue(value: number) {
 	if (!isSafeIntegerInRange(value, 8_000, 768_000)) {
 		throw new RangeError('The Vamp peer sample rate is invalid.');
 	}

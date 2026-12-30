@@ -513,6 +513,6 @@ function audioSource(id: string, storageKey: string, contentSha256: string) {
 	});
 }
 
-function documentDigest(value: unknown): string {
+function documentDigest(value: unknown) {
 	return createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex');
 }

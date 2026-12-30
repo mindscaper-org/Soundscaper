@@ -146,7 +146,7 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 			});
 		}
 
-		async function assertPersistedTitle(project: SoundscaperProject, expected: string): Promise<void> {
+		async function assertPersistedTitle(project: SoundscaperProject, expected: string) {
 			assert.equal(project.title, expected);
 			const bundle = await connection.readProjectBundle(project.id);
 			assert.ok(bundle);

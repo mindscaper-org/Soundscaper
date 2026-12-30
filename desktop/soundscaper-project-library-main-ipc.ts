@@ -58,7 +58,7 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 			? 'Soundscaper desktop baseline renderer handshake was refused'
 			: 'Soundscaper desktop baseline renderer handshake is required before operational IPC');
 	};
-	const register = (channel: string, handler: Handler): void => {
+	const register = (channel: string, handler: Handler) => {
 		handle(channel, handler);
 		registered.push(channel);
 	};
@@ -170,7 +170,7 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 }
 
 /** Record the completion before session closure can synchronously re-enter the registry. */
-function startTrackedCleanup(retain: (completion: Promise<void>) => void, close: () => Promise<void>): Promise<void> {
+function startTrackedCleanup(retain: (completion: Promise<void>) => void, close: () => Promise<void>) {
 	let complete!: (result: PromiseLike<void>) => void;
 	const completion = new Promise<void>(resolve => { complete = resolve; });
 	retain(completion);

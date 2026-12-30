@@ -479,7 +479,7 @@ function snapshotRequired<const Field extends string>(
 	value: unknown,
 	fields: readonly Field[],
 	name: string,
-): Readonly<Record<Field, unknown>> {
+) {
 	return snapshotAllowed(value, fields, fields, name);
 }
 
@@ -513,20 +513,20 @@ function snapshotAllowed<const Field extends string>(
 	return result;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function positiveInteger(value: unknown, label: string): number {
+function positiveInteger(value: unknown, label: string) {
 	const result = nonNegativeInteger(value, label);
 	if (result === 0) throw new RangeError(`Soundscaper desktop baseline ${label} must be positive`);
 	return result;
 }
 
-function publicationProjectId(value: unknown, admittedProject?: SoundscaperDesktopAdmittedPublicationProject): string {
+function publicationProjectId(value: unknown, admittedProject?: SoundscaperDesktopAdmittedPublicationProject) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper desktop baseline publication must be a plain record');
 	}
@@ -538,4 +538,4 @@ function publicationProjectId(value: unknown, admittedProject?: SoundscaperDeskt
 		: SoundscaperDesktopAdmittedPublicationProject.forProject(admittedProject, descriptor.value).project.id);
 }
 
-function throwIfAborted(signal?: AbortSignal): void { signal?.throwIfAborted(); }
+function throwIfAborted(signal?: AbortSignal) { signal?.throwIfAborted(); }

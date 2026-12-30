@@ -269,7 +269,7 @@ function matchSourceBodies(
 	});
 }
 
-function bodyContentKey(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {
+function bodyContentKey(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>) {
 	return JSON.stringify([body.kind, body.encoding, body.sourceId, body.storageKey, body.mimeType, body.byteLength, body.sha256]);
 }
 
@@ -286,7 +286,7 @@ function assertExpectedProject(
 	project: Readonly<SoundscaperDesktopLibraryProject>,
 	expected: Readonly<SoundscaperDesktopProjectLibraryExpectedProject>,
 	label: string,
-): void {
+) {
 	if (project.projectRevision !== expected.projectRevision || project.sha256 !== expected.projectSha256) {
 		throw new Error(`Soundscaper desktop baseline ${label} failed its exact project compare-and-swap`);
 	}
@@ -295,7 +295,7 @@ function assertExpectedProject(
 function assertMetadataRevision(
 	metadata: Readonly<SoundscaperDesktopLibraryMetadata>,
 	expected: number,
-): void {
+) {
 	if (metadata.revision !== expected) {
 		throw new Error('Soundscaper desktop baseline metadata revision failed compare-and-swap');
 	}
@@ -321,12 +321,12 @@ function closedRecord<const Field extends string>(value: unknown, fields: readon
 	return result;
 }
 
-function increment(value: number, label: string): number {
+function increment(value: number, label: string) {
 	if (value === Number.MAX_SAFE_INTEGER) throw new RangeError(`Soundscaper desktop baseline ${label} cannot advance`);
 	return value + 1;
 }
 
-function throwIfAborted(signal?: AbortSignal): void {
+function throwIfAborted(signal?: AbortSignal) {
 	if (signal !== undefined && !(signal instanceof AbortSignal)) {
 		throw new TypeError('Soundscaper desktop baseline lifecycle signal is invalid');
 	}

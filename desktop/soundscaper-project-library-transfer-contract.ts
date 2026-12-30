@@ -344,7 +344,7 @@ function validatedBundle(
 	return Object.freeze({ metadataRevision, project, document: documentValue, bodies: Object.freeze(bodies) });
 }
 
-function validateProjectRow(value: unknown): Readonly<SoundscaperDesktopLibraryProject> {
+function validateProjectRow(value: unknown) {
 	return validateSoundscaperDesktopLibraryMetadata({
 		schemaVersion: 1, revision: 0, projects: [value], media: [],
 	}).projects[0]!;
@@ -401,21 +401,21 @@ function bodyIdentity(value: unknown, label: string): string {
 	return value;
 }
 
-function digest(value: unknown, label: string): string {
+function digest(value: unknown, label: string) {
 	if (typeof value !== 'string' || !DIGEST.test(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} digest is invalid`);
 	}
 	return value;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function positiveInteger(value: unknown, label: string): number {
+function positiveInteger(value: unknown, label: string) {
 	const result = nonNegativeInteger(value, label);
 	if (result === 0) throw new RangeError(`Soundscaper desktop baseline ${label} must be positive`);
 	return result;

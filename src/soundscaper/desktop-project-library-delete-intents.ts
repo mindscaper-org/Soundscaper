@@ -147,7 +147,7 @@ export class SoundscaperDesktopDeleteIntents {
 	}
 }
 
-function key(projectId: string): string { return `${SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX}${encodeURIComponent(projectId)}`; }
+function key(projectId: string) { return `${SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX}${encodeURIComponent(projectId)}`; }
 
 function validate(value: unknown): SoundscaperDesktopDeleteIntent {
 	if (!isNonArrayObject(value)

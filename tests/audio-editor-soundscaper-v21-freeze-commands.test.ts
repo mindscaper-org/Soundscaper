@@ -305,11 +305,11 @@ test('a freeze cannot narrow a track underneath the channel maps already aimed a
 	assert.deepEqual(busMap(committed).filter((channel) => channel >= width(committed)), []);
 });
 
-function width(project: ReturnType<typeof createSoundscaperProject>): number {
+function width(project: ReturnType<typeof createSoundscaperProject>) {
 	return resolveTerminalChannelWidths(project, project.masterChannels).tracks.get('stem') ?? 0;
 }
 
-function busMap(project: ReturnType<typeof createSoundscaperProject>): readonly number[] {
+function busMap(project: ReturnType<typeof createSoundscaperProject>) {
 	return project.mixer.edges
 		.find(({ id }) => id === 'assignment:track:stem:mixer-node:stems')?.channelMap ?? [];
 }
@@ -449,7 +449,7 @@ function committedClip(): Readonly<Record<string, unknown>> {
 	});
 }
 
-function track(project: Readonly<Record<string, unknown>>): Record<string, unknown> {
+function track(project: Readonly<Record<string, unknown>>) {
 	return (project.tracks as readonly Record<string, unknown>[]).find(({ id }) => id === 'voice')!;
 }
 

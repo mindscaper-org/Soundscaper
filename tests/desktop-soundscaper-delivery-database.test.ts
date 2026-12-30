@@ -394,6 +394,6 @@ function open(): DatabaseSync {
 	return database;
 }
 
-function pragma(database: DatabaseSync, name: string): number {
+function pragma(database: DatabaseSync, name: string) {
 	return Number((database.prepare(`PRAGMA ${name}`).get() as Record<string, unknown>)[name]);
 }

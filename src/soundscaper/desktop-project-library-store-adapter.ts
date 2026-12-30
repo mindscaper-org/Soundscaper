@@ -373,7 +373,7 @@ async function assertLocalDuplicateDestinationAbsent(
 	store: SoundscaperDesktopProjectStoreLocal,
 	projectId: string,
 	options: Pick<FileSizeWarningOptions, 'signal' | 'assertCurrent'>,
-): Promise<void> {
+) {
 	assertSoundscaperDesktopMediaPublicationCurrent(options);
 	const existing = await store.loadProject(projectId, { signal: options.signal ?? undefined });
 	assertSoundscaperDesktopMediaPublicationCurrent(options);

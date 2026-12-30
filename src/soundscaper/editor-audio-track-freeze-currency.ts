@@ -128,13 +128,13 @@ export function soundscaperFreezeRenderFingerprint(
  * no persisted digest is compared as itself; the authoritative content check
  * happens at publication, where the bytes have actually been read.
  */
-function persistedContentDigest(source: DataRecord | undefined): string {
+function persistedContentDigest(source: DataRecord | undefined) {
 	const digestValue = source?.contentSha256;
 	return typeof digestValue === 'string' && /^[a-f0-9]{64}$/u.test(digestValue)
 		? digestValue
 		: '0'.repeat(64);
 }
 
-function records(value: unknown): readonly DataRecord[] {
+function records(value: unknown) {
 	return (arrayOrEmpty(value) as readonly DataRecord[]);
 }

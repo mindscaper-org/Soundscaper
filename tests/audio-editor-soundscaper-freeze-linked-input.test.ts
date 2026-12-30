@@ -130,6 +130,6 @@ function source(id: string, pcm: Float32Array) {
 		contentSha256: hashFreezeBody(body) });
 }
 
-function wav(samples: Float32Array): Blob {
+function wav(samples: Float32Array) {
 	return new Blob([Uint8Array.from(encodeWav([samples], { sampleRate: SAMPLE_RATE, float: true, bitDepth: 32, dither: false }))], { type: 'audio/wav' });
 }

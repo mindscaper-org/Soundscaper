@@ -478,13 +478,13 @@ function assertMetadataSnapshot(
 	left: Readonly<SoundscaperDesktopLibraryMetadata>,
 	right: Readonly<SoundscaperDesktopLibraryMetadata>,
 	message: string,
-): void {
+) {
 	if (left !== right && JSON.stringify(left) !== JSON.stringify(right)) {
 		throw new Error(`Soundscaper desktop baseline metadata ${message}`);
 	}
 }
 
-function transaction<Result>(database: DatabaseSync, operation: () => Result): Result {
+function transaction<Result>(database: DatabaseSync, operation: () => Result) {
 	return withProjectLibraryImmediateTransaction(database, operation);
 }
 
@@ -525,32 +525,32 @@ function closedRecord<const Field extends string>(
 	return record;
 }
 
-function digest(value: unknown, label: string): string {
+function digest(value: unknown, label: string) {
 	const result = stringValue(value, `${label} digest`);
 	if (!DIGEST.test(result)) throw new TypeError(`Soundscaper desktop baseline ${label} digest is invalid`);
 	return result;
 }
 
-function stringValue(value: unknown, label: string): string {
+function stringValue(value: unknown, label: string) {
 	if (typeof value !== 'string' || value.length === 0) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} is invalid`);
 	}
 	return value;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
 		throw new RangeError(`Soundscaper desktop baseline ${label} must be a non-negative safe integer`);
 	}
 	return value;
 }
 
-function positiveInteger(value: unknown, label: string): number {
+function positiveInteger(value: unknown, label: string) {
 	const result = nonNegativeInteger(value, label);
 	if (result === 0) throw new RangeError(`Soundscaper desktop baseline ${label} must be positive`);
 	return result;
 }
 
-function leaseLost(): Error {
+function leaseLost() {
 	return new Error('Soundscaper desktop baseline publication writer lease no longer owns its fence');
 }

@@ -209,7 +209,7 @@ function normalizeRequest(value: unknown): Readonly<ControllerTrackDuplicateRequ
  * domain does not know), which is exactly what silently broke track
  * duplication once the app started booting the V23 selection by default.
  */
-function validateSoundscaperClipboardAuthority(project: unknown): void {
+function validateSoundscaperClipboardAuthority(project: unknown) {
 	if (project && typeof project === 'object' && validatedClipboardProjects.has(project)) return
 	if (validateSoundscaperProject(project) && Object.isFrozen(project) && isImmutableDataTree(project)) {
 		// A multi-track Duplicate requests a separate carrier for the same immutable edit snapshot.
@@ -277,7 +277,7 @@ function storedId(value: unknown, name: string): string {
 	return value
 }
 
-function sameStrings(left: readonly string[], right: readonly string[]): boolean {
+function sameStrings(left: readonly string[], right: readonly string[]) {
 	return left.length === right.length && left.every((value, index) => value === right[index])
 }
 

@@ -26,7 +26,7 @@ test('native List counts bounded UTF-8 project text without allocating bytes for
 		try {
 			using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 			const update = database.prepare('UPDATE library_metadata SET revision = 1, json = ?, digest = ? WHERE singleton = 1');
-			const writeCatalog = (projects: readonly SoundscaperDesktopLibraryProject[], digest?: string): void => {
+			const writeCatalog = (projects: readonly SoundscaperDesktopLibraryProject[], digest?: string) => {
 				const json = JSON.stringify({ schemaVersion: 1, revision: 1, projects, media: [] });
 				update.run(json, digest ?? fixtureSha256(json));
 			};

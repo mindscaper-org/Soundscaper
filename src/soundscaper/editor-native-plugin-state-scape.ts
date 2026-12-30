@@ -136,7 +136,7 @@ export function adaptSoundscaperScapeNativePluginStateStore<Store extends object
 	return adapted
 }
 
-function nativeArchiveSourceId(bodyId: string, occupied: ReadonlySet<string>): string {
+function nativeArchiveSourceId(bodyId: string, occupied: ReadonlySet<string>) {
 	if (!occupied.has(bodyId)) return bodyId
 	let index = 0
 	let alias = `${bodyId}:archive:${index}`

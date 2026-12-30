@@ -99,7 +99,7 @@ for (const damage of ['unrelated-metadata', 'conflicting-body'] as const) {
 	});
 }
 
-function digest(pcm: Float32Array): string {
+function digest(pcm: Float32Array) {
 	const audio = new DataView(new ArrayBuffer(4 + pcm.byteLength));
 	audio.setUint32(0, pcm.length, true);
 	for (const [frame, sample] of pcm.entries()) audio.setFloat32(4 + frame * 4, sample, true);

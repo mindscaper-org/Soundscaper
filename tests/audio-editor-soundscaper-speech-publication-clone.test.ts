@@ -100,7 +100,7 @@ void test('reviewed speech keeps one detached acceptance draft in a reopened tim
 	assert.equal(acceptedDraftClones, 0, 'the completed inherited speech draft already owns detached contents');
 });
 
-function hasUnboundSpeechDraft(value: unknown, projectId: string, revision: number): boolean {
+function hasUnboundSpeechDraft(value: unknown, projectId: string, revision: number) {
 	return isObjectValue(value) && 'id' in value && value.id === projectId
 		&& 'revision' in value && value.revision === revision
 		&& 'assistanceAssets' in value && Array.isArray(value.assistanceAssets) && value.assistanceAssets.length === 0;

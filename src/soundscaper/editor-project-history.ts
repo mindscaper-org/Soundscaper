@@ -46,13 +46,13 @@ export interface SoundscaperProjectHistory {
 	readonly playheadFrame?: number;
 }
 
-const asBaseline = (state: SoundscaperProductionHistoryState): SoundscaperProjectHistory => (
+const asBaseline = (state: SoundscaperProductionHistoryState) => (
 	state as SoundscaperProjectHistory
 );
 
 const validatedProjectSnapshots = new WeakSet<object>();
 
-function validateHistoryProject(project: unknown): void {
+function validateHistoryProject(project: unknown) {
 	if (project && typeof project === 'object' && validatedProjectSnapshots.has(project)) return;
 	if (validateSoundscaperProject(project) && Object.isFrozen(project) && isImmutableDataTree(project)) {
 		// The session can share frozen snapshots across successive histories.

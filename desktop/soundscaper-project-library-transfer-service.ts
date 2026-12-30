@@ -227,7 +227,7 @@ function readBundleEvidence(value: unknown): BundleEvidence | undefined {
 function sameSnapshot(
 	snapshot: TransferIdentity,
 	request: TransferIdentity,
-): boolean {
+) {
 	return snapshot.metadataRevision === request.metadataRevision
 		&& snapshot.projectRevision === request.projectRevision
 		&& snapshot.projectSha256 === request.projectSha256;
@@ -284,6 +284,6 @@ function snapshotClosedRecord<const Field extends string>(
 	return result;
 }
 
-function throwIfAborted(signal?: AbortSignal): void {
+function throwIfAborted(signal?: AbortSignal) {
 	signal?.throwIfAborted();
 }

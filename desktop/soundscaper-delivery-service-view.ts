@@ -220,7 +220,7 @@ function readPersistedReport(text: string, cache?: DeliveryValueCache<DeliveryRe
 	return report;
 }
 
-function rememberPersistedValue<Value>(cache: DeliveryValueCache<Value> | undefined, text: string, value: Value): void {
+function rememberPersistedValue<Value>(cache: DeliveryValueCache<Value> | undefined, text: string, value: Value) {
 	if (!cache || text.length > MAXIMUM_CACHED_VALUE_CHARACTERS) return;
 	while (cache.byText.size >= MAXIMUM_CACHED_VALUES
 		|| cache.characters + text.length > MAXIMUM_CACHED_VALUE_CHARACTERS) {

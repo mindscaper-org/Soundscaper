@@ -154,7 +154,7 @@ export function createSoundscaperScapeNativeRuntime() {
 
 /** A matching working document still needs every opaque body owned by the verified archive. */
 async function verifyReusedNativePluginState(project: SoundscaperProject, manifest: ScapeManifest, store: SoundscaperScapeNativeStore,
-	{ signal, assertCurrent }: SoundscaperScapeRecoveryOptions): Promise<void> {
+	{ signal, assertCurrent }: SoundscaperScapeRecoveryOptions) {
 	let bodyIdFor: ReturnType<typeof soundscaperScapeNativeBodyIds> | undefined;
 	for (const asset of manifest.assets) {
 		if (asset.kind !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND) continue;

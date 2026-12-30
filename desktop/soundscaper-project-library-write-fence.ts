@@ -55,7 +55,7 @@ export function assertSoundscaperDesktopFencedPublication(
 	}
 }
 
-function assertExpectedSoundscaperDocument(expected: unknown, document: string): void {
+function assertExpectedSoundscaperDocument(expected: unknown, document: string) {
 	let current: unknown;
 	try { current = parseScapeProjectDocument(document); }
 	catch { throw new DesktopProjectWriteFenceConflict(); }

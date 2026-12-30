@@ -51,7 +51,7 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 ): Promise<SoundscaperDesktopFreezeAcquisition> {
 	signal ??= options.signal ?? undefined
 	throwIfScapeAborted(signal)
-	const assertCurrent = (): void => {
+	const assertCurrent = () => {
 		throwIfScapeAborted(signal)
 		options.assertCurrent?.()
 	}
@@ -63,7 +63,7 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 	const acquired: StorageRecord[] = []
 	let committed = false
 	let cleanup: Promise<void> | null = null
-	const discard = async (): Promise<void> => {
+	const discard = async () => {
 		const failures: unknown[] = []
 		for (const record of acquired.reverse()) {
 			try { await store.discardSourceIfCurrent(record) }
@@ -74,7 +74,7 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 			throw new AggregateError(failures, 'Soundscaper desktop freeze-body rollback failed.')
 		}
 	}
-	const rollback = (): Promise<void> => {
+	const rollback = () => {
 		if (cleanup) return cleanup
 		if (committed) return Promise.resolve()
 		cleanup = Promise.resolve().then(discard)
@@ -194,7 +194,7 @@ export function prepareSoundscaperDesktopFreezeUpload(
 	})
 }
 
-function freezeBodyBytes(bodies: readonly Readonly<SoundscaperDesktopBody>[], sourceFor: DesktopFreezeSourceReader): number {
+function freezeBodyBytes(bodies: readonly Readonly<SoundscaperDesktopBody>[], sourceFor: DesktopFreezeSourceReader) {
 	const bytes = new ScapeExpandedByteBudget(Number.MAX_SAFE_INTEGER)
 	const chunks = new ScapeAudioChunkBudget()
 	for (const body of bodies) {
@@ -217,7 +217,7 @@ function repeatedFreezeStorageKeys(bodies: readonly Readonly<SoundscaperDesktopB
 	return repeated
 }
 
-function assertStoredBodyGeometry(source: DesktopFreezeSource, body: Readonly<SoundscaperDesktopBody>, metadataValue: unknown): void {
+function assertStoredBodyGeometry(source: DesktopFreezeSource, body: Readonly<SoundscaperDesktopBody>, metadataValue: unknown) {
 	const metadata = record(metadataValue, `stored freeze source ${body.storageKey}`)
 	if (metadata.id !== body.storageKey
 		|| metadata.frameCount !== source.frameCount

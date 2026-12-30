@@ -514,7 +514,7 @@ function catalog(
 	instanceId: string,
 	leaseId: string,
 	now: () => number,
-): SoundscaperDesktopProjectLibraryCatalog {
+) {
 	return SoundscaperDesktopProjectLibraryCatalog.create({
 		database,
 		owner: { product: 'soundscaper', processId: 1, instanceId },

@@ -115,7 +115,7 @@ function bundledAacVideoBitrate(channelCount: number): number | undefined {
 	return channelCount >= 3 && channelCount <= 6 ? 320 : undefined;
 }
 
-function ceilRatio(numerator: bigint, denominator: bigint): number {
+function ceilRatio(numerator: bigint, denominator: bigint) {
 	const value = Number((numerator + denominator - 1n) / denominator);
 	if (!isSafeIntegerInRange(value, 1)) throw new RangeError('Video audio duration exceeds the sample clock.');
 	return value;

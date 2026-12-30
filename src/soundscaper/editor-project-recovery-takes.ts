@@ -31,7 +31,7 @@ export function repairSoundscaperRecoveryTakeMedia(
 	const savedGroups = values(value);
 	const retained: unknown[] = [];
 	let savedIdentities: ReturnType<typeof exactSavedTakeIdentities> | undefined;
-	const keep = (group: unknown, slot: number): void => {
+	const keep = (group: unknown, slot: number) => {
 		retained.push(group);
 		savedSlots?.push(slot);
 	};
@@ -121,7 +121,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	const admitted: number[] = [];
 	const ordinary: SavedGroupSlot[] = [];
 	const pending: DeferredGroup[] = [];
-	const insert = (slot: number, position: number, group: unknown, report: boolean, witness?: DataRecord): boolean => attempt(`takeGroups[${slot}]`, draft => {
+	const insert = (slot: number, position: number, group: unknown, report: boolean, witness?: DataRecord) => attempt(`takeGroups[${slot}]`, draft => {
 		const current = values(draft.takeGroups);
 		current.splice(position, 0, witness ?? group);
 		if (witness) {
@@ -285,7 +285,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		insert(slot, position, group, true);
 	}
 
-	function restoreOrdinary(range: readonly SavedGroupSlot[], tryBatch = true): void {
+	function restoreOrdinary(range: readonly SavedGroupSlot[], tryBatch = true) {
 		if (range.length <= 8) {
 			for (const { slot, value } of range) if (insert(slot, admitted.length, value, true)) admitted.push(slot);
 			return;
@@ -490,13 +490,13 @@ function keepTakeLanes(group: DataRecord, takes: readonly unknown[], removedLane
 		const laneId = record(take)?.laneId;
 		if (typeof laneId === 'string') removedLanes.delete(laneId);
 	}
-	const retainsLane = (id: unknown): boolean => typeof id !== 'string' || !removedLanes.has(id);
+	const retainsLane = (id: unknown) => typeof id !== 'string' || !removedLanes.has(id);
 	return { ...group, takes, lanes: values(group.lanes).filter(lane => retainsLane(record(lane)?.id)),
 		...(!!Array.isArray(group.laneOrder) && { laneOrder: values(group.laneOrder).filter(retainsLane) }),
 	};
 }
 
-function negativeOffset(value: unknown): boolean {
+function negativeOffset(value: unknown) {
 	return typeof value === 'number' && isSafeIntegerInRange(value, undefined, -1);
 }
 

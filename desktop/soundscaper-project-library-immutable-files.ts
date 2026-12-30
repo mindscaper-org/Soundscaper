@@ -240,7 +240,7 @@ export async function readSoundscaperDesktopProjectLibraryDocument(
 		let offset = 0;
 		let matches = true;
 		let decodeError: unknown;
-		const compare = (decoded: string): void => {
+		const compare = (decoded: string) => {
 			matches &&= text.startsWith(decoded, offset);
 			offset += decoded.length;
 		};
@@ -381,7 +381,7 @@ function fileSnapshot(
 function sameFileSnapshot(
 	snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot> | Stats,
 	stat: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>,
-): boolean {
+) {
 	return snapshot.dev === stat.dev && snapshot.ino === stat.ino && snapshot.size === stat.size
 		&& snapshot.mtimeMs === stat.mtimeMs && snapshot.ctimeMs === stat.ctimeMs;
 }
@@ -396,7 +396,7 @@ function rethrowImmutableReadFailure(error: unknown, path: string, signal: Abort
 
 async function openRegular(
 	path: string, signal?: AbortSignal, inspected?: Stats, access: number = fileConstants.O_RDONLY,
-): Promise<FileHandle> {
+) {
 	return retrySoundscaperProjectReadOpen(async () => {
 		const entry = inspected ?? await lstat(path);
 		inspected = undefined;

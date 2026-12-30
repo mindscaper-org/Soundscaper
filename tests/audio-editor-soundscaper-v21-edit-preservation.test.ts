@@ -528,7 +528,7 @@ function positions(project: ReturnType<typeof fixture>, id: string): readonly un
 function rippleCommand(
 	project: ReturnType<typeof createSoundscaperProject>,
 	trackIds: readonly string[],
-): AudioEditorCommand {
+) {
 	return prepareRangeDeleteCommand(soundscaperProjectForCommandConsumers(project), {
 		startFrame: 20, endFrame: 60, trackIds, rippleMode: 'track',
 	}, () => 'unused');

@@ -70,7 +70,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const raw = structuredClone(original);
 	if (typeof raw.id !== 'string' || !raw.id.trim()) throw new Error('The damaged project has no recoverable identity.');
 	const changes: SoundscaperProjectRecoveryChange[] = [];
-	const note = (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode = 'data-reset'): void => { changes.push({ path, reason, reasonCode }); };
+	const note = (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode = 'data-reset') => { changes.push({ path, reason, reasonCode }); };
 	const available = new Set<string>();
 	const sources = values(raw.sources);
 	const sourceSlots: number[] = [];
@@ -145,7 +145,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		validateSoundscaperProject(raw);
 		return report(original, raw as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
-	const noteRepairedSequenceNames = (slots: readonly number[]): void => {
+	const noteRepairedSequenceNames = (slots: readonly number[]) => {
 		for (const index of slots) note(`sequences[${index}].name`, 'Restored a missing sequence name from its stable ID.');
 	};
 	const repairedSequenceNames = repairSoundscaperRecoverySequenceNames(original, available);
@@ -153,7 +153,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		noteRepairedSequenceNames(repairedSequenceNames.slots);
 		return report(original, repairedSequenceNames.project, changes);
 	}
-	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (mediaEvidence?.hasVerifiedAudioOriginal?.(id) ?? true);
+	const hasVerifiedAudio = (id: string) => available.has(id) && (mediaEvidence?.hasVerifiedAudioOriginal?.(id) ?? true);
 	const freezeMetadataRepairs = inferSoundscaperRecoveryFreezeMetadata(original, hasVerifiedAudio);
 	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, freezeMetadataRepairs);
 	if (repairedFreeze) {
@@ -174,7 +174,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const repairedVideoClips = mediaEvidence?.verifiedVideoOriginals.size
 		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, mediaEvidence.verifiedVideoOriginals,
 			track => trackTypeInference.infer(track)?.type === 'video') : [];
-	const noteRepairedVideoOwnership = (repairs: readonly SoundscaperRecoveryVideoClipRepair[], accepted?: ReadonlySet<string>): void => {
+	const noteRepairedVideoOwnership = (repairs: readonly SoundscaperRecoveryVideoClipRepair[], accepted?: ReadonlySet<string>) => {
 		for (const { index, clip, fields } of repairs) {
 			if (accepted && !accepted.has(clip.id)) continue;
 			for (const field of fields) note(`clips[${index}].${field}`, field === 'kind'
@@ -270,7 +270,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		let byId: ReadonlyMap<unknown, RecordValue | null> | undefined;
 		for (const [index, item] of items.entries()) {
 			const path = `${field}[${index}]`;
-			const append = (value: unknown, reportFailure = true): boolean => attempt(path, draft => {
+			const append = (value: unknown, reportFailure = true) => attempt(path, draft => {
 				draft[field] = [...values(draft[field]), value];
 			}, false, reportFailure);
 			const repairedState = repairNativeBodyKind?.(item);
@@ -299,7 +299,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		const sequence = record(value);
 		if (sequence && !savedSequences.has(sequence.id)) savedSequences.set(sequence.id, sequence);
 	}
-	const restoreHierarchy = (draft: RecordValue, folders: unknown = raw.trackFolders): void => {
+	const restoreHierarchy = (draft: RecordValue, folders: unknown = raw.trackFolders) => {
 		draft.trackFolders = folders;
 		draft.sequences = values(draft.sequences).map((value) => {
 			const sequence = record(value)!;
@@ -319,7 +319,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	};
 	const hierarchyPath = 'trackFolders, sequences, mixer';
-	const admitHierarchy = (folders: unknown): boolean => attempt(hierarchyPath, draft => {
+	const admitHierarchy = (folders: unknown) => attempt(hierarchyPath, draft => {
 		restoreHierarchy(draft, folders);
 		draft.mixer = raw.mixer;
 	}, false, false);
@@ -486,7 +486,7 @@ function rebuildRelations(draft: RecordValue): void {
 	draft.mixer = factory.mixer;
 }
 
-function reconcileRequirements(draft: RecordValue): void {
+function reconcileRequirements(draft: RecordValue) {
 	const empty = { schemaVersion: 2 as const, requirements: [] };
 	draft.featureRequirements = reconcileSoundscaperProjectFeatureRequirements(draft,
 		reconcileProjectOwnedFeatureRequirements(draft, normalizeProjectFeatureRequirements(draft.featureRequirements ?? empty, { ...draft, sources: values(draft.sources) as RecordValue[], clips: values(draft.clips) as RecordValue[], tracks: values(draft.tracks) as RecordValue[] })));
@@ -513,7 +513,7 @@ function repairEffects(value: unknown, path: string, note: (path: string, reason
 	return result;
 }
 function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', available: ReadonlySet<string>, slots: number[],
-	note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
+	note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void) {
 	return values(value).filter((value, index) => {
 		const clip = record(value);
 		const item = `${path}[${index}]`;
@@ -541,8 +541,8 @@ function report(original: RecordValue, project: SoundscaperProject, changes: Sou
 	}
 	return { project, changes: Object.freeze(changes.map((change) => Object.freeze(change))) };
 }
-function ids(value: unknown): Set<string> { return new Set(values(value).flatMap((value) => typeof record(value)?.id === 'string' ? [String(record(value)!.id)] : [])); }
-function references(value: unknown, admitted: ReadonlySet<string>): string[] { return [...new Set(values(value).filter((id): id is string => typeof id === 'string' && admitted.has(id)))]; }
-function integer(value: unknown, minimum: number, maximum: number, fallback: number): number {
+function ids(value: unknown) { return new Set(values(value).flatMap((value) => typeof record(value)?.id === 'string' ? [String(record(value)!.id)] : [])); }
+function references(value: unknown, admitted: ReadonlySet<string>) { return [...new Set(values(value).filter((id): id is string => typeof id === 'string' && admitted.has(id)))]; }
+function integer(value: unknown, minimum: number, maximum: number, fallback: number) {
 	return Number.isSafeInteger(value) && Number(value) >= minimum && Number(value) <= maximum ? Number(value) : fallback;
 }

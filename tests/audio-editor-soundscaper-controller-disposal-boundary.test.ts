@@ -363,7 +363,7 @@ test('desktop queue reads remain available after its native mutation authority c
 	}
 });
 
-function useSilentNativeAudio(context: TestContext): void {
+function useSilentNativeAudio(context: TestContext) {
 	createNodeWebAudioEngineFactory(context);
 	const NativeAudioContext = globalThis.AudioContext;
 	Object.defineProperty(globalThis, 'AudioContext', { value: class extends NativeAudioContext {

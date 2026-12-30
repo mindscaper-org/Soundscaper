@@ -170,11 +170,11 @@ export function releaseSoundscaperDeliveryWriterLease(
 	`).run(lease.leaseId, lease.fencingToken).changes === 1;
 }
 
-function applyVersionTwo(database: DatabaseSync): void {
+function applyVersionTwo(database: DatabaseSync) {
 	database.exec('ALTER TABLE delivery_queue ADD COLUMN staging_recovery_token TEXT');
 }
 
-function applyVersionThree(database: DatabaseSync): void {
+function applyVersionThree(database: DatabaseSync) {
 	database.exec('ALTER TABLE delivery_queue ADD COLUMN report_json TEXT');
 	database.exec(`
 		UPDATE delivery_queue SET report_json = json_extract(result_json, '$.report')
@@ -300,26 +300,26 @@ function applyVersionOne(database: DatabaseSync): void {
 	`);
 }
 
-function pragma(database: DatabaseSync, name: string): number {
+function pragma(database: DatabaseSync, name: string) {
 	const row = database.prepare(`PRAGMA ${name}`).get() as Record<string, unknown>;
 	return Number(row[name]);
 }
 
-function opaqueId(value: unknown, label: string): string {
+function opaqueId(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/u.test(value)) {
 		throw new TypeError(`Soundscaper delivery ${label} is invalid.`);
 	}
 	return value;
 }
 
-function timestamp(value: unknown, label: string): number {
+function timestamp(value: unknown, label: string) {
 	if (!Number.isSafeInteger(value) || Number(value) < 0) {
 		throw new RangeError(`Soundscaper delivery ${label} is invalid.`);
 	}
 	return Number(value);
 }
 
-function positiveInteger(value: unknown, label: string): number {
+function positiveInteger(value: unknown, label: string) {
 	const result = timestamp(value, label);
 	if (result < 1) throw new RangeError(`Soundscaper delivery ${label} must be positive.`);
 	return result;

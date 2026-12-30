@@ -241,7 +241,7 @@ function parameterFrame(parameters: readonly (typeof PARAMETERS)[number][]): str
 	return nativeFrameHex(envelope.value());
 }
 
-function nativeFrameHex(body: Uint8Array): string {
+function nativeFrameHex(body: Uint8Array) {
 	const header = Buffer.alloc(8);
 	header.write('M5F2');
 	header.writeUInt32LE(body.byteLength, 4);

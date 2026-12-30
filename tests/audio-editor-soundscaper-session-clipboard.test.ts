@@ -281,7 +281,7 @@ test('track duplicate clipboard refuses target effect identities already in the 
 	);
 });
 
-function clipboardProject(): SoundscaperProject {
+function clipboardProject() {
 	return createSoundscaperProject({
 		id: 'clipboard-project', title: 'Clipboard project', revision: 3,
 		now: '2026-09-30T12:00:00.000Z',

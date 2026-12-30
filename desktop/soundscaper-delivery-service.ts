@@ -541,4 +541,4 @@ export class SoundscaperDeliveryService {
 	}
 }
 
-function randomId(): string { return randomBytes(24).toString('hex'); }
+function randomId() { return randomBytes(24).toString('hex'); }

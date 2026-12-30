@@ -111,7 +111,7 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	try { await controller.actions.mixer.setRoute(voice.id, { groupId: group }); }
 	finally { measured.mock.restore(); projectClones.mock.restore(); serialization.mock.restore(); }
 	const after = clipboardProject(controller.project);
-	const voiceRoutes = (edge: typeof after.mixer.edges[number]): boolean => edge.source.kind === 'track' && edge.source.id === voice.id;
+	const voiceRoutes = (edge: typeof after.mixer.edges[number]) => edge.source.kind === 'track' && edge.source.id === voice.id;
 	assert.deepEqual(after.mixer.edges.filter(voiceRoutes).map(({ destination, channelMap }) => [destination, channelMap]), [
 		[{ kind: 'mixer-node', id: group }, [0, 0]],
 	]);

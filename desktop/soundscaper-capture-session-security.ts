@@ -194,7 +194,7 @@ function trustedEditorPermission(
 	requestingOrigin: string,
 	details: PermissionDetails,
 	requireFocus: boolean,
-): boolean {
+) {
 	const window = seams.windowFor();
 	return Boolean(window && !window.isDestroyed()
 		&& (!requireFocus || window.isFocused())
@@ -208,7 +208,7 @@ function trustedEditorPermission(
 function trustedDisplayRequest(
 	seams: SoundscaperCaptureSessionSecurityOptions,
 	request: Readonly<DisplayMediaRequest>,
-): boolean {
+) {
 	const window = seams.windowFor();
 	return seams.platform === 'win32'
 		&& Boolean(window && !window.isDestroyed() && window.isFocused()
@@ -224,7 +224,7 @@ function trustedDisplayMediaPreflight(
 	seams: SoundscaperCaptureSessionSecurityOptions,
 	webContents: unknown,
 	details: PermissionDetails,
-): boolean {
+) {
 	return seams.platform === 'win32'
 		&& details.mediaType === undefined
 		&& Array.isArray(details.mediaTypes)
@@ -240,11 +240,11 @@ function trustedDisplayMediaPreflight(
 		);
 }
 
-function sameOrigin(candidate: string | undefined, trustedOrigin: string): boolean {
+function sameOrigin(candidate: string | undefined, trustedOrigin: string) {
 	return normalizeOrigin(candidate) === normalizeOrigin(trustedOrigin);
 }
 
-function originForDocument(candidate: string | undefined): string {
+function originForDocument(candidate: string | undefined) {
 	try {
 		const url = new URL(String(candidate ?? ''));
 		return `${url.protocol}//${url.host}`;
@@ -253,11 +253,11 @@ function originForDocument(candidate: string | undefined): string {
 	}
 }
 
-function normalizeOrigin(value: string | undefined): string {
+function normalizeOrigin(value: string | undefined) {
 	return String(value ?? '').replace(/\/+$/u, '');
 }
 
-function validSource(value: DesktopCaptureSource): boolean {
+function validSource(value: DesktopCaptureSource) {
 	return typeof value?.id === 'string' && value.id.length > 0
 		&& typeof value.name === 'string' && value.name.length > 0;
 }
@@ -265,7 +265,7 @@ function validSource(value: DesktopCaptureSource): boolean {
 function respondDisplay(
 	callback: (value: DisplayMediaResult) => void,
 	value: DisplayMediaResult,
-): void {
+) {
 	try { callback(value); } catch {
 		// Navigation can destroy the requesting frame before source enumeration settles.
 	}

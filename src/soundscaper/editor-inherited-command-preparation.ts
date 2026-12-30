@@ -25,7 +25,7 @@ export function shareableInheritedCommand(command: AudioEditorCommand): boolean 
 export function groupInheritedCommandChildren(commands: readonly AudioEditorCommand[]): readonly AudioEditorCommand[] {
 	const grouped: AudioEditorCommand[] = [];
 	let run: AudioEditorCommand[] = [];
-	const flush = (): void => {
+	const flush = () => {
 		if (run.length === 1) grouped.push(run[0]);
 		else if (run.length) grouped.push({ type: 'batch', commands: run });
 		run = [];
@@ -71,7 +71,7 @@ export function stripAudioFreezeRequirements(project: Data): void {
 	if (retained) project.featureRequirements = { ...manifest, requirements: retained };
 }
 
-function assertNoLegacyEnvelopeCommand(command: AudioEditorCommand): void {
+function assertNoLegacyEnvelopeCommand(command: AudioEditorCommand) {
 	if (command.type === 'batch') { command.commands.forEach(assertNoLegacyEnvelopeCommand); return; }
 	if ((command.type === 'track/update' || command.type === 'master/update') && Object.hasOwn(command.changes, 'envelope')) {
 		throw new RangeError('Legacy strip envelopes are unavailable under Soundscaper baseline automation-lane authority.');

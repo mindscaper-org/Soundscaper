@@ -126,7 +126,7 @@ export function createSoundscaperAutomationControllerBinding(
 		},
 		restoreReadback: (lane, projectId) => { restoreAutomationReadbackV21(host, projectId, lane, resolveTarget); },
 	});
-	const synchronize = (): void => {
+	const synchronize = () => {
 		if (disposed) return;
 		coordinator.synchronize();
 	};
@@ -364,7 +364,7 @@ function stripRecord(project: SoundscaperProject, strip: StripRef): DataRecord |
 		return record(project.tracks.find(({ id }) => id === strip.id));
 	}
 	const { groups, sends, cues } = project.mixer;
-	const matches = ({ id }: Readonly<{ id: string }>): boolean => id === strip.id;
+	const matches = ({ id }: Readonly<{ id: string }>) => id === strip.id;
 	return record(groups.find(matches) ?? sends.find(matches) ?? cues.find(matches));
 }
 
@@ -387,14 +387,14 @@ function effectElement(params: DataRecord | null, elementId: string): DataRecord
 	return null;
 }
 
-function numericParameter(value: unknown, descriptor: ParameterDescriptor): number {
+function numericParameter(value: unknown, descriptor: ParameterDescriptor) {
 	if (typeof value === 'boolean') return value ? 1 : 0;
 	if (isFiniteNumber(value)
 		&& value >= descriptor.minimum && value <= descriptor.maximum) return value;
 	return descriptor.defaultValue;
 }
 
-function assertHost(value: SoundscaperAutomationControllerHost): void {
+function assertHost(value: SoundscaperAutomationControllerHost) {
 	if (!value || typeof value !== 'object'
 		|| typeof value.getSnapshot !== 'function'
 		|| typeof value.subscribe !== 'function'
@@ -418,10 +418,10 @@ function text(value: unknown): string | null {
 	return isNonEmptyString(value) ? value : null;
 }
 
-function integerOrNull(value: unknown): number | null {
+function integerOrNull(value: unknown) {
 	return isSafeIntegerInRange(value, 0) ? Number(value) : null;
 }
 
-function positiveIntegerOr(value: unknown, fallback: number): number {
+function positiveIntegerOr(value: unknown, fallback: number) {
 	return isSafeIntegerInRange(value, 1) ? Number(value) : fallback;
 }

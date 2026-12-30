@@ -347,7 +347,7 @@ function identity(value: unknown): SoundscaperDeliveryProjectIdentityV1 {
 	});
 }
 
-function optionalRecord(value: unknown, fields: readonly string[], label: string): Record<string, unknown> {
+function optionalRecord(value: unknown, fields: readonly string[], label: string) {
 	return value === undefined ? {} : record(value, fields, label, true);
 }
 
@@ -371,21 +371,21 @@ function denseArray(value: unknown, maximum: number, label: string): unknown[] {
 	return value;
 }
 
-function empty(value: unknown, label: string): void {
+function empty(value: unknown, label: string) {
 	if (value !== undefined) throw new TypeError(`Persistent delivery ${label} takes no request body.`);
 }
 
-function id(value: unknown, label: string): string {
+function id(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) throw new TypeError(`Persistent delivery ${label} id is invalid.`);
 	return value;
 }
 
-function opaque(value: unknown, label: string): string { return id(value, label); }
-function digest(value: unknown): string {
+function opaque(value: unknown, label: string) { return id(value, label); }
+function digest(value: unknown) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) throw new TypeError('Persistent delivery digest is invalid.');
 	return value;
 }
-function projectId(value: unknown): string {
+function projectId(value: unknown) {
 	if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value)) throw new TypeError('Persistent delivery project id is invalid.');
 	return value;
 }
@@ -395,7 +395,7 @@ function text(value: unknown, label: string): string {
 	}
 	return value;
 }
-function nonNegative(value: unknown, label: string): number {
+function nonNegative(value: unknown, label: string) {
 	if (!Number.isSafeInteger(value) || Number(value) < 0) throw new RangeError(`Persistent delivery ${label} is invalid.`);
 	return Number(value);
 }
@@ -425,7 +425,7 @@ function assertPathless(value: unknown, label: string, seen = new Set<object>())
 	seen.delete(value);
 }
 
-function isPathValue(value: string): boolean {
+function isPathValue(value: string) {
 	return /^(?:\/|[A-Za-z]:[\\/]|\\\\|~[\\/]|file:)/iu.test(value)
 		|| /(?:^|[\\/])\.\.?($|[\\/])/u.test(value);
 }

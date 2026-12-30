@@ -119,7 +119,7 @@ function validateAdditions(project: Record<string, unknown>): void {
 	validateSessionSnapshots(project, validateSoundscaperProject);
 }
 
-function validateMasteringTimelineOwners(mastering: readonly MasteringSequenceV23[], timelines: SoundscaperProject['sequences']): void {
+function validateMasteringTimelineOwners(mastering: readonly MasteringSequenceV23[], timelines: SoundscaperProject['sequences']) {
 	if (mastering.length === 0) return;
 	const owners = new Set<string>();
 	for (const { sequenceId } of mastering) owners.add(sequenceId);

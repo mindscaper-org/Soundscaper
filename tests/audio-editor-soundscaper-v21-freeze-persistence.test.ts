@@ -495,10 +495,10 @@ function freezeRecord(digests: AudioTrackFreezeDigestsV1): AudioTrackFreezeV1 {
 	};
 }
 
-function trackRecord(project: Record<string, unknown>): Record<string, unknown> {
+function trackRecord(project: Record<string, unknown>) {
 	return (project.tracks as Array<Record<string, unknown>>).find(({ id }) => id === 'voice')!;
 }
 
-function sourceRecord(project: Record<string, unknown>, id: string): Record<string, unknown> {
+function sourceRecord(project: Record<string, unknown>, id: string) {
 	return (project.sources as Array<Record<string, unknown>>).find((source) => source.id === id)!;
 }

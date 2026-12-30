@@ -49,7 +49,7 @@ export function isSoundscaperDesktopCreateRefusal(error: unknown): boolean {
 	return hasPublicationRefusalCode(error, 'compare-and-swap') || hasPublicationRefusalCode(error, 'destination-presence');
 }
 
-function hasPublicationRefusalCode(error: unknown, code: 'write-fence' | 'compare-and-swap' | 'destination-presence'): boolean {
+function hasPublicationRefusalCode(error: unknown, code: 'write-fence' | 'compare-and-swap' | 'destination-presence') {
 	return error instanceof Error && error.message.includes(`[soundscaper-v1-project-library-publication-refusal:${code}]`);
 }
 

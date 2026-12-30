@@ -512,30 +512,30 @@ function freezeRecovery(
 	return Object.freeze({ ...value });
 }
 
-function leaseTtl(value: unknown): number {
+function leaseTtl(value: unknown) {
 	return boundedInteger(value, MINIMUM_LEASE_TTL_MS, MAXIMUM_LEASE_TTL_MS,
 		'Soundscaper desktop baseline lease TTL');
 }
 
-function increment(value: number, label: string): number {
+function increment(value: number, label: string) {
 	if (value === Number.MAX_SAFE_INTEGER) throw new RangeError(`${label} cannot advance`);
 	return value + 1;
 }
 
-function checkedAdd(left: number, right: number, label: string): number {
+function checkedAdd(left: number, right: number, label: string) {
 	const result = left + right;
 	if (!Number.isSafeInteger(result)) throw new RangeError(`${label} exceeds the safe range`);
 	return result;
 }
 
-function boundedInteger(value: unknown, minimum: number, maximum: number, label: string): number {
+function boundedInteger(value: unknown, minimum: number, maximum: number, label: string) {
 	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > maximum) {
 		throw new RangeError(`${label} must be between ${minimum.toLocaleString('en-US')} and ${maximum.toLocaleString('en-US')}`);
 	}
 	return value;
 }
 
-function nonNegativeInteger(value: unknown, label: string): number {
+function nonNegativeInteger(value: unknown, label: string) {
 	return boundedInteger(value, 0, Number.MAX_SAFE_INTEGER, label);
 }
 
@@ -544,6 +544,6 @@ function booleanInteger(value: unknown, label: string): boolean {
 	return value === 1;
 }
 
-function leaseLost(): Error {
+function leaseLost() {
 	return new Error('Soundscaper desktop baseline lease holder no longer owns the lease');
 }

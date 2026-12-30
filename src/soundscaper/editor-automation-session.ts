@@ -210,14 +210,14 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		return true;
 	}
 
-	function interruptCapture(): void {
+	function interruptCapture() {
 		if (!session || session.mode === 'read') return;
 		if (session.gestureActive) interruptedGesture = createAutomationGestureToken(session);
 		// Seek and scrub replace the graph and its readback after this notification.
 		discardSession(false);
 	}
 
-	function isInterruptedGesture(value: SoundscaperAutomationGestureToken): boolean {
+	function isInterruptedGesture(value: SoundscaperAutomationGestureToken) {
 		return interruptedGesture !== undefined && matchesAutomationGestureToken(value, interruptedGesture);
 	}
 
@@ -274,7 +274,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		return null;
 	}
 
-	function resetProject(): void {
+	function resetProject() {
 		assertActive();
 		interruptedGesture = undefined;
 		mode = 'read';
@@ -283,7 +283,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		known = authority(ports.captureAuthority());
 	}
 
-	function dispose(): void {
+	function dispose() {
 		if (disposed) return;
 		disposed = true;
 		interruptedGesture = undefined;
@@ -412,13 +412,13 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		return result;
 	}
 
-	function discardSession(restore: boolean): void {
+	function discardSession(restore: boolean) {
 		const discarded = session;
 		session = null;
 		if (restore && discarded) ports.restoreReadback?.(discarded.lane, discarded.projectId);
 	}
 
-	function resetForAuthority(current: SoundscaperAutomationAuthority, restore: boolean): void {
+	function resetForAuthority(current: SoundscaperAutomationAuthority, restore: boolean) {
 		interruptedGesture = undefined;
 		mode = 'read';
 		laneId = null;
@@ -450,14 +450,14 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	function assertSessionAuthority(
 		activeSession: CaptureSession,
 		current: SoundscaperAutomationAuthority,
-	): void {
+	) {
 		if (!sessionAuthorityMatches(activeSession, current)) {
 			discardSession(true);
 			throw new Error('Automation gesture authority changed.');
 		}
 	}
 
-	function sessionAuthorityMatches(activeSession: CaptureSession, current: SoundscaperAutomationAuthority): boolean {
+	function sessionAuthorityMatches(activeSession: CaptureSession, current: SoundscaperAutomationAuthority) {
 		if (current.projectId !== activeSession.projectId || current.projectRevision !== activeSession.projectRevision
 			|| current.readOnly || current.lockReadOnly || current.transportState === 'failed') return false;
 		const target = ports.resolveTarget(activeSession.laneId);
@@ -471,7 +471,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		return session;
 	}
 
-	function assertActive(): void {
+	function assertActive() {
 		if (disposed) throw new Error('The automation session coordinator is disposed.');
 	}
 
@@ -494,7 +494,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	});
 }
 
-function assertPorts<Result>(ports: SoundscaperAutomationSessionPorts<Result>): void {
+function assertPorts<Result>(ports: SoundscaperAutomationSessionPorts<Result>) {
 	if (!ports || typeof ports !== 'object'
 		|| typeof ports.captureAuthority !== 'function'
 		|| typeof ports.resolveTarget !== 'function'

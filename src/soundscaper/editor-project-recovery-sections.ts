@@ -40,7 +40,7 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 	if (attempt(section, draft => { draft[section] = base ?? value; }, false, !base) || !base) return;
 	for (const [key, field] of Object.entries(base)) {
 		const path = `${section}.${key}`;
-		const restore = (draft: DataRecord, candidate: unknown): void => { draft[section] = { ...record(draft[section]), [key]: candidate }; };
+		const restore = (draft: DataRecord, candidate: unknown) => { draft[section] = { ...record(draft[section]), [key]: candidate }; };
 		const repaired = section === 'metadata' && key === 'bext' ? repairBextLoudness(field) : null;
 		if (repaired && attempt(path, draft => { restore(draft, repaired.bext); }, false, false)) {
 			for (const measurement of repaired.cleared) note(`${path}.${measurement}`, 'Cleared an invalid Broadcast Wave loudness measurement.');
@@ -80,7 +80,7 @@ function repairBextLoudness(value: unknown): Readonly<{ bext: DataRecord; cleare
 	return { bext: { ...bext, ...Object.fromEntries(cleared.map(field => [field, null])) }, cleared };
 }
 
-function canonicalBextLoudness(value: unknown, field: BextLoudnessField): boolean {
+function canonicalBextLoudness(value: unknown, field: BextLoudnessField) {
 	if (value === null) return true;
 	if (typeof value !== 'number') return false;
 	try { return Object.is(value, normalizeLoudness(value, field)); }
@@ -126,7 +126,7 @@ export function restoreRecoveryLoop(value: unknown, attempt: RecoverySectionAdmi
 export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
 	const fields = ['tempoMap', 'signatureMap'] as const;
 	const timingPath = 'tempo, tempoMap, signatureMap';
-	const restoreMaps = (draft: DataRecord): void => { for (const field of fields) draft[field] = raw[field]; };
+	const restoreMaps = (draft: DataRecord) => { for (const field of fields) draft[field] = raw[field]; };
 	if (attempt(timingPath, draft => {
 		restoreMaps(draft);
 		draft.tempo = raw.tempo;
@@ -149,7 +149,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionA
 		return;
 	}
 	for (const field of fields) {
-		const restoreField = (draft: DataRecord): void => {
+		const restoreField = (draft: DataRecord) => {
 			draft[field] = raw[field];
 			projectLegacyTiming(draft);
 		};
@@ -185,21 +185,21 @@ export function restoreRecoveryCollection(
 ): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
-	const append = (draft: DataRecord, additions: readonly unknown[]): void => {
+	const append = (draft: DataRecord, additions: readonly unknown[]) => {
 		const metadata = field === 'metadata.sessionSnapshots' ? record(draft.metadata) : null;
 		const current = metadata?.sessionSnapshots ?? draft[field];
 		const combined = Array.isArray(current) && current.length ? [...current, ...additions] : additions;
 		if (field === 'metadata.sessionSnapshots') draft.metadata = { ...metadata, sessionSnapshots: combined };
 		else draft[field] = combined;
 	};
-	const admit = (start: number, end: number, reportFailure: false | RecoveryNote): boolean => attempt(`${field}[${start}]`, draft => {
+	const admit = (start: number, end: number, reportFailure: false | RecoveryNote) => attempt(`${field}[${start}]`, draft => {
 		append(draft, start === 0 && end === items.length ? items : items.slice(start, end));
 	}, false, reportFailure);
 	if (items.length === 1) { restoreItem(0); return; }
 	if (admit(0, items.length, false)) return;
 	restoreRange(0, items.length);
 
-	function restoreItem(index: number): void {
+	function restoreItem(index: number) {
 		let failure: string | undefined;
 		if (admit(index, index + 1, (_, reason) => { failure = reason; })) return;
 		const path = `${field}[${index}]`;
@@ -209,7 +209,7 @@ export function restoreRecoveryCollection(
 		if (failure !== undefined) note(path, failure);
 	}
 
-	function restoreRange(start: number, end: number): void {
+	function restoreRange(start: number, end: number) {
 		// Small runs use individual admission to bound extra attempts on heavily damaged lists.
 		if (end - start <= 8) {
 			for (let index = start; index < end; index += 1) restoreItem(index);
@@ -225,12 +225,12 @@ export function restoreRecoveryCollection(
 export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], clips: readonly unknown[], slots: readonly number[],
 	attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void,
 ): void {
-	const setClips = (draft: DataRecord, items: readonly unknown[]): void => {
+	const setClips = (draft: DataRecord, items: readonly unknown[]) => {
 		draft.projectBin = { ...record(draft.projectBin), clips: items };
 	};
 	if (clips.length > 1 && attempt('projectBin.clips', draft => { setClips(draft, clips); }, false, false)) return;
 	const repairs = recoverableBinItems(saved, new Set(slots));
-	const append = (draft: DataRecord, additions: readonly unknown[]): void => {
+	const append = (draft: DataRecord, additions: readonly unknown[]) => {
 		const current = record(draft.projectBin)?.clips as readonly unknown[];
 		setClips(draft, [...current, ...additions]);
 	};
@@ -401,7 +401,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 		if (!Object.hasOwn(saved, key)) continue;
 		const entries = saved[key];
 		const path = `metadata.${key}`;
-		const install = (draft: DataRecord, value: unknown): void => { draft.metadata = { ...record(draft.metadata), [key]: value }; };
+		const install = (draft: DataRecord, value: unknown) => { draft.metadata = { ...record(draft.metadata), [key]: value }; };
 		if (key === 'sessionSnapshots' && Array.isArray(entries) && entries.length) {
 			let snapshotsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 			restoreRecoveryCollection('metadata.sessionSnapshots', entries, attempt, note, (item, itemPath, admit) => {
@@ -423,7 +423,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 			? exactRecordIdIndex(entries.map(entry => ({ id: record(entry)?.trackId, entry }))) : null;
 		for (const [index, entry] of entries.entries()) {
 			const entryPath = `${path}[${index}]`;
-			const append = (draft: DataRecord, entry: unknown): void => {
+			const append = (draft: DataRecord, entry: unknown) => {
 				const current = record(draft.metadata)?.[key];
 				install(draft, [...(arrayOrEmpty(current)), entry]);
 			};
@@ -523,7 +523,7 @@ export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Re
 	if (attempt('sequences', draft => { draft.sequences = empty; draft.primarySequenceId = raw.primarySequenceId; }, false, empty.length === 0)) return;
 	let restored = false;
 	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
-	const append = (draft: DataRecord, sequence: unknown): void => {
+	const append = (draft: DataRecord, sequence: unknown) => {
 		draft.sequences = restored ? [...(draft.sequences as unknown[]), sequence] : [sequence];
 		const id = record(sequence)?.id;
 		if (!restored || id === raw.primarySequenceId) draft.primarySequenceId = id;

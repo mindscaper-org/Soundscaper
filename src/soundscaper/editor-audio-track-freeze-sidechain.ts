@@ -98,7 +98,7 @@ function* activeClipAutoDuckRoutes(project: DataRecord, onlyClips?: ReadonlySet<
 	}
 }
 
-function hasActiveTrackInserts(track: EngineTrack): boolean {
+function hasActiveTrackInserts(track: EngineTrack) {
 	return activeRackEffects(track).some(effect => effect.enabled !== false && effect.bypassed !== true);
 }
 

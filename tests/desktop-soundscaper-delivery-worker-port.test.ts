@@ -517,7 +517,7 @@ function receive(port: MessagePort): Promise<Record<string, unknown>> {
 	return new Promise((resolve) => port.once('message', (value) => resolve(value as Record<string, unknown>)));
 }
 
-async function until(predicate: () => boolean): Promise<void> {
+async function until(predicate: () => boolean) {
 	for (let index = 0; index < 100; index += 1) {
 		if (predicate()) return;
 		await waitForImmediate();

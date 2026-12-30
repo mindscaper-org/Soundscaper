@@ -39,7 +39,7 @@ function delegate(overrides: Partial<ProjectRepositoryPort> = {}): ProjectReposi
 
 function assertDetachedCommittedError(
 	error: unknown, original: ProjectCommittedMaintenanceError, cause: Error,
-): boolean {
+) {
 	assert.ok(error instanceof ProjectCommittedMaintenanceError);
 	assert.notStrictEqual(error, original);
 	assert.strictEqual(error.cause, cause);

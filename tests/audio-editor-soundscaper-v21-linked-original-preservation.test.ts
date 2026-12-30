@@ -130,7 +130,7 @@ function rootedProject(id: string, source: TestAudioSource): SoundscaperProject 
 	});
 }
 
-function audioSource(id: string): TestAudioSource {
+function audioSource(id: string) {
 	return createAudioSource({
 		id,
 		storageKey: `${id}-storage`,

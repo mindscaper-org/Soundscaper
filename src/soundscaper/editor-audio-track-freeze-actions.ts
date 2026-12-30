@@ -168,7 +168,7 @@ export function createSoundscaperAudioFreezeActions(
 		const promise = (async () => {
 			const projectId = (controller.project as SoundscaperProject | null)?.id;
 			const generation = projectId === undefined ? undefined : controller.captureProjectGeneration?.(projectId);
-			assertOwner = (): void => {
+			assertOwner = () => {
 				if (generation) controller.assertProjectGeneration?.(generation);
 				if ((controller.project as SoundscaperProject | null)?.id !== projectId) throw new EditorProjectChangedError();
 			};
@@ -262,7 +262,7 @@ function exactCurrentProject(
 	return controller.project as SoundscaperProject;
 }
 
-function assertCurrent(controller: SoundscaperAudioFreezeController, ticket: ProjectTicket): void {
+function assertCurrent(controller: SoundscaperAudioFreezeController, ticket: ProjectTicket) {
 	assertCurrentSoundscaperFreezeProject(controller, ticket);
 }
 
@@ -270,7 +270,7 @@ function assertDependencies(
 	environment: SoundscaperAudioFreezeEnvironment,
 	controller: SoundscaperAudioFreezeController,
 	options: SoundscaperAudioFreezeActionsOptions,
-): void {
+) {
 	if (!environment?.store || typeof environment.store.beginSourceWrite !== 'function'
 		|| typeof environment.store.discardSourceIfCurrent !== 'function'
 		|| typeof environment.playback?.hashSourceContent !== 'function'
@@ -286,7 +286,7 @@ function assertDependencies(
 	}
 }
 
-function defaultId(kind: 'source' | 'clip'): string {
+function defaultId(kind: 'source' | 'clip') {
 	if (typeof globalThis.crypto?.randomUUID !== 'function') throw new Error('Secure freeze ID allocation is unavailable.');
 	return `soundscaper-audio-freeze-${kind}-${globalThis.crypto.randomUUID()}`;
 }
