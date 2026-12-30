@@ -455,7 +455,7 @@ class MemoryFreezeStore {
 	openSourceReadSession(id: string): SourcePcmReadSession | null {
 		if (!this.#sources.has(id)) return null;
 		return {
-			chunk: (index: number) => this.readSourceChunk(id, index),
+			chunk: (index) => this.readSourceChunk(id, index),
 			release: () => Promise.resolve(),
 		};
 	}

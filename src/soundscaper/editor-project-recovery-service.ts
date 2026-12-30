@@ -85,14 +85,14 @@ export async function inspectSoundscaperProjectRecovery(
 				preparedSnapshots.set(row.revision, { project: row.project, ...media, changes });
 			}
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
-				status: changes.length === 0 ? 'usable' as const : 'repairable' as const,
+				status: changes.length === 0 ? 'usable' : 'repairable',
 				changes, error: row.diagnostic ?? null }));
 		} catch (error) {
 			if (isSoundscaperRecoveryBlockedFailure(error)) throw error;
 			const timedOut = error instanceof Error && error.name === 'TimeoutError';
 			if (timedOut) timeout ??= error;
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
-				status: timedOut ? 'unavailable' as const : 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: thrownValueMessage(error) }));
+				status: timedOut ? 'unavailable' : 'unrecoverable', changes: NO_RECOVERY_CHANGES, error: thrownValueMessage(error) }));
 		}
 	}
 	if (timeout && !candidates.some(({ status }) => status === 'usable' || status === 'repairable')) throw timeout;

@@ -10,7 +10,6 @@ import { createEffect } from '../src/common/editor/effects.js';
 import type {
 	ControllerProject,
 	ControllerSource,
-	SourceWriter,
 } from '../src/common/editor/controller/track-audio/track-domain-types.ts';
 import {
 	createAudioClip,
@@ -237,14 +236,14 @@ test('buffered derived mix persistence admits Soundscaper surround geometry', as
 		getAudioContext: () => Promise.resolve({}),
 		createBufferFromChannels: (values: Float32Array[]) => Promise.resolve(audioBuffer(values)),
 		loadSourceChannels: () => Promise.resolve(channels),
-		writeBuffer: async (writer: SourceWriter, buffer: AudioBufferLike) => {
+		writeBuffer: async (writer, buffer) => {
 			const values = createFixtureArray(buffer.numberOfChannels, (channel) => buffer.getChannelData(channel),
 			);
 			await writer.write(values);
 		},
 		generateWaveformPeaks: () => Promise.resolve({ levels: [] }),
-		peakCacheKey: (sourceId: string) => `peaks:${sourceId}`,
-		cacheSourceBuffer: (sourceId: string, buffer: AudioBufferLike) => { buffers.set(sourceId, buffer); },
+		peakCacheKey: (sourceId) => `peaks:${sourceId}`,
+		cacheSourceBuffer: (sourceId, buffer) => { buffers.set(sourceId, buffer); },
 		sourceBuffers: buffers,
 		sourcePeaks: new Map(),
 		sourceChunkFrames: 65_536,
@@ -304,7 +303,7 @@ function audioBuffer(channels: Float32Array[]): AudioBufferLike {
 		numberOfChannels: channels.length,
 		length: channels[0]?.length ?? 0,
 		sampleRate: SAMPLE_RATE,
-		getChannelData: (channel: number) => channels[channel],
+		getChannelData: (channel) => channels[channel],
 	};
 }
 

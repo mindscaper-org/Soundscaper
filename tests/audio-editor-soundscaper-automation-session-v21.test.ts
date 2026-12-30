@@ -32,10 +32,10 @@ import {
 test('the session coordinator applies every ownership mode across gestures and transport', () => {
 	const fixture = createFixture();
 	for (const expected of [
-		{ mode: 'read' as const, gesture: 'lane', after: 'lane', commits: 0 },
-		{ mode: 'trim' as const, gesture: 'trimmed-lane', after: 'lane', commits: 1 },
-		{ mode: 'touch' as const, gesture: 'control', after: 'lane', commits: 1 },
-		{ mode: 'latch' as const, gesture: 'control', after: 'control', commits: 1 },
+		{ mode: 'read', gesture: 'lane', after: 'lane', commits: 0 },
+		{ mode: 'trim', gesture: 'trimmed-lane', after: 'lane', commits: 1 },
+		{ mode: 'touch', gesture: 'control', after: 'lane', commits: 1 },
+		{ mode: 'latch', gesture: 'control', after: 'control', commits: 1 },
 	] as const) {
 		fixture.reset();
 		fixture.authority.transportState = 'playing';

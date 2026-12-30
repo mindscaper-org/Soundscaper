@@ -255,15 +255,15 @@ function deletionFixture(
 	});
 	const snapshot = snapshotSoundscaperDesktopProject(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, project);
 	const intent = Object.freeze({
-		kind: 'soundscaper-desktop-v1-delete-intent' as const,
-		version: 1 as const,
+		kind: 'soundscaper-desktop-v1-delete-intent',
+		version: 1,
 		projectId: project.id,
 		metadataRevision: 4,
 		projectRevision: project.revision,
 		projectSha256: snapshot.sha256,
 	});
 	const witness = Object.freeze({
-		kind: 'current' as const,
+		kind: 'current',
 		entryId: 'published-delete-entry',
 		expectedMetadataRevision: intent.metadataRevision,
 		verifiedMetadataRevision: intent.metadataRevision,

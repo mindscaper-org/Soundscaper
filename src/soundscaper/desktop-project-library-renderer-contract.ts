@@ -352,7 +352,7 @@ export function soundscaperDesktopFreezeBodiesFromSnapshot(
 				? legacyFreezeBindingId(String(project.id), sourceId, storageKey, Number(project.revision), projectDigest)
 				: freezeBindingId(sourceId, storageKey, byteLength, sha256);
 			bodiesByBinding.set(bindingId, Object.freeze({
-				kind: 'audio-freeze' as const,
+				kind: 'audio-freeze',
 				encoding: SOUNDSCAPER_DESKTOP_FREEZE_ENCODING,
 				bindingId,
 				sourceId,

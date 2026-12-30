@@ -80,7 +80,7 @@ void test('reopened Touch arming reads the selected strip once for its control a
 			const stack = first && typeof first === 'object' && 'id' in first && first.id === guideTracks[0].id
 				&& this.length === guideTracks.length + 1 ? new Error().stack ?? '' : '';
 			if (stack.includes('at stripRecord') || stack.includes('at addressLocked')) {
-				return Reflect.apply(find, this, [(value: unknown, index: number, items: readonly unknown[]) => {
+				return Reflect.apply(find, this, [(value: unknown, index, items: readonly unknown[]) => {
 					if (index < guideTracks.length) unrelatedVisits++;
 					return predicate.call(receiver, value, index, items);
 				}]);

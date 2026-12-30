@@ -14,9 +14,9 @@ import { createSoundscaperProject, type SoundscaperProject } from '../../src/sou
 
 export const AUTOMATION_FIXTURE_NOW = '2026-08-14T12:00:00.000Z';
 const ADDRESS = Object.freeze({
-	kind: 'strip' as const,
-	strip: Object.freeze({ kind: 'track' as const, id: 'voice' }),
-	parameterId: 'gain' as const,
+	kind: 'strip',
+	strip: Object.freeze({ kind: 'track', id: 'voice' }),
+	parameterId: 'gain',
 });
 
 export interface MutableAuthority extends SoundscaperAutomationAuthority {

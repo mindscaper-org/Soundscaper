@@ -408,7 +408,7 @@ async function recoverPending(
 		});
 	}
 	if (metadataPending) return catalog.recoverMetadata({ lease });
-	return Object.freeze({ outcome: 'clean' as const, previousRevision: null, publishedRevision: null });
+	return Object.freeze({ outcome: 'clean', previousRevision: null, publishedRevision: null });
 }
 
 function validateStartOptions(value: unknown): Readonly<StartOptions> {

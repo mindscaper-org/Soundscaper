@@ -533,7 +533,7 @@ function admission(...values: ReturnType<typeof descriptionFor>[]) {
 	return Object.freeze({
 		projectIdentity: values[0].projectIdentity,
 		planFingerprints: Object.freeze(values.map(({ planFingerprint }) => planFingerprint)),
-		saved: true as const, clean: true as const, named: true as const,
+		saved: true, clean: true, named: true,
 	});
 }
 
@@ -571,7 +571,7 @@ async function createFixture(context: test.TestContext) {
 		filesystem,
 		start: (overrides: Partial<SoundscaperDeliveryStartOptions> = {}) => SoundscaperDeliveryService.start({
 			databasePath: join(root, 'delivery.sqlite'),
-			readProjectIdentity: async (projectId: string) => projectId === 'album-project'
+			readProjectIdentity: async (projectId) => projectId === 'album-project'
 				? { projectId, projectRevision: 17, projectSha256: 'a'.repeat(64) }
 				: null,
 			filesystem,

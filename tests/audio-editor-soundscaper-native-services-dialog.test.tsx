@@ -58,14 +58,14 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 				backends: ['alsa'],
 			});
 		},
-		setNativeAudioHelperEnabled: (enabled: boolean) => {
+		setNativeAudioHelperEnabled: (enabled) => {
 			calls.push(['setNativeAudioHelperEnabled', enabled]);
 			return Promise.resolve(enabled);
 		},
-		describeNativeAudioBackend: (request: Readonly<{ backend: string }>) => {
+		describeNativeAudioBackend: (request) => {
 			calls.push(['describeNativeAudioBackend', request.backend]);
 			return Promise.resolve({
-				status: 'described' as const,
+				status: 'described',
 				inventory: {
 					backend: 'alsa',
 					status: 'ready',
@@ -82,10 +82,10 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 			calls.push(['setNativePluginConsent', request]);
 			return Promise.resolve({ scanningEnabled: true, formats: [] });
 		},
-		scanNativePlugins: (request: Readonly<{ format: string; rootId: string }>) => {
+		scanNativePlugins: (request) => {
 			calls.push(['scanNativePlugins', request.format, request.rootId]);
 			return Promise.resolve({
-				status: 'described' as const,
+				status: 'described',
 				scan: {
 					format: 'fixture',
 					status: 'scanned',
@@ -107,7 +107,7 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 		},
 		openNativeAudioSession: (request: unknown) => {
 			calls.push(['openNativeAudioSession', request]);
-			return Promise.resolve({ status: 'opened' as const, sessionId: 'audio_session_01', backend: 'alsa' });
+			return Promise.resolve({ status: 'opened', sessionId: 'audio_session_01', backend: 'alsa' });
 		},
 		bindNativeAudioSession: (request: unknown) => {
 			calls.push(['bindNativeAudioSession', request]);
@@ -116,7 +116,7 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 		nativeAudioSessionStatus: (request: unknown) => {
 			calls.push(['nativeAudioSessionStatus', request]);
 			return Promise.resolve({
-				sessionId: 'audio_session_01', state: 'open' as const, backend: 'alsa', calibrationFrames: null,
+				sessionId: 'audio_session_01', state: 'open', backend: 'alsa', calibrationFrames: null,
 			});
 		},
 		reportNativeAudioSessionTransfer: (request: unknown) => {
@@ -130,7 +130,7 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 		calibrateNativeAudioSession: (request: unknown) => {
 			calls.push(['calibrateNativeAudioSession', request]);
 			return Promise.resolve({
-				sessionId: 'audio_session_01', state: 'bound' as const, backend: 'alsa', calibrationFrames: 32,
+				sessionId: 'audio_session_01', state: 'bound', backend: 'alsa', calibrationFrames: 32,
 			});
 		},
 		closeNativeAudioSession: (request: unknown) => {
@@ -162,18 +162,18 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 			const sha256 = 'b'.repeat(64);
 			return Promise.resolve({
 				outcome: { status: 'persisted' },
-				projectState: { stateBody: { kind: 'native-plugin-state' as const, bodyId: `native-plugin-state:${sha256}`, byteLength: 0, sha256 } },
+				projectState: { stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: 0, sha256 } },
 			});
 		},
 		restoreNativePluginState: (request: unknown) => {
 			calls.push(['restoreNativePluginState', request]);
 			return Promise.resolve({});
 		},
-		openNativePluginVendorUi: (request: Readonly<{ instanceId: string }>) => {
+		openNativePluginVendorUi: (request) => {
 			calls.push(['openNativePluginVendorUi', request]);
-			return Promise.resolve({ status: 'opened' as const, window: {
+			return Promise.resolve({ status: 'opened', window: {
 				windowHandleId: 'window_01', instanceId: request.instanceId,
-				surface: 'helper-owned-top-level' as const,
+				surface: 'helper-owned-top-level',
 			} });
 		},
 		closeNativePluginVendorUi: (request: unknown) => {

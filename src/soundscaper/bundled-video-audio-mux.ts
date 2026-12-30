@@ -79,7 +79,7 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 		}
 		const aacTrack = await aac?.getPrimaryAudioTrack();
 		assertCurrent();
-		const audioConfig: AudioDecoderConfig | null | undefined = aac ? await aacTrack?.getDecoderConfig()
+		const audioConfig = aac ? await aacTrack?.getDecoderConfig()
 			: { codec: 'ac-3', sampleRate: VIDEO_BUNDLED_AUDIO_SAMPLE_RATE, numberOfChannels: request.channelCount };
 		assertCurrent();
 		if (!audioConfig || audioConfig.codec !== (aac ? 'mp4a.40.2' : 'ac-3') || (aac && !aacTrack)

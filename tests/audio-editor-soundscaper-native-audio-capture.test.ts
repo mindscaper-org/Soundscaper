@@ -378,5 +378,5 @@ function deferred<Value>(): Readonly<{
 	resolve(value: Value): void;
 }> {
 	const { promise, resolve: settle } = createTestDeferred<Value>();
-	return Object.freeze({ promise, resolve: (value: Value) => settle(value) });
+	return Object.freeze({ promise, resolve: (value) => settle(value) });
 }

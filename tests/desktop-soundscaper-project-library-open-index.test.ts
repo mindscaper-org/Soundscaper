@@ -60,7 +60,7 @@ test('ordinary native Open and unchanged Save reuse the live catalog project ind
 					if (this.length !== metadata.projects.length || head?.projectId !== 'distractor-0') {
 						return Reflect.apply(search, this, [predicate, thisArg]) as unknown;
 					}
-					return Reflect.apply(search, this, [(value: unknown, index: number, rows: readonly unknown[]) => {
+					return Reflect.apply(search, this, [(value: unknown, index, rows: readonly unknown[]) => {
 						catalogVisits++;
 						return predicate.call(thisArg, value, index, rows);
 					}]) as unknown;

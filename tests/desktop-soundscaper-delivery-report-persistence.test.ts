@@ -519,6 +519,6 @@ function admission(value: ReturnType<typeof queuedDescription>) {
 	return Object.freeze({
 		projectIdentity: value.projectIdentity,
 		planFingerprints: Object.freeze([value.planFingerprint]),
-		saved: true as const, clean: true as const, named: true as const,
+		saved: true, clean: true, named: true,
 	});
 }

@@ -118,7 +118,7 @@ export function isSoundscaperProjectRuntimeSelection(value: object): boolean {
 /** Select baseline document, command, history, session, and storage authority. */
 export function createSoundscaperProjectRuntimeSelection(): Readonly<SoundscaperProjectRuntimeSelection> {
 	const selection: SoundscaperProjectRuntimeSelection = {
-		assistanceAssetCommands: true as const,
+		assistanceAssetCommands: true,
 		runtimeProfile: SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
 		storageProfile: SOUNDSCAPER_PROJECT_STORAGE_PROFILE,
 		createProject: (options: SoundscaperProjectOptions = {}) => (
@@ -153,7 +153,7 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 			prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, request)
 		),
 		createHistory: (project: unknown) => createHistory(project),
-		applyCommand: (project: unknown, command: SoundscaperProjectCommand, options = {}) => (
+		applyCommand: (project: unknown, command, options = {}) => (
 			applySoundscaperProjectCommand(project, command, options) as SoundscaperProject & ControllerRuntimeProject
 		),
 		executeCommand: (

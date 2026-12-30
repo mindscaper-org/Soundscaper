@@ -272,7 +272,7 @@ function createTransferBodies(
 					sha256,
 				);
 			const body = Object.freeze({
-				kind: 'audio-freeze' as const,
+				kind: 'audio-freeze',
 				encoding: SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 				bindingId: binding.id,
 				sourceId,

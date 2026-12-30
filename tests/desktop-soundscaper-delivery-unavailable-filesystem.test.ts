@@ -122,6 +122,6 @@ function authority(value: ReturnType<typeof createSoundscaperDeliveryDescription
 function admission(value: ReturnType<typeof createSoundscaperDeliveryDescriptionV1>) {
 	return Object.freeze({
 		projectIdentity: value.projectIdentity, planFingerprints: Object.freeze([value.planFingerprint]),
-		saved: true as const, clean: true as const, named: true as const,
+		saved: true, clean: true, named: true,
 	});
 }

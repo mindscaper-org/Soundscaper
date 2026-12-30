@@ -115,8 +115,8 @@ export class SoundscaperDesktopDeleteIntents {
 
 	async create(witness: SoundscaperDesktopCurrentWitness): Promise<SoundscaperDesktopDeleteIntent> {
 		const intent = Object.freeze({
-			kind: 'soundscaper-desktop-v1-delete-intent' as const,
-			version: 1 as const,
+			kind: 'soundscaper-desktop-v1-delete-intent',
+			version: 1,
 			projectId: validateSoundscaperDesktopProjectId(String(witness.project.id)),
 			metadataRevision: witness.expectedMetadataRevision,
 			projectRevision: witness.expectedProject.projectRevision,

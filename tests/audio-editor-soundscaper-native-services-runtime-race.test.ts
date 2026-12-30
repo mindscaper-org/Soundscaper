@@ -12,7 +12,7 @@ test('native-service actions publish in request order when bridge responses over
 	const wasapi = deferred<unknown>();
 	const calls: string[] = [];
 	const bridge = {
-		describeNativeAudioBackend: ({ backend }: Readonly<{ backend: string }>) => {
+		describeNativeAudioBackend: ({ backend }) => {
 			calls.push(backend);
 			return backend === 'alsa' ? alsa.promise : wasapi.promise;
 		},
@@ -36,7 +36,7 @@ test('native-service actions publish in request order when bridge responses over
 
 function inventory(backend: string) {
 	return Object.freeze({
-		status: 'described' as const,
+		status: 'described',
 		inventory: Object.freeze({
 			backend, status: 'ready', detail: '', devices: Object.freeze([]),
 		}),

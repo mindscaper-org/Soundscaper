@@ -251,17 +251,17 @@ function expectedFreezeRequirements(project: DataRecord): readonly ProjectFeatur
 		const fresh = documentFreezeIsFresh(project, track, freeze, sources);
 		requirements.push(fresh ? Object.freeze({
 			...base,
-			disposition: 'rendered-fallback' as const,
+			disposition: 'rendered-fallback',
 			fallback: Object.freeze({
-				role: 'audio-track-render-v1' as const,
-				kind: 'audio' as const,
+				role: 'audio-track-render-v1',
+				kind: 'audio',
 				sourceId: freeze.derivedSourceId,
 				sha256: contentSha256,
 				targetTrackId: trackId,
 			}),
 		}) : Object.freeze({
 			...base,
-			disposition: 'bypass' as const,
+			disposition: 'bypass',
 			fallback: null,
 		}));
 	}

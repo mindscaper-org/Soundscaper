@@ -33,9 +33,9 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 const NOW = '2026-08-19T12:00:00.000Z';
 const ADDRESS = Object.freeze({
-	kind: 'strip' as const,
-	strip: Object.freeze({ kind: 'track' as const, id: 'voice' }),
-	parameterId: 'gain' as const,
+	kind: 'strip',
+	strip: Object.freeze({ kind: 'track', id: 'voice' }),
+	parameterId: 'gain',
 });
 
 test('a V23 automation gesture completes and restores its readback', () => {

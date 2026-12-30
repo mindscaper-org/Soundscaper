@@ -413,7 +413,7 @@ function captureHarness(options: CaptureHarnessOptions = {}) {
 					isDestroyed: () => harness.destroyed,
 					isFocused: () => harness.focused,
 				}),
-				isEditorDocumentUrl: (value: string) => value === `${ORIGIN}/`,
+				isEditorDocumentUrl: (value) => value === `${ORIGIN}/`,
 			});
 		},
 		permissionCheck(...args: Parameters<PermissionCheck>) {

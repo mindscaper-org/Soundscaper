@@ -63,7 +63,7 @@ export function createSoundscaperNativePluginRequirementReconciler(project: Data
 			}
 		}
 		return Object.freeze({
-			schemaVersion: 2 as const,
+			schemaVersion: 2,
 			requirements: Object.freeze([...retained, ...expected]),
 		})
 	}
@@ -154,7 +154,7 @@ function nativeRequirement({ instanceId, format }: SoundscaperNativePluginState)
 		id: `${SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX}${digest}`,
 		featureId: `${SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX}${format}.${digest}`,
 		displayName: `Native ${format.toUpperCase()} plug-in`,
-		disposition: 'bypass' as const,
+		disposition: 'bypass',
 		fallback: null,
 	})
 }

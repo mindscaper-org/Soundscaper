@@ -10,7 +10,6 @@ import {
 	ProjectDuplicationIndeterminateError,
 } from '../common/editor/storage/project-duplication.ts';
 import { projectPublicationWarningOptions } from '../common/editor/storage/project-publication-options.ts';
-import type { ProjectDocument } from '../common/editor/storage/project-repository.ts';
 import type { ProjectRecoveryCandidate, ProjectRecoverySummary } from '../common/editor/storage/project-recovery-repository.ts';
 import {
 	createProjectStoreId,
@@ -326,7 +325,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 					return source;
 				},
 				listProjects: () => renderer.listProjects(readOptions),
-				createProjectIfAbsent: async (copy: ProjectDocument) => {
+				createProjectIfAbsent: async (copy) => {
 					try {
 						if (!source) throw new Error('An inspected desktop duplication source is required.');
 						const title = options.title ? copy.title : soundscaperProjectTitleWithSuffix(String(source.title), ' copy');

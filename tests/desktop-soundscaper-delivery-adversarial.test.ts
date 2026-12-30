@@ -232,7 +232,7 @@ function admission(...values: ReturnType<typeof descriptionFor>[]) {
 	return Object.freeze({
 		projectIdentity: values[0].projectIdentity,
 		planFingerprints: Object.freeze(values.map(({ planFingerprint }) => planFingerprint)),
-		saved: true as const, clean: true as const, named: true as const,
+		saved: true, clean: true, named: true,
 	});
 }
 

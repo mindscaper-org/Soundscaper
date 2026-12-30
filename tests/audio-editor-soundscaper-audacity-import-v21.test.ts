@@ -61,7 +61,7 @@ test('Audacity interchange promotes exact V17 output into the baseline without w
 	const admission = await verifyProjectFallbackIntegrity(imported, {})
 	assert.doesNotThrow(() => admission.assertCurrent(imported))
 	const changedOpaqueState = structuredClone(imported)
-	let opaque = (changedOpaqueState.tracks[0].opaqueExtensions as Record<string, unknown>)
+	let opaque = changedOpaqueState.tracks[0].opaqueExtensions
 		.audacity as Record<string, unknown>
 	for (let index = 0; index < 24; index += 1) opaque = opaque.child as Record<string, unknown>
 	opaque.nativeTrackId = 43

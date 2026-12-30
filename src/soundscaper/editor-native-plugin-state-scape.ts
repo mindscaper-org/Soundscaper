@@ -85,7 +85,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 			}
 			return Object.freeze(assets)
 		},
-		validateExportAssetBody: async (asset: PlannedScapeExportAsset, body: Blob, signal?: AbortSignal) => {
+		validateExportAssetBody: async (asset, body, signal?: AbortSignal) => {
 			throwIfScapeAborted(signal)
 			const canonical = canonicalMediaContentBlob(body)
 			if (canonical.size !== asset.size) {
@@ -96,7 +96,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 				throw new Error('A native plug-in state export body failed its SHA-256.')
 			}
 		},
-		validateImportAssets: (project: unknown, manifest: ScapeManifest) => validateImportAssets(project, manifest),
+		validateImportAssets: (project: unknown, manifest) => validateImportAssets(project, manifest),
 		stageImportAssets: (request: ScapeProjectAssetExtensionImportRequest) => stageImportAssets(request),
 		validateReboundProject: (project: unknown) => { validateSoundscaperProject(project) },
 		sourceStorageRole: () => 'none',

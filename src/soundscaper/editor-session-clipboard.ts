@@ -51,7 +51,7 @@ export function createSoundscaperTrackDuplicateClipboardV8(
 	const effectIds = trackEffectIds(sourceTrack, 'clipboard source track')
 	return Object.freeze({
 		schemaVersion: SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8,
-		kind: 'track-duplicate' as const,
+		kind: 'track-duplicate',
 		originProjectId: storedId(project.id, 'clipboard origin project ID'),
 		originRevision: nonNegativeSafeInteger(project.revision, 'clipboard origin revision'),
 		sourceTrackId,
@@ -77,7 +77,7 @@ export function normalizeSoundscaperTrackDuplicateClipboardV8(
 	}
 	return Object.freeze({
 		schemaVersion: SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8,
-		kind: 'track-duplicate' as const,
+		kind: 'track-duplicate',
 		originProjectId: storedId(candidate.originProjectId, 'clipboard origin project ID'),
 		originRevision: nonNegativeSafeInteger(candidate.originRevision, 'clipboard origin revision'),
 		sourceTrackId: canonicalId(candidate.sourceTrackId, 'clipboard source track ID'),

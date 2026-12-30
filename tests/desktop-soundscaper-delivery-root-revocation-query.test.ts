@@ -27,7 +27,7 @@ test('revoking a native destination reads only jobs it can still change', async 
 	const report = {
 		...result(heavy).report,
 		items: createFixtureArray(128, (index) => ({
-			code: 'converted-source', severity: 'info' as const, disposition: 'converted' as const,
+			code: 'converted-source', severity: 'info', disposition: 'converted',
 			scope: { index }, data: { notes: 'Dialogue was resampled to the delivery clock before rendering the final programme.' },
 		})),
 		counts: { preserved: 0, converted: 128, missing: 0, omitted: 0 },

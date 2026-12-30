@@ -183,7 +183,7 @@ function descriptorFor(
 		throw new RangeError('A native plug-in state body has an invalid persisted byte length.')
 	}
 	return Object.freeze({
-		kind: 'native-plugin-state' as const,
+		kind: 'native-plugin-state',
 		bodyId: `native-plugin-state:${sha256}`,
 		byteLength: Number(byteLengthValue),
 		sha256,

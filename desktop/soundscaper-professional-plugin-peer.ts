@@ -324,7 +324,7 @@ async function openSession(
 		const arguments_ = entryExecutable.path === peerExecutable.path ? []
 			: [...entryArguments, peerExecutable.path];
 		launch = await launcher.launch({
-			...(!!(format === 'vst2' && launcher.vst2LowAddressHeap) && { windowsVst2LowAddressHeap: true as const }),
+			...(!!(format === 'vst2' && launcher.vst2LowAddressHeap) && { windowsVst2LowAddressHeap: true }),
 			executable: entryExecutable, workloadPayload: peerExecutable, arguments: arguments_,
 			readOnly: [], readExecute: [pluginGrant], writeOnly: [],
 			runtimeClosure: runtimeReadExecute,

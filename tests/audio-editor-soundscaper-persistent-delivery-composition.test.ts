@@ -17,7 +17,6 @@ import {
 	createSoundscaperPersistentDeliveryControllerComposition,
 } from '../src/common/editor/controller/export/soundscaper-persistent-delivery-controller-composition.ts';
 import type {
-	SoundscaperPersistentDeliveryEnqueueRequest,
 	SoundscaperPersistentDeliverySummary,
 } from '../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
 import { deferred as createTestDeferred } from './helpers/async-test-control.ts';
@@ -136,7 +135,7 @@ for (const saved of [false, true]) {
 			bridge: {
 				...fixture.runtime.bridge,
 				selectDestination: async () => { operations.push('select'); return { grantId: 'cd'.repeat(24) }; },
-				enqueueBatch: async (request: SoundscaperPersistentDeliveryEnqueueRequest) => {
+				enqueueBatch: async (request) => {
 					operations.push('enqueue');
 					assert.deepEqual(request.admission.projectIdentity, PROJECT_IDENTITY);
 					assert.equal(request.items[0]?.batch.batchId, BATCH.batchId);
@@ -400,7 +399,7 @@ function compositionFixture(options: Readonly<{
 		cancel: async ({ jobId }: { jobId: string }) => {
 			calls.cancelJobs.push(jobId);
 			entries = entries.map((entry) => entry.jobId === jobId
-				? { ...entry, state: 'cancelled' as const } : entry);
+				? { ...entry, state: 'cancelled' } : entry);
 		},
 		retry: async ({ jobId }: { jobId: string }) => {
 			if (jobId !== JOB_ID) throw new Error('row already changed');
@@ -410,7 +409,7 @@ function compositionFixture(options: Readonly<{
 	const workerTransport = {
 		claimNext: async ({ jobId }: { jobId: string }) => {
 			if (jobId !== JOB_ID) return null;
-			entries = entries.map((entry) => ({ ...entry, state: 'running' as const }));
+			entries = entries.map((entry) => ({ ...entry, state: 'running' }));
 			return {
 				jobId: JOB_ID, claimId: CLAIM_ID, plan: PLAN,
 				progress: async (value: number) => {
@@ -427,7 +426,7 @@ function compositionFixture(options: Readonly<{
 				fail: async () => undefined,
 				release: async () => {
 					calls.releases.push(CLAIM_ID);
-					entries = entries.map((entry) => ({ ...entry, state: 'queued' as const }));
+					entries = entries.map((entry) => ({ ...entry, state: 'queued' }));
 					signalReleased?.();
 				},
 			};
@@ -509,7 +508,7 @@ function deliveryReport(): DeliveryReport {
 			channelCount: 2, lossless: true,
 		},
 		items: [Object.freeze({
-			code: 'audio', severity: 'info' as const, disposition: 'preserved' as const,
+			code: 'audio', severity: 'info', disposition: 'preserved',
 			scope: Object.freeze({ kind: 'mix' }), data: Object.freeze({}),
 		})],
 		counts: { preserved: 1, converted: 0, missing: 0, omitted: 0 },

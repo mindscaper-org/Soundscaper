@@ -34,7 +34,7 @@ const xmlChildren = audacityXmlChildren as (node: unknown, name: string) => read
 function body(bytes: Uint8Array) {
 	const sha256 = fixtureSha256(bytes)
 	return Object.freeze({
-		kind: 'native-plugin-state' as const,
+		kind: 'native-plugin-state',
 		bodyId: `native-plugin-state:${sha256}`,
 		byteLength: bytes.byteLength,
 		sha256,
@@ -50,7 +50,7 @@ function state(instanceId: string, stateBody: ReturnType<typeof body>, format: '
 		stateBody,
 		enabled: true,
 		bypassed: false,
-		continuity: 'live' as const,
+		continuity: 'live',
 		latencySamples: 64,
 	})
 }

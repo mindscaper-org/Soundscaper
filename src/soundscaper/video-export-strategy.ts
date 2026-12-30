@@ -85,7 +85,7 @@ export function createSoundscaperVideoExportStrategy(
 	const exportAuthorities = new WeakMap<object, ExportAuthority>();
 	const planAuthorities = new WeakMap<object, PlanAuthority>();
 	return Object.freeze({
-		bundledIsoAudio: true as const,
+		bundledIsoAudio: true,
 		createExportProject(request: ProductVideoExportProjectRequest) {
 			const deliveryProject = assertFallbackFreeDelivery(request.delivery);
 			const { canonicalProjection } = createDetachedExportProject(runtime, request.canonicalProject);

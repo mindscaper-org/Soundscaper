@@ -523,7 +523,7 @@ function availability() {
 
 function report() {
 	return Object.freeze({
-		schemaVersion: 1 as const, format: 'delivery' as const, direction: 'export' as const,
+		schemaVersion: 1, format: 'delivery', direction: 'export',
 		subject: {
 			format: 'wav', container: 'riff', codec: 'pcm-s24le', sampleRate: 48_000,
 			channelCount: 2, lossless: true,

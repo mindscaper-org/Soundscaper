@@ -7,7 +7,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createSoundscaperAudioFreezeActions } from '../src/soundscaper/editor-audio-track-freeze-actions.ts';
 import { soundscaperFreezeRenderFingerprint } from '../src/soundscaper/editor-audio-track-freeze-currency.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
-import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
@@ -63,7 +63,7 @@ void test('Freeze authority after reopening Scape skips copying the unrelated ra
 		automationLanes: [{ ...activeGuideLane, segments: [] }, ...reopened.automationLanes.slice(1)],
 	}, 'voice'), /segment/iu, 'even unrelated unadmitted automation keeps its integrity check');
 
-	let current: SoundscaperProject = reopened;
+	let current = reopened;
 	const binding = createSoundscaperAudioFreezeActions({ store, playback }, {
 		get project() { return current; },
 		actions: { edit: { commit(command) { current = applySoundscaperProjectCommand(current, command); return current; } } },

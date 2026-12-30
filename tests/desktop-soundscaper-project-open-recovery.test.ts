@@ -104,7 +104,7 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 			for (const openError of [missing, wrapped]) {
 				const actionRuntime: StoredProjectOpenRuntime<typeof original> = { ...runtime, copy: { projectNotFound: 'Project not found.' },
 					state: { ...runtime.state, recentProjectIds: [], projects: [] },
-					store: { loadProject: async (id: string) => {
+					store: { loadProject: async (id) => {
 						const reopened = await session.readProjectBundle(id);
 						assert.deepEqual(reopened, published);
 						return original;

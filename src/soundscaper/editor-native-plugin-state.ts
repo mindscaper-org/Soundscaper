@@ -130,7 +130,7 @@ function normalizeStateBody(value: unknown): Readonly<SoundscaperNativePluginSta
 		throw new TypeError('A native plug-in state body ID must be derived from its SHA-256.')
 	}
 	return Object.freeze({
-		kind: 'native-plugin-state' as const,
+		kind: 'native-plugin-state',
 		bodyId,
 		byteLength: boundedInteger(
 			record.byteLength,
