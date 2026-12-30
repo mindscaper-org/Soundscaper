@@ -36,9 +36,9 @@ import { restoreMissingTrackAssignments, restoreRemovedMixerGroupRoutes, restore
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
-import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
+import { requireRecordValue as dataRecord } from '../common/foundation/required-value.ts';
 
 export interface SoundscaperProjectCommandOptions {
 	readonly now?: Date | string;
@@ -529,13 +529,6 @@ export function stampSoundscaperProjectEdit(draft: Record<string, unknown>, prev
 function recordArray(value: unknown, name: string) {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
 	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
-}
-
-function dataRecord(value: unknown, name: string) {
-	if (!isNonArrayObject(value)) {
-		throw new TypeError(`${name} must be an object.`);
-	}
-	return value as Record<string, unknown>;
 }
 
 function stableCommandId(value: unknown, name: string): string {

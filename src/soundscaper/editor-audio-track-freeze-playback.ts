@@ -31,6 +31,7 @@ import {
 	type FreezePcmAuthority, type VerifiedFreezePcm,
 } from './editor-audio-track-freeze-pcm.ts';
 import { createLegacyRecoveryModelWaveLookup, type LegacyModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
+import { requireArray, requireRecordValue } from '../common/foundation/required-value.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -523,12 +524,10 @@ function dataArray(value: unknown, name: string): readonly DataRecord[] {
 }
 
 function arrayValue(value: unknown, name: string): readonly unknown[] {
-	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
-	return value;
+	return requireArray(value, name);
 }
 function dataRecord(value: unknown, name: string) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be an object.`);
-	return value as DataRecord;
+	return requireRecordValue(value, name) as DataRecord;
 }
 
 function isRecord(value: unknown): value is DataRecord {

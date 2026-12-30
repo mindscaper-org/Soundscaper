@@ -45,6 +45,7 @@ import type {
 } from '../common/editor/controller/export/soundscaper-persistent-delivery-runtime-binding.ts';
 import { createDesktopMacroFileBatchBinding, type DesktopMacroFileBatchAction } from './desktop-macro-file-batch.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { requireRecordValue as actionRecord } from '../common/foundation/required-value.ts';
 
 const PRESENTATION_FIELDS = [
 	'locale', 'copy', 'fileService', 'confirmMonoConversion', 'confirmFileSizeWarning',
@@ -383,13 +384,6 @@ function persistentDeliveryBridge(
 	const bridge = (service.bridge as Readonly<{ persistentDelivery?: unknown }>).persistentDelivery;
 	return bridge && typeof bridge === 'object'
 		? bridge as SoundscaperPersistentDeliveryControllerRuntime['bridge'] : null;
-}
-
-function actionRecord(value: unknown, name: string) {
-	if (!isNonArrayObject(value)) {
-		throw new TypeError(`${name} must be an object.`);
-	}
-	return value as Record<string, unknown>;
 }
 
 function replacementDescriptor(

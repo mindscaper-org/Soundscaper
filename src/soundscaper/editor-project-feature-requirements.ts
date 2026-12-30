@@ -27,7 +27,7 @@ import {
 } from './editor-native-plugin-playback.ts';
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
-import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { requireRecordValue } from '../common/foundation/required-value.ts';
 
 export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX =
 	'soundscaper.audio-track-freeze.' as const;
@@ -359,10 +359,7 @@ function dataArray(value: unknown, name: string): readonly DataRecord[] {
 }
 
 function dataRecord(value: unknown, name: string) {
-	if (!isNonArrayObject(value)) {
-		throw new TypeError(`${name} must be an object.`);
-	}
-	return value as DataRecord;
+	return requireRecordValue(value, name) as DataRecord;
 }
 
 function stableId(value: unknown, name: string): string {
