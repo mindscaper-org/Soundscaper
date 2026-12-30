@@ -9,7 +9,7 @@ import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts'
 import type { SoundscaperProject } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
-import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isSafeIntegerInRange, requireNonNegativeSafeInteger as nonNegativeSafeInteger } from '../common/foundation/safe-integer-range.ts';
 
 export const SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8 = 8 as const
 
@@ -273,13 +273,6 @@ function canonicalId(value: unknown, name: string): string {
 function storedId(value: unknown, name: string): string {
 	if (typeof value !== 'string' || !value) throw new TypeError(`${name} must be a non-empty string.`)
 	return value
-}
-
-function nonNegativeSafeInteger(value: unknown, name: string): number {
-	if (!isSafeIntegerInRange(value, 0)) {
-		throw new RangeError(`${name} must be a non-negative safe integer.`)
-	}
-	return Number(value)
 }
 
 function sameStrings(left: readonly string[], right: readonly string[]): boolean {

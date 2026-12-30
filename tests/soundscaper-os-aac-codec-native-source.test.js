@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { compareNumbersAscending } from '../src/common/foundation/number-order.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE = join(ROOT, 'native/soundscaper-professional-host');
@@ -252,7 +253,7 @@ test('a refused profile names the layer it stopped at, all the way to the canary
 	assert.match(windowsUnit, /enum class MediaTypeRefusal : uint32_t/u);
 	const codes = [...windowsUnit.matchAll(/^\t([a-zA-Z][a-zA-Z0-9]*) = (\d+)u,$/gmu)]
 		.map(([, , value]) => Number(value)).filter((value) => value !== 0);
-	assert.deepEqual([...codes].sort((a, b) => a - b), [100, 101, 102, 103, 107, 108],
+	assert.deepEqual([...codes].sort(compareNumbersAscending), [100, 101, 102, 103, 107, 108],
 		'every media-type refusal names itself');
 
 	// Both results carry it, and neither target drops it on the floor.

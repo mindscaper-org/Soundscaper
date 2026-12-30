@@ -18,7 +18,7 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
-import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isSafeIntegerInRange, requireNonNegativeSafeInteger, requirePositiveSafeInteger as positiveSafeInteger } from '../common/foundation/safe-integer-range.ts';
 
 interface PlannedAutomationEditsV21 {
 	readonly byTrackId: ReadonlyMap<string, readonly AutomationLaneTimelineReplacementV21[]>;
@@ -298,7 +298,7 @@ function removedClipPlan(
 		const id = String(clip.id);
 		const trackId = trackByClipId.get(id);
 		if (!trackId) continue;
-		const startFrame = nonNegativeSafeInteger(clip.timelineStartFrame, `clip ${id}.timelineStartFrame`);
+		const startFrame = requireNonNegativeSafeInteger(clip.timelineStartFrame, `clip ${id}.timelineStartFrame`, true);
 		const durationFrames = positiveSafeInteger(clip.durationFrames, `clip ${id}.durationFrames`);
 		const edits = byTrackId.get(trackId) ?? [];
 		edits.push({ startFrame, endFrame: safeAdd(startFrame, durationFrames), insertedDurationFrames: 0 });
@@ -440,7 +440,7 @@ function sampleSpan(value: AutomationLaneTimelineReplacementV21): RangeSampleSpa
 }
 
 function clipStart(clip: DataRecord): number {
-	return nonNegativeSafeInteger(clip.timelineStartFrame, `clip ${String(clip.id)}.timelineStartFrame`);
+	return requireNonNegativeSafeInteger(clip.timelineStartFrame, `clip ${String(clip.id)}.timelineStartFrame`, true);
 }
 
 function resolvedRangeReplacementClip(project: RuntimeClipProject, clipId: string): DataRecord | undefined {
@@ -462,20 +462,6 @@ function recordArray(value: unknown, name: string): DataRecord[] {
 function dataRecord(value: unknown, name: string): DataRecord {
 	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object.`);
 	return value as DataRecord;
-}
-
-function nonNegativeSafeInteger(value: unknown, name: string): number {
-	if (!isSafeIntegerInRange(value, 0) || Object.is(value, -0)) {
-		throw new RangeError(`${name} must be a non-negative safe integer.`);
-	}
-	return Number(value);
-}
-
-function positiveSafeInteger(value: unknown, name: string): number {
-	if (!isSafeIntegerInRange(value, 1)) {
-		throw new RangeError(`${name} must be a positive safe integer.`);
-	}
-	return Number(value);
 }
 
 function safeAdd(left: number, right: number): number {
