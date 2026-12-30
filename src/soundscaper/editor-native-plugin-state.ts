@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_FORMATS = Object.freeze([
@@ -156,8 +156,8 @@ function closedRecord<const Field extends string>(
 		(key) => typeof key !== 'string' || !fields.includes(key as Field),
 	)) throw new TypeError(`${label} must contain exactly its schema fields.`)
 	for (const field of fields) {
-		const descriptor = Object.getOwnPropertyDescriptor(value, field)
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(value, field)
+		if (!descriptor) {
 			throw new TypeError(`${label}.${field} must be an own enumerable data property.`)
 		}
 	}

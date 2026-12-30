@@ -15,7 +15,7 @@ import { assertSoundscaperProjectProfile } from './editor-project-profile.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { SOUNDSCAPER_PROJECT_STORAGE_PROFILE } from './editor-project-storage-profile.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 const AUTHORITY_FIELDS = new Set([
 	'projectStorageProfile', 'databaseName', 'store', 'repositoryFactory', 'desktopProjectBridge', 'ephemeralMemory',
@@ -101,8 +101,8 @@ function copyCreationOptions(value: unknown): AudioEditorProjectStoreOptions {
 	const output: Record<string, unknown> = {}
 	for (const key of Reflect.ownKeys(value)) {
 		if (typeof key !== 'string') throw new TypeError('Soundscaper baseline store options cannot contain symbols.')
-		const descriptor = Object.getOwnPropertyDescriptor(value, key)
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(value, key)
+		if (!descriptor) {
 			throw new TypeError(`Soundscaper baseline store option ${key} must be an own data property.`)
 		}
 		if (AUTHORITY_FIELDS.has(key)) {

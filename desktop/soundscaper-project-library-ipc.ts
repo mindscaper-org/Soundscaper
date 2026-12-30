@@ -5,7 +5,7 @@ import type {
 	SoundscaperDesktopProjectLibraryTransferSession,
 } from './soundscaper-project-library-transfer-service.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
-import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 export const SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_CHANNELS = Object.freeze({
 	handshake: 'soundscaper:v1:project-library:handshake',
@@ -122,8 +122,8 @@ function withSignal(value: unknown, signal: AbortSignal): unknown {
 	}
 	const result: Record<string, unknown> = {};
 	for (const key of keys) {
-		const descriptor = Object.getOwnPropertyDescriptor(value, key);
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(value, key);
+		if (!descriptor) {
 			throw new TypeError(`Soundscaper desktop baseline body read.${String(key)} must be a data property`);
 		}
 		Object.defineProperty(result, String(key), {
@@ -155,8 +155,8 @@ function snapshotClosedRecord<const Field extends string>(
 	)) throw new TypeError(`${name} has missing or unsupported fields`);
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
-		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(value, field);
+		if (!descriptor) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

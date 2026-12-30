@@ -30,7 +30,7 @@ import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { nonArrayRecordOrNull as record } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 import { isFiniteNumber, isNonEmptyString } from '../common/foundation/scalar-admission.ts';
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 type SubscriptionRelease = () => boolean | void;
@@ -405,10 +405,7 @@ function assertHost(value: SoundscaperAutomationControllerHost) {
 
 function own(value: DataRecord | null, key: string): unknown {
 	if (!value) return undefined;
-	const descriptor = Object.getOwnPropertyDescriptor(value, key);
-	return isEnumerableDataPropertyDescriptor(descriptor)
-		? descriptor.value
-		: undefined;
+	return ownEnumerableDataDescriptor(value, key)?.value;
 }
 
 function text(value: unknown): string | null {

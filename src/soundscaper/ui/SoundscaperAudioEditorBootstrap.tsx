@@ -24,7 +24,7 @@ import {
 	createSoundscaperEditorProjectEnvironment,
 	type SoundscaperEditorProjectEnvironment,
 } from '../editor-project-environment.ts';
-import { isEnumerableDataPropertyDescriptor } from '../../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../../common/foundation/data-property-descriptor.ts';
 import { isNonArrayObject } from '../../common/foundation/non-array-object.ts';
 import { isNonBlankString } from '../../common/foundation/scalar-admission.ts';
 
@@ -189,8 +189,8 @@ function closedRecord<const Field extends string>(
 		(key) => typeof key !== 'string' || !fields.includes(key as Field),
 	)) throw new TypeError(`${label} has unsupported fields.`);
 	for (const field of fields) {
-		const descriptor = Object.getOwnPropertyDescriptor(record, field);
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(record, field);
+		if (!descriptor) {
 			throw new TypeError(`${label}.${field} must be an own enumerable data property.`);
 		}
 	}

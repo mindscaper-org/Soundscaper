@@ -10,7 +10,7 @@ import type { SoundscaperProject } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange, requireNonNegativeSafeInteger as nonNegativeSafeInteger } from '../common/foundation/safe-integer-range.ts';
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8 = 8 as const
@@ -234,8 +234,8 @@ function plainExactRecord<const Field extends string>(
 		typeof key !== 'string' || !fields.includes(key as Field)
 	))) throw new TypeError(`${name} must contain its exact fields.`)
 	for (const field of fields) {
-		const descriptor = Object.getOwnPropertyDescriptor(value, field)
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(value, field)
+		if (!descriptor) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property.`)
 		}
 	}

@@ -41,7 +41,7 @@ import {
 } from './desktop-project-library-renderer.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 export interface SoundscaperDesktopProjectStoreComposition {
 	readonly localStore: SoundscaperDesktopProjectStoreLocal;
@@ -447,8 +447,8 @@ function exactRecord<const Field extends string>(value: unknown, fields: readonl
 }
 
 function ownData(value: object, field: string, name: string): unknown {
-	const descriptor = Object.getOwnPropertyDescriptor(value, field);
-	if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+	const descriptor = ownEnumerableDataDescriptor(value, field);
+	if (!descriptor) {
 		throw new TypeError(`${name}.${field} must be an own data property.`);
 	}
 	return descriptor.value;

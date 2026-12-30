@@ -33,7 +33,7 @@ import type {
 } from '../common/editor/video-keyframe-video-encoder.ts';
 import { isSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
 import { planSoundscaperVideoRuntimeProjection } from './video-export-plan.ts';
-import { isDataPropertyDescriptor, isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { isEnumerableDataPropertyDescriptor, ownDataDescriptor, ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 type OfflineSinkEncoder = (
@@ -264,8 +264,8 @@ function freezeExportProject(value: Readonly<Record<string, unknown>>) {
 		if (order.length >= 2_000_000) throw new RangeError('Soundscaper baseline export projection exceeds its freeze budget.');
 		seen.add(current); order.push(current);
 		for (const key of Reflect.ownKeys(current)) {
-			const descriptor = Object.getOwnPropertyDescriptor(current, key);
-			if (!isDataPropertyDescriptor(descriptor)) {
+			const descriptor = ownDataDescriptor(current, key);
+			if (!descriptor) {
 				throw new TypeError('Soundscaper baseline export projection must contain only data properties.');
 			}
 			if (descriptor.value && typeof descriptor.value === 'object') stack.push(descriptor.value as object);
@@ -281,16 +281,16 @@ function dataRecord(value: unknown, name: string) {
 }
 
 function dataProperty(value: object, key: string): unknown {
-	const descriptor = Object.getOwnPropertyDescriptor(value, key);
-	if (!isDataPropertyDescriptor(descriptor)) {
+	const descriptor = ownDataDescriptor(value, key);
+	if (!descriptor) {
 		throw new TypeError(`Soundscaper baseline video delivery.${key} must be an own data property.`);
 	}
 	return descriptor.value;
 }
 
 function dataFunction(value: object, key: 'encodeOffline' | 'encodeOfflineToSink') {
-	const descriptor = Object.getOwnPropertyDescriptor(value, key);
-	if (!isEnumerableDataPropertyDescriptor(descriptor) || typeof descriptor.value !== 'function') {
+	const descriptor = ownEnumerableDataDescriptor(value, key);
+	if (!descriptor || typeof descriptor.value !== 'function') {
 		throw new TypeError(`Soundscaper baseline video export dependencies.${key} must be an own function.`);
 	}
 	return descriptor.value as (...arguments_: never[]) => unknown;

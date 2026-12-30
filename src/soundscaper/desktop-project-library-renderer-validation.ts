@@ -3,7 +3,7 @@
 import { SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES } from './desktop-project-library-renderer-contract.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { isEnumerableDataPropertyDescriptor, ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 const READ_FIELDS = ['signal', 'assertCurrent'] as const;
 
@@ -91,8 +91,8 @@ export function allowedRecord<const Required extends string, const Optional exte
 }
 
 export function ownData(value: object, field: string, name: string): unknown {
-	const descriptor = Object.getOwnPropertyDescriptor(value, field);
-	if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+	const descriptor = ownEnumerableDataDescriptor(value, field);
+	if (!descriptor) {
 		throw new TypeError(`${name}.${field} must be an own data property.`);
 	}
 	return descriptor.value;

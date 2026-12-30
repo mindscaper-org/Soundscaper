@@ -39,7 +39,7 @@ import {
 	validateTakeCompDocumentGroupsV17,
 	type TakeCompDocumentGroup,
 } from '../common/editor/take-comp-document-v17.ts'
-import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { ownEnumerableDataDescriptor } from '../common/foundation/data-property-descriptor.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 /**
@@ -166,8 +166,8 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>, trac
 	for (const [index, track] of tracks.entries()) {
 		if (!Object.hasOwn(track, 'audioFreeze')) continue
 		if (track.type !== 'audio') throw new RangeError('Only an audio track may own audioFreeze')
-		const freezeDescriptor = Object.getOwnPropertyDescriptor(track, 'audioFreeze')
-		if (!isEnumerableDataPropertyDescriptor(freezeDescriptor)) {
+		const freezeDescriptor = ownEnumerableDataDescriptor(track, 'audioFreeze')
+		if (!freezeDescriptor) {
 			throw new TypeError(`project.tracks[${index}].audioFreeze must be an own data field`)
 		}
 		const freeze = normalizeAudioTrackFreezeV1(freezeDescriptor.value)
@@ -220,8 +220,8 @@ function assertNoDocumentMediaBody(value: unknown, name: string) {
 		if (!candidate || typeof candidate !== 'object') continue
 		for (const key of Reflect.ownKeys(candidate)) {
 			if (typeof key !== 'string') throw new TypeError(`${path} cannot contain symbol fields`)
-			const descriptor = Object.getOwnPropertyDescriptor(candidate, key)
-			if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+			const descriptor = ownEnumerableDataDescriptor(candidate, key)
+			if (!descriptor) {
 				throw new TypeError(`${path}.${key} must be an own enumerable data field`)
 			}
 			if (forbidden.has(key)) throw new TypeError(`${path}.${key} cannot contain PCM or media payloads`)

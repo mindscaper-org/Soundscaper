@@ -39,7 +39,7 @@ import {
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 import { stringOr } from '../src/common/foundation/scalar-admission.ts';
-import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
+import { isEnumerableDataPropertyDescriptor, ownEnumerableDataDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 export type SoundscaperDesktopProjectLibraryPublicationCheckpoint =
 	| 'prepared'
@@ -322,8 +322,8 @@ function snapshotClosedRecord<const Field extends string>(
 	)) throw new TypeError(`${name} has missing or unsupported fields`);
 	const snapshot = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
-		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
+		const descriptor = ownEnumerableDataDescriptor(value, field);
+		if (!descriptor) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		snapshot[field] = descriptor.value;
