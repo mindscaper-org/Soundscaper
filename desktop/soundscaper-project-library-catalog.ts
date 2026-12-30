@@ -37,6 +37,7 @@ import {
 	type SoundscaperDesktopLibraryMetadata,
 	validateSoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 export type { SoundscaperDesktopProjectLibraryLease };
 
@@ -479,7 +480,7 @@ function snapshotRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Record<Field, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
 	const prototype = Object.getPrototypeOf(value);

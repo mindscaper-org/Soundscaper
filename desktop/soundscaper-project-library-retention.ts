@@ -30,6 +30,7 @@ import {
 import {
 	validateSoundscaperDesktopProjectLibraryTransferBody,
 } from './soundscaper-project-library-transfer-contract.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const MAXIMUM_CACHED_COMPLETED_INVENTORIES = 32;
 const MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS = 4 * 1024 * 1024;
@@ -341,7 +342,7 @@ function retainedPublicationBodyIds(value: string): readonly string[] {
 		throw new TypeError('Soundscaper desktop baseline retained publication body inventory is invalid');
 	}
 	return parsed.map((candidate) => {
-		if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+		if (!isNonArrayObject(candidate)) {
 			throw new TypeError('Soundscaper desktop baseline retained publication body is invalid');
 		}
 		const record = candidate as Record<string, unknown>;

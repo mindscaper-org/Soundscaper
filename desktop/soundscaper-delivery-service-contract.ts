@@ -14,6 +14,7 @@ import {
 import type { SoundscaperDeliveryRootObservation } from './soundscaper-delivery-root.ts';
 import type { SoundscaperDeliveryFilesystemAuthority } from './soundscaper-delivery-filesystem-authority.ts';
 import type { DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 export type SoundscaperDeliveryPersistedState =
 	| 'queued' | 'running' | 'needs-authorization' | 'stale'
@@ -191,7 +192,7 @@ export function waitingSoundscaperDeliveryState(
 export function admitSoundscaperDeliverySavedAdmission(
 	value: unknown,
 ): SoundscaperDeliverySavedAdmission {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Persistent delivery requires exact saved project admission.');
 	}
 	const admission = value as Partial<SoundscaperDeliverySavedAdmission>;

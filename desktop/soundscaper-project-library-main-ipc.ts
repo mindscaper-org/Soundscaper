@@ -13,6 +13,7 @@ import type {
 export { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from './soundscaper-project-library-main-channels.ts';
 
 import { SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const OPTION_FIELDS = ['handle', 'removeHandler', 'ownerFor', 'main'] as const;
 
@@ -187,7 +188,7 @@ function snapshotClosedRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}

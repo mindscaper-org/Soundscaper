@@ -44,6 +44,7 @@ import {
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
 import type { SoundscaperDesktopProjectLibraryTransferSession } from './soundscaper-project-library-transfer-service.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const CREATE_FIELDS = ['catalog', 'host', 'lease'] as const;
 
@@ -300,7 +301,7 @@ function assertMetadataRevision(
 }
 
 function closedRecord<const Field extends string>(value: unknown, fields: readonly Field[], name: string) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}

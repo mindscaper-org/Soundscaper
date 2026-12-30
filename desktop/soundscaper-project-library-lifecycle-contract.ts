@@ -7,6 +7,7 @@ import {
 import {
 	validateSoundscaperDesktopProjectLibraryProjectId,
 } from './soundscaper-project-library-transfer-contract.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const CATALOG_FIELDS = ['metadataRevision', 'projects'] as const;
 const SUMMARY_FIELDS = ['schemaFamily', 'schemaVersion', 'id', 'title', 'revision', 'updatedAt'] as const;
@@ -161,7 +162,7 @@ function expectedProject(value: unknown): Readonly<SoundscaperDesktopProjectLibr
 }
 
 function closedRecord<const Field extends string>(value: unknown, fields: readonly Field[], name: string) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}

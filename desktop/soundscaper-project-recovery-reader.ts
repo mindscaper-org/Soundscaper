@@ -8,6 +8,7 @@ import { readClosedDomainField, readClosedDomainRecord } from '../src/common/fou
 import { soundscaperDesktopRecoveryCandidateKey } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
 import type { SoundscaperDesktopLibraryProject } from './soundscaper-project-library-metadata.ts';
 import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper-project-library-transfer-contract.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
 // SQLite's integer range is wider than the revision numbers the Recovery bridge can select.
@@ -236,7 +237,7 @@ function readRecoveryDocument(json: unknown, projectId: string, revision: number
 		throw new Error('The desktop recovery document exceeds its supported size.');
 	}
 	const project = parseScapeProjectDocument(json, { currentProjectSchemaFamily: 'soundscaper' });
-	if (project && typeof project === 'object' && !Array.isArray(project)) {
+	if (isNonArrayObject(project)) {
 		const { id, revision: documentRevision } = project as Record<string, unknown>;
 		if (id !== projectId && addressableRecoveryProjectId(id) !== null) {
 			throw new Error('The stored document belongs to a different project.');

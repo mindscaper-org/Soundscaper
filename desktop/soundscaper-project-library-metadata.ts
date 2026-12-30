@@ -9,6 +9,7 @@ import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 	isSoundscaperDesktopLibraryFreezeMediaBindingId,
 } from './soundscaper-project-library-media-binding.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const METADATA_FIELDS = ['schemaVersion', 'revision', 'projects', 'media'] as const;
 const PROJECT_FIELDS = [
@@ -192,7 +193,7 @@ function closedRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
 	const prototype = Object.getPrototypeOf(value);

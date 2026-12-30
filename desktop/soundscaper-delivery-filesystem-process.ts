@@ -20,6 +20,7 @@ import {
 	type SoundscaperDeliveryFileInspection,
 	type SoundscaperDeliveryRoot,
 } from './soundscaper-delivery-root.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 export interface SoundscaperDeliveryFilesystemProcessOptions {
 	readonly executablePath: string;
@@ -400,7 +401,7 @@ function json(value: unknown): Buffer {
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`Soundscaper delivery helper ${label} must be a record.`);
 	}
 	return value as Record<string, unknown>;

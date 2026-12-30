@@ -70,6 +70,7 @@ import {
 	type SoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 export type {
 	SoundscaperDesktopProjectLibraryPublicationBodyInput,
@@ -485,7 +486,7 @@ function snapshotAllowed<const Field extends string>(
 	required: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
@@ -523,7 +524,7 @@ function positiveInteger(value: unknown, label: string): number {
 }
 
 function publicationProjectId(value: unknown, admittedProject?: SoundscaperDesktopAdmittedPublicationProject): string {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper desktop baseline publication must be a plain record');
 	}
 	const descriptor = Object.getOwnPropertyDescriptor(value, 'project');

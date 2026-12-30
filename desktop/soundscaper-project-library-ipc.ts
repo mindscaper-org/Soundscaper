@@ -4,6 +4,7 @@ import type {
 	SoundscaperDesktopProjectLibraryTransferService,
 	SoundscaperDesktopProjectLibraryTransferSession,
 } from './soundscaper-project-library-transfer-service.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_CHANNELS = Object.freeze({
 	handshake: 'soundscaper:v1:project-library:handshake',
@@ -107,7 +108,7 @@ export function registerSoundscaperDesktopProjectLibraryIpc(value: unknown):
 }
 
 function withSignal(value: unknown, signal: AbortSignal): unknown {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper desktop baseline body read must be a plain record');
 	}
 	const prototype = Object.getPrototypeOf(value);
@@ -140,7 +141,7 @@ function snapshotClosedRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
 	const prototype = Object.getPrototypeOf(value);
