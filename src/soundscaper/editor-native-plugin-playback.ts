@@ -14,6 +14,7 @@ import {
 	type SoundscaperNativePluginState,
 } from './editor-native-plugin-state.ts'
 import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX = 'soundscaper.native-plugin.'
 export const SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX = 'org.soundscaper.native-plugin.'
@@ -238,7 +239,7 @@ function dataArray(value: unknown): readonly DataRecord[] {
 }
 
 function dataRecord(value: unknown): DataRecord | null {
-	return value && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null
+	return isNonArrayObject(value) ? value as DataRecord : null
 }
 
 function instanceDigest(instanceId: string): string {

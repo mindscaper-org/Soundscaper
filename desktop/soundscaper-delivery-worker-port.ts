@@ -9,6 +9,7 @@ import { validateSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/
 import { SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL } from './soundscaper-delivery-main-channels.ts';
 import { SoundscaperDeliveryService } from './soundscaper-delivery-service.ts';
 import { isFiniteNumber } from '../src/common/foundation/scalar-admission.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const PROTOCOL_VERSION = 1;
 const MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -419,7 +420,7 @@ function optionalRecord(
 	label: string,
 	required: readonly string[] = [],
 ): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`Persistent delivery ${label} must be a record.`);
 	}
 	const keys = Reflect.ownKeys(value);

@@ -73,6 +73,7 @@ import {
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 export type {
 	SoundscaperDesktopProjectLibraryPublicationBodyInput,
@@ -530,7 +531,7 @@ function publicationProjectId(value: unknown, admittedProject?: SoundscaperDeskt
 		throw new TypeError('Soundscaper desktop baseline publication must be a plain record');
 	}
 	const descriptor = Object.getOwnPropertyDescriptor(value, 'project');
-	if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+	if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 		throw new TypeError('Soundscaper desktop baseline publication.project must be an own enumerable data property');
 	}
 	return String(admittedProject === undefined ? validateSoundscaperDesktopCurrentProject(descriptor.value).id

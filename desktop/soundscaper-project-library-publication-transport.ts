@@ -17,6 +17,7 @@ import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 import { byteViewOf } from '../src/common/foundation/data-view.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 export interface SoundscaperDesktopProjectLibraryPublicationExpectedProject {
 	readonly projectRevision: number;
@@ -374,7 +375,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 	for (let index = 0; index < value.length; index += 1) {
 		if (keys[index] !== String(index)) throw new TypeError(`${name} must be a bounded dense array`);
 		const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name} must contain data elements`);
 		}
 		result.push(descriptor.value);
@@ -401,7 +402,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

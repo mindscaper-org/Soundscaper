@@ -44,7 +44,7 @@ import type {
 	SoundscaperPersistentDeliveryExportRuntime,
 } from '../common/editor/controller/export/soundscaper-persistent-delivery-runtime-binding.ts';
 import { createDesktopMacroFileBatchBinding, type DesktopMacroFileBatchAction } from './desktop-macro-file-batch.ts';
-import { isObjectValue } from '../common/foundation/object-value.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const PRESENTATION_FIELDS = [
 	'locale', 'copy', 'fileService', 'confirmMonoConversion', 'confirmFileSizeWarning',
@@ -377,7 +377,7 @@ function guardProductActions<Actions extends object>(
 function persistentDeliveryBridge(
 	fileService: unknown,
 ): SoundscaperPersistentDeliveryControllerRuntime['bridge'] {
-	if (!fileService || typeof fileService !== 'object' || Array.isArray(fileService)) return null;
+	if (!isNonArrayObject(fileService)) return null;
 	const service = fileService as Readonly<{ isDesktop?: unknown; bridge?: unknown }>;
 	if (service.isDesktop !== true || !service.bridge || typeof service.bridge !== 'object') return null;
 	const bridge = (service.bridge as Readonly<{ persistentDelivery?: unknown }>).persistentDelivery;
@@ -386,7 +386,7 @@ function persistentDeliveryBridge(
 }
 
 function actionRecord(value: unknown, name: string): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be an object.`);
 	}
 	return value as Record<string, unknown>;
@@ -408,7 +408,7 @@ function immutableDataDescriptor(value: unknown): PropertyDescriptor {
 }
 
 function snapshotPresentation(value: unknown): SoundscaperAudioEditorControllerPresentation {
-	if (!isObjectValue(value) || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper baseline controller presentation must be a plain record.');
 	}
 	const prototype = Object.getPrototypeOf(value);

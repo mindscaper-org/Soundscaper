@@ -13,6 +13,7 @@ import {
 } from './soundscaper-project-library-metadata.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 const LEASE_FIELDS = [
 	'leaseId', 'fencingToken', 'owner', 'acquiredAtMs', 'expiresAtMs', 'tookOverStaleLease',
@@ -232,7 +233,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

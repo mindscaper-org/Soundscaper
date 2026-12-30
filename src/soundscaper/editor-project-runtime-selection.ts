@@ -56,6 +56,7 @@ import { validateSoundscaperProject } from './editor-project-validation.ts';
 import {
 	prepareCurrentSoundscaperTrackDuplicateCarrierV8,
 } from './editor-session-clipboard.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 interface SoundscaperOpaqueCustodyHistory {
 	readonly limit: number;
@@ -274,7 +275,7 @@ function createSelectedSession(): ReturnType<typeof createAudioEditorSessionCont
 }
 
 function profiledLockOptions(value: Record<string, unknown>): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper baseline project lock options must be a record.');
 	}
 	if (Object.getOwnPropertyDescriptor(value, 'projectStorageProfile')) {

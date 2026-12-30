@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 export const SOUNDSCAPER_DESKTOP_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES_V1 = 16 * 1024 * 1024
 
@@ -154,7 +155,7 @@ function exactRecord<const Field extends string>(
 	const result = Object.create(null) as Record<Field, unknown>
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field)
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`The ${label}.${field} must be an own data property.`)
 		}
 		result[field] = descriptor.value

@@ -40,6 +40,7 @@ import {
 	type SoundscaperProject,
 } from './editor-project-validation.ts';
 import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export type SoundscaperProjectCommandOptions = SoundscaperProjectFoundationCommandOptions;
 type SoundscaperNativePluginStateMutationCommand =
@@ -440,11 +441,11 @@ function indexNativePluginRack(project: SoundscaperProject) {
 	const slots = new Map<string, NativePluginRackEffect>();
 	const instances = new Map<string, NativePluginRackEffect>();
 	const collect = (scope: string, ownerValue: unknown): void => {
-		if (!ownerValue || typeof ownerValue !== 'object' || Array.isArray(ownerValue)) return;
+		if (!isNonArrayObject(ownerValue)) return;
 		const owner = ownerValue as Readonly<Record<string, unknown>>;
 		if (!Array.isArray(owner.effects)) return;
 		for (const effectValue of owner.effects) {
-			if (!effectValue || typeof effectValue !== 'object' || Array.isArray(effectValue)) continue;
+			if (!isNonArrayObject(effectValue)) continue;
 			const effect = effectValue as Readonly<Record<string, unknown>>;
 			if (effect.type !== 'native-plugin') continue;
 			const projection = normalizeNativePluginEffect(effect);

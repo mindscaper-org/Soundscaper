@@ -24,6 +24,8 @@ import {
 	createSoundscaperEditorProjectEnvironment,
 	type SoundscaperEditorProjectEnvironment,
 } from '../editor-project-environment.ts';
+import { isEnumerableDataPropertyDescriptor } from '../../common/foundation/data-property-descriptor.ts';
+import { isNonArrayObject } from '../../common/foundation/non-array-object.ts';
 
 type SoundscaperWebController = ReturnType<typeof createSoundscaperAudioEditorController>;
 type SoundscaperWebFileService = ReturnType<typeof createAudioEditorFileService>;
@@ -187,7 +189,7 @@ function closedRecord<const Field extends string>(
 	)) throw new TypeError(`${label} has unsupported fields.`);
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(record, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${label}.${field} must be an own enumerable data property.`);
 		}
 	}
@@ -195,7 +197,7 @@ function closedRecord<const Field extends string>(
 }
 
 function plainRecord(value: unknown, label: string): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${label} must be a plain record.`);
 	}

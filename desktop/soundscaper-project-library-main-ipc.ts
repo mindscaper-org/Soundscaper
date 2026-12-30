@@ -15,6 +15,7 @@ export { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from './soundscaper
 import { SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 const OPTION_FIELDS = ['handle', 'removeHandler', 'ownerFor', 'main'] as const;
 
@@ -200,7 +201,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

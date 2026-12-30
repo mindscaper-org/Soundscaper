@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 export type DataRecord = Readonly<Record<string, unknown>>;
 
 export function exactRecordById(values: readonly unknown[], id: string, name: string): DataRecord {
@@ -21,7 +22,7 @@ export function arrayValue(value: unknown, name: string): readonly unknown[] {
 }
 
 export function dataRecord(value: unknown, name: string): DataRecord {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be an object.`);
+	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object.`);
 	let prototype: object | null;
 	try {
 		prototype = Object.getPrototypeOf(value) as object | null;

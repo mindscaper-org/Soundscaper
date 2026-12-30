@@ -14,6 +14,7 @@ import {
 	type SoundscaperDesktopCatalogSnapshot,
 } from './desktop-project-library-renderer-contract.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 const DUPLICATE_FIELDS = ['id', 'title', 'timestamp'] as const;
 const MAXIMUM_TITLE_BYTES = 1_024;
@@ -281,7 +282,7 @@ function closedRecord<const Field extends string>(value: unknown, fields: readon
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own data property.`);
 		}
 		result[field] = descriptor.value;

@@ -46,6 +46,7 @@ import {
 	type SoundscaperDesktopNativePluginStateBodyRecordV1,
 } from '../src/soundscaper/desktop-native-plugin-state-transport-v1.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 const OPTION_FIELDS = ['invoke'] as const;
 
@@ -303,7 +304,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

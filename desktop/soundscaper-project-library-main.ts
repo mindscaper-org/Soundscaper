@@ -60,6 +60,8 @@ import {
 	type SoundscaperNativePluginStateBodyRecord,
 } from './soundscaper-native-plugin-state-store.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 const START_FIELDS = ['appDataPath', 'owner', 'handshake', 'onLeaseLost', 'testControl'] as const;
 const TEST_CONTROL_FIELDS = ['leaseTtlMs', 'renewIntervalMs', 'checkpoint'] as const;
@@ -480,7 +482,7 @@ function snapshotClosedRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
@@ -491,7 +493,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

@@ -45,6 +45,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 import type { SoundscaperDesktopProjectLibraryTransferSession } from './soundscaper-project-library-transfer-service.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 const CREATE_FIELDS = ['catalog', 'host', 'lease'] as const;
 
@@ -312,7 +313,7 @@ function closedRecord<const Field extends string>(value: unknown, fields: readon
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;

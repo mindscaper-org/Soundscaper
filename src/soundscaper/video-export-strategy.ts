@@ -33,6 +33,8 @@ import type {
 } from '../common/editor/video-keyframe-video-encoder.ts';
 import { isSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
 import { planSoundscaperVideoRuntimeProjection } from './video-export-plan.ts';
+import { isDataPropertyDescriptor, isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 type OfflineSinkEncoder = (
 	request: VideoKeyframeOfflineVideoExportRequest,
@@ -249,7 +251,7 @@ function snapshotDependencies(value: unknown): SoundscaperVideoExportStrategyDep
 function ownDesktopFlag(value: unknown): boolean {
 	if (!value || typeof value !== 'object') return false;
 	const descriptor = Object.getOwnPropertyDescriptor(value, 'isDesktop');
-	return Boolean(descriptor?.enumerable && Object.hasOwn(descriptor, 'value') && descriptor.value === true);
+	return Boolean(isEnumerableDataPropertyDescriptor(descriptor) && descriptor.value === true);
 }
 
 function freezeExportProject(value: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
@@ -263,7 +265,7 @@ function freezeExportProject(value: Readonly<Record<string, unknown>>): Readonly
 		seen.add(current); order.push(current);
 		for (const key of Reflect.ownKeys(current)) {
 			const descriptor = Object.getOwnPropertyDescriptor(current, key);
-			if (!descriptor || !Object.hasOwn(descriptor, 'value')) {
+			if (!isDataPropertyDescriptor(descriptor)) {
 				throw new TypeError('Soundscaper baseline export projection must contain only data properties.');
 			}
 			if (descriptor.value && typeof descriptor.value === 'object') stack.push(descriptor.value as object);
@@ -274,13 +276,13 @@ function freezeExportProject(value: Readonly<Record<string, unknown>>): Readonly
 }
 
 function dataRecord(value: unknown, name: string): Readonly<Record<string, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be a record.`);
+	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be a record.`);
 	return value as Readonly<Record<string, unknown>>;
 }
 
 function dataProperty(value: object, key: string): unknown {
 	const descriptor = Object.getOwnPropertyDescriptor(value, key);
-	if (!descriptor || !Object.hasOwn(descriptor, 'value')) {
+	if (!isDataPropertyDescriptor(descriptor)) {
 		throw new TypeError(`Soundscaper baseline video delivery.${key} must be an own data property.`);
 	}
 	return descriptor.value;
@@ -288,7 +290,7 @@ function dataProperty(value: object, key: string): unknown {
 
 function dataFunction(value: object, key: 'encodeOffline' | 'encodeOfflineToSink') {
 	const descriptor = Object.getOwnPropertyDescriptor(value, key);
-	if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value') || typeof descriptor.value !== 'function') {
+	if (!isEnumerableDataPropertyDescriptor(descriptor) || typeof descriptor.value !== 'function') {
 		throw new TypeError(`Soundscaper baseline video export dependencies.${key} must be an own function.`);
 	}
 	return descriptor.value as (...arguments_: never[]) => unknown;

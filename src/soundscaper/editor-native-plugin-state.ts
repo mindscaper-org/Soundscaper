@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+
 export const SOUNDSCAPER_NATIVE_PLUGIN_FORMATS = Object.freeze([
 	'vst3', 'vst2', 'clap', 'au', 'lv2', 'ladspa',
 ] as const)
@@ -143,7 +146,7 @@ function closedRecord<const Field extends string>(
 	fields: readonly Field[],
 	label: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${label} must be a plain record.`)
 	}
@@ -153,7 +156,7 @@ function closedRecord<const Field extends string>(
 	)) throw new TypeError(`${label} must contain exactly its schema fields.`)
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field)
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${label}.${field} must be an own enumerable data property.`)
 		}
 	}

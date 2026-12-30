@@ -3,6 +3,7 @@
 import { SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES } from './desktop-project-library-renderer-contract.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 const READ_FIELDS = ['signal', 'assertCurrent'] as const;
 
@@ -28,7 +29,7 @@ export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: n
 	for (let position = 0; position < raw.length; position += 1) {
 		const entry = Object.getOwnPropertyDescriptor(raw, String(position));
 		const index: unknown = entry?.value;
-		if (!entry?.enumerable || !Object.hasOwn(entry, 'value')
+		if (!isEnumerableDataPropertyDescriptor(entry)
 			|| typeof index !== 'number' || !isSafeIntegerInRange(index, 0) || index >= bodyCount
 			|| position > 0 && index <= requiredBodyIndexes[position - 1]!) {
 			throw new TypeError('The Soundscaper desktop required body indexes changed.');
@@ -91,7 +92,7 @@ export function allowedRecord<const Required extends string, const Optional exte
 
 export function ownData(value: object, field: string, name: string): unknown {
 	const descriptor = Object.getOwnPropertyDescriptor(value, field);
-	if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+	if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 		throw new TypeError(`${name}.${field} must be an own data property.`);
 	}
 	return descriptor.value;

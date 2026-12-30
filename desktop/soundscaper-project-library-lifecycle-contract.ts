@@ -9,6 +9,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 const CATALOG_FIELDS = ['metadataRevision', 'projects'] as const;
 const SUMMARY_FIELDS = ['schemaFamily', 'schemaVersion', 'id', 'title', 'revision', 'updatedAt'] as const;
@@ -174,7 +175,7 @@ function closedRecord<const Field extends string>(value: unknown, fields: readon
 	const result = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		result[field] = descriptor.value;
@@ -189,7 +190,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 	}
 	return value.map((_, index) => {
 		const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name} must contain only data elements`);
 		}
 		return descriptor.value;

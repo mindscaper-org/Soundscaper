@@ -5,6 +5,8 @@ import {
 	createFixedProjectLibraryPaths,
 	isProjectLibraryDescendant,
 } from './project-library-path-layout.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_DESKTOP_LIBRARY_SCHEMA_VERSION = 1 as const;
 export const SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_FAMILY = 'soundscaper' as const;
@@ -179,7 +181,7 @@ function exactDenseTuple<const Expected extends readonly unknown[]>(
 	const result: unknown[] = [];
 	for (const [index, expectedValue] of expected.entries()) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')
+		if (!isEnumerableDataPropertyDescriptor(descriptor)
 			|| descriptor.value !== expectedValue) {
 			throw new TypeError(`Soundscaper desktop baseline ${name} is unsupported`);
 		}
@@ -193,7 +195,7 @@ function snapshotClosedRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
 	const prototype = Object.getPrototypeOf(value);
@@ -207,7 +209,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const snapshot = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		snapshot[field] = descriptor.value;

@@ -31,6 +31,8 @@ import {
 } from './soundscaper-project-library-contract.ts';
 import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
 
 export const MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024;
 
@@ -353,7 +355,7 @@ function snapshotClosedRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}
@@ -364,7 +366,7 @@ function snapshotClosedRecord<const Field extends string>(
 	const snapshot = Object.create(null) as Record<Field, unknown>;
 	for (const field of fields) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name}.${field} must be an own enumerable data property`);
 		}
 		snapshot[field] = descriptor.value;
@@ -384,7 +386,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 	for (let index = 0; index < value.length; index += 1) {
 		if (keys[index] !== String(index)) throw new TypeError(`${name} must be a bounded dense array`);
 		const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 			throw new TypeError(`${name} must contain data elements`);
 		}
 		result.push(descriptor.value);

@@ -39,6 +39,8 @@ import {
 	validateTakeCompDocumentGroupsV17,
 	type TakeCompDocumentGroup,
 } from '../common/editor/take-comp-document-v17.ts'
+import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 /**
  * The Soundscaper production document, validated once for every revision that
@@ -165,7 +167,7 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>, trac
 		if (!Object.hasOwn(track, 'audioFreeze')) continue
 		if (track.type !== 'audio') throw new RangeError('Only an audio track may own audioFreeze')
 		const freezeDescriptor = Object.getOwnPropertyDescriptor(track, 'audioFreeze')
-		if (!freezeDescriptor?.enumerable || !Object.hasOwn(freezeDescriptor, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(freezeDescriptor)) {
 			throw new TypeError(`project.tracks[${index}].audioFreeze must be an own data field`)
 		}
 		const freeze = normalizeAudioTrackFreezeV1(freezeDescriptor.value)
@@ -219,7 +221,7 @@ function assertNoDocumentMediaBody(value: unknown, name: string): void {
 		for (const key of Reflect.ownKeys(candidate)) {
 			if (typeof key !== 'string') throw new TypeError(`${path} cannot contain symbol fields`)
 			const descriptor = Object.getOwnPropertyDescriptor(candidate, key)
-			if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+			if (!isEnumerableDataPropertyDescriptor(descriptor)) {
 				throw new TypeError(`${path}.${key} must be an own enumerable data field`)
 			}
 			if (forbidden.has(key)) throw new TypeError(`${path}.${key} cannot contain PCM or media payloads`)
@@ -305,6 +307,6 @@ function recordArray(value: unknown, name: string): readonly Readonly<Record<str
 }
 
 function dataRecord(value: unknown, name: string): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be an object`)
+	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object`)
 	return value as Record<string, unknown>
 }

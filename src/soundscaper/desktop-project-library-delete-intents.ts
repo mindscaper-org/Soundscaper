@@ -12,6 +12,7 @@ import type { SoundscaperDesktopCurrentWitness } from './desktop-project-library
 import { resolveSoundscaperDesktopProjectRecoveryBridge } from './desktop-project-recovery-bridge.ts';
 import { hasSoundscaperProjectRecoveryEvidence, isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 export const SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
 const FIELDS = [
@@ -185,7 +186,7 @@ function intentRows(
 	const rows: Readonly<{ readonly key: string; readonly value: unknown }>[] = [];
 	for (let index = 0; index < value.length; index += 1) {
 		const item = Object.getOwnPropertyDescriptor(value, String(index));
-		if (!item?.enumerable || !Object.hasOwn(item, 'value')) {
+		if (!isEnumerableDataPropertyDescriptor(item)) {
 			throw new TypeError(`Desktop delete intent row ${index} must be an own data property.`);
 		}
 		const row = item.value;
@@ -200,8 +201,8 @@ function intentRows(
 		const keyDescriptor = Object.getOwnPropertyDescriptor(row, 'key');
 		const projectIdDescriptor = Object.getOwnPropertyDescriptor(row, 'projectId');
 		const valueDescriptor = Object.getOwnPropertyDescriptor(row, 'value');
-		if (!keyDescriptor?.enumerable || !Object.hasOwn(keyDescriptor, 'value')
-			|| !valueDescriptor?.enumerable || !Object.hasOwn(valueDescriptor, 'value')
+		if (!isEnumerableDataPropertyDescriptor(keyDescriptor)
+			|| !isEnumerableDataPropertyDescriptor(valueDescriptor)
 			|| typeof keyDescriptor.value !== 'string'
 			|| projectIdDescriptor !== undefined && (!projectIdDescriptor.enumerable
 				|| !Object.hasOwn(projectIdDescriptor, 'value')

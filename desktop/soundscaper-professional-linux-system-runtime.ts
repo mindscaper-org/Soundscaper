@@ -21,6 +21,7 @@ import {
 	type SoundscaperProfessionalLinuxTarget,
 } from './soundscaper-professional-linux-system-libraries.ts';
 import { sameJsonRepresentation } from '../src/common/foundation/json-representation.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const MAXIMUM_ARTIFACT_BYTES = 128 * 1024 * 1024;
 const MAXIMUM_COMMAND_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -347,7 +348,7 @@ function commandText(
 
 function artifact(value: unknown, label: string): ArtifactDescriptor {
 	const record = value as Partial<ArtifactDescriptor> | null;
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| typeof record?.path !== 'string' || !isAbsolute(record.path) || resolve(record.path) !== record.path
 		|| !Number.isSafeInteger(record.byteLength) || Number(record.byteLength) < 1
 		|| typeof record.sha256 !== 'string' || !SHA256.test(record.sha256)) {

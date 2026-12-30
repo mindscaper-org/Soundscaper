@@ -20,6 +20,7 @@ import {
 } from './soundscaper-delivery-service-contract.ts';
 import { SoundscaperDeliveryService } from './soundscaper-delivery-service.ts';
 import { registerSoundscaperDeliveryWorkerPort } from './soundscaper-delivery-worker-port.ts';
+import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 type Owner = object;
 type Handler = (event: unknown, value?: unknown) => unknown;
@@ -352,7 +353,7 @@ function optionalRecord(value: unknown, fields: readonly string[], label: string
 function record(
 	value: unknown, fields: readonly string[], label: string, optional = false,
 ): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`Persistent delivery ${label} must be a record.`);
+	if (!isNonArrayObject(value)) throw new TypeError(`Persistent delivery ${label} must be a record.`);
 	const keys = Reflect.ownKeys(value);
 	if (keys.some((key) => typeof key !== 'string' || !fields.includes(key))
 		|| (!optional && fields.some((field) => !keys.includes(field)))) {
