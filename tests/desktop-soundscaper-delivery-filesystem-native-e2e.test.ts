@@ -26,8 +26,8 @@ const REPOSITORY = resolve(import.meta.dirname, '..');
 
 test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 	skip: process.platform !== 'linux', timeout: 30_000,
-}, async context => {
-	await withTestTempDirectory('soundscaper-delivery-fs-adapter-', async (temporary) => {
+}, async context =>
+	withTestTempDirectory('soundscaper-delivery-fs-adapter-', async (temporary) => {
 		const executable = join(temporary, 'soundscaper_delivery_fs');
 		compileNativeTestFixture({ repositoryRoot: REPOSITORY, kind: 'delivery-filesystem', outputPath: executable });
 		const recoveryRoot = await mkdtemp(join(temporary, 'recovery-output-'));
@@ -146,8 +146,8 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		);
 		await tampered.abandon();
 		await assert.rejects(readFile(join(outputRoot, 'tampered.wav')), /ENOENT/u);
-	});
-});
+	})
+);
 
 async function assertDirectoryPublicationConflict(executablePath: string, outputRoot: string, databasePath: string) {
 	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });

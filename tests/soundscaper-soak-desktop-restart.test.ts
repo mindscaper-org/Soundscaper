@@ -21,12 +21,12 @@ test('packaged soak allows the crashed writer lease to expire before its editor 
 	assert.equal(await pending, page);
 });
 
-test('packaged soak page startup still reports an exited child immediately', async () => {
-	await assert.rejects(waitForDesktopPage({ pages: () => [] }, () => 'startup failure', {
+test('packaged soak page startup still reports an exited child immediately', async () =>
+	assert.rejects(waitForDesktopPage({ pages: () => [] }, () => 'startup failure', {
 		exitCode: 1,
 		signalCode: null,
-	}), /exited before its editor page opened[\s\S]*startup failure/u);
-});
+	}), /exited before its editor page opened[\s\S]*startup failure/u)
+);
 
 test('packaged soak page startup remains bounded when no window opens', async (context) => {
 	context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });

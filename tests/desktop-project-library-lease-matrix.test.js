@@ -187,13 +187,13 @@ test('packaged lease cleanup gives Windows profile locks a bounded release windo
 	});
 });
 
-test('the losing canonical contender must lose main compare-and-swap, not merely fail', async () => {
-	await assert.rejects(runDesktopProjectLibraryLeaseMatrixCase({
+test('the losing canonical contender must lose main compare-and-swap, not merely fail', async () =>
+	assert.rejects(runDesktopProjectLibraryLeaseMatrixCase({
 		driver: leaseInstances({ loserReason: 'closed-session' }),
 		workflowId: 'conflicting-canonical-commit',
 		order: ORDER,
-	}), /compare-and-swap/u);
-});
+	}), /compare-and-swap/u)
+);
 
 test('fencing tokens repeat within one holder and advance across acquisitions', async () => {
 	const held = await runDesktopProjectLibraryLeaseMatrixCase({
