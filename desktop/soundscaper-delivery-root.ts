@@ -18,6 +18,7 @@ import {
 } from './soundscaper-delivery-filesystem-authority.ts';
 import { confirmDesktopFileSizeWarning, type DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { clamp } from '../src/common/foundation/number-clamp.ts';
 
 export interface SoundscaperDeliveryRoot {
 	readonly grantId: string;
@@ -418,7 +419,7 @@ async function inspectDeliveryFileHandle(
 		assertFence('inspect-stat-before');
 		if (!before.isFile()) throw new SoundscaperDeliveryForeignFinalError('A Soundscaper delivery artifact must be a regular file.');
 		const digest = createHash('sha256');
-		const buffer = Buffer.allocUnsafe(Math.max(1, Math.min(Number(before.size), 1024 * 1024)));
+		const buffer = Buffer.allocUnsafe(clamp(1024 * 1024, 1, Number(before.size)));
 		let offset = 0;
 		for (;;) {
 			const read = await handle.read(buffer, 0, buffer.length, offset);

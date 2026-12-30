@@ -21,6 +21,7 @@ import {
 } from './desktop-project-library-renderer-contract.ts'
 import { createDesktopFreezeSourceReader, type DesktopFreezeSourceReader, type DesktopFreezeSource } from './desktop-project-library-freeze-sources.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { byteViewOf } from '../common/foundation/data-view.ts';
 
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1
 
@@ -289,7 +290,7 @@ async function assertStoredBody(
 
 function canonicalFreezePlaneBytes(channel: Float32Array): Uint8Array {
 	if (NATIVE_LITTLE_ENDIAN) {
-		const view = new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength)
+		const view = byteViewOf(channel)
 		return channel.buffer instanceof ArrayBuffer ? view : view.slice()
 	}
 	const bytes = new Uint8Array(channel.byteLength)

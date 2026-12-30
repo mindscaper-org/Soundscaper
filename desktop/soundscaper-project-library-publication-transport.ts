@@ -15,6 +15,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { byteViewOf } from '../src/common/foundation/data-view.ts';
 
 export interface SoundscaperDesktopProjectLibraryPublicationExpectedProject {
 	readonly projectRevision: number;
@@ -356,7 +357,7 @@ function publicationId(value: unknown): string {
 function binaryView(value: unknown): Uint8Array {
 	if (value instanceof ArrayBuffer) return new Uint8Array(value);
 	if (ArrayBuffer.isView(value)) {
-		return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+		return byteViewOf(value);
 	}
 	throw new TypeError('Soundscaper desktop baseline publication chunk must be binary data');
 }

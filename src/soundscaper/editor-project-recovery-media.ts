@@ -22,6 +22,7 @@ import {
 	type SoundscaperRecoveryVideoStore,
 } from './editor-project-recovery-video.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { byteViewOf } from '../common/foundation/data-view.ts';
 
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
 type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
@@ -286,7 +287,7 @@ function createRecoveryPcmDigest() {
 			digest.update(header);
 			for (const channel of chunk.channels) {
 				if (NATIVE_LITTLE_ENDIAN) {
-					digest.update(new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength));
+					digest.update(byteViewOf(channel));
 					continue;
 				}
 				const bits = new Uint32Array(channel.buffer, channel.byteOffset, channel.length);
