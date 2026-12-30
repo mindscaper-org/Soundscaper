@@ -42,7 +42,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 		},
 		prepareBatchSaveTarget: (_id: string, index: number) => ({ id: String(index), name: 'Output.wav' }),
 		releaseSaveTarget() {},
-	} as unknown as SessionOptions['fileService'];
+	} as SessionOptions['fileService'];
 	const parent = {
 		actions: { macros: { library: { list: () => [] } } },
 		engine: { async decodeAudioData(bytes: ArrayBuffer, { sampleRate }: { sampleRate: number }) {

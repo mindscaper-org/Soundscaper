@@ -79,7 +79,7 @@ export function createSoundscaperAudioEditorController(
 	environment.desktopProjectLibrary?.setFileSizeWarningConfirmation(presentation.confirmFileSizeWarning);
 	const scapeProjectRuntime = createSoundscaperScapeNativeRuntime();
 	const productVideoExportStrategy = createSoundscaperVideoExportStrategy(environment.runtime);
-	const nativePluginStateStore = environment.controllerStore as unknown as
+	const nativePluginStateStore = environment.controllerStore as
 		SoundscaperAup4NativePluginStateStore;
 	let productController: SoundscaperAudioEditorController | null = null;
 	let persistentDeliveryExportRuntime: SoundscaperPersistentDeliveryExportRuntime | null = null;

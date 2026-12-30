@@ -19,7 +19,7 @@ test('the capture pool uses negotiated native width instead of the stereo lifecy
 	for (const channelCount of [1, 3]) {
 		const claim = claimSoundscaperNativeAudioCapture({
 			sessionId: 'capture-pool',
-			context: { createMediaStreamDestination: () => ({ stream: captureStream() }) } as unknown as AudioContext,
+			context: { createMediaStreamDestination: () => ({ stream: captureStream() }) } as AudioContext,
 			node: audioNode('device', []) as unknown as AudioNode,
 			channelCount, sampleRate: 48_000,
 		});
@@ -40,7 +40,7 @@ test('an ended native capture lease no longer blocks idle-only calibration', () 
 	const stream = captureStream();
 	const claim = claimSoundscaperNativeAudioCapture({
 		sessionId: 'session-idle',
-		context: { createMediaStreamDestination: () => ({ stream }) } as unknown as AudioContext,
+		context: { createMediaStreamDestination: () => ({ stream }) } as AudioContext,
 		node: audioNode('device', []) as unknown as AudioNode,
 		channelCount: 2, sampleRate: 48_000,
 	});
@@ -87,7 +87,7 @@ test('bound native input is pulled silently and records exact channels through t
 				callbacks.receive = listener as (event: Event) => void;
 			},
 			removeEventListener: () => undefined,
-		} as unknown as Pick<Window, 'addEventListener' | 'removeEventListener'>,
+		} as Pick<Window, 'addEventListener' | 'removeEventListener'>,
 		createNode: async (_context, options) => {
 			callbacks.reportDeviceLoss = () => options.onClose({ reason: 'device-loss' });
 			return {
@@ -297,7 +297,7 @@ test('separate native input and output sessions coexist and closing output prese
 	const renderer = createSoundscaperNativeAudioRenderer({
 		engine: { getAudioContext: async () => context, getState: () => ({ state: 'stopped' }), pause() {}, play: async () => undefined },
 		windowValue: { window: FIXTURE_WINDOW_SOURCE, addEventListener: (_type: string, listener: EventListener) => { receive = listener; },
-			removeEventListener() {} } as unknown as Pick<Window, 'addEventListener' | 'removeEventListener'>,
+			removeEventListener() {} } as Pick<Window, 'addEventListener' | 'removeEventListener'>,
 		createNode: async () => ({
 			node: audioNode('device', events) as unknown as AudioNode,
 			attach: (_port: unknown, value: { generation: number }) => value.generation,

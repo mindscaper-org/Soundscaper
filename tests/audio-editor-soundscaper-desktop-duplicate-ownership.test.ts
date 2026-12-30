@@ -34,7 +34,7 @@ test('desktop duplication keeps its inspected source and publication owner', asy
 			onEstimate = undefined;
 			await trigger?.();
 			return { usage: 0, quota: 1024 ** 3 };
-		}, persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+		}, persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	try {
 		const bridge = Object.freeze({ ...soundscaperBridge(main, session, handshake, {}),
@@ -52,7 +52,7 @@ test('desktop duplication keeps its inspected source and publication owner', asy
 		});
 		await store.ready();
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
 		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 		const original = createSoundscaperProject({ id: 'duplicate-origin', title: 'Initial version' });

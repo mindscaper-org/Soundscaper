@@ -419,7 +419,7 @@ test('malformed, concurrent, oversized and foreign-owner traffic is closed and r
 	const calls: Array<Readonly<{ name: string; value?: unknown }>> = [];
 	const service = fixtureService(calls);
 	let unblockProgress!: () => void;
-	(service.updateProgress as unknown as () => Promise<void>) = () => new Promise((resolve) => {
+	(service.updateProgress as () => Promise<void>) = () => new Promise((resolve) => {
 		unblockProgress = resolve;
 	});
 	const registration = registerSoundscaperDeliveryWorkerPort({

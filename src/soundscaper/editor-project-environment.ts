@@ -53,7 +53,7 @@ export async function createSoundscaperEditorProjectEnvironment(
 		) ? await import('./desktop-project-library-renderer.ts').then(({ connectSoundscaperDesktopProjectLibraryRenderer }) => (
 			connectSoundscaperDesktopProjectLibraryRenderer(
 				runtime.runtimeProfile,
-				{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore },
+				{ store: store as SoundscaperDesktopProjectLibraryShadowStore },
 			)
 		)) : null;
 		const controllerStore = desktopProjectLibrary

@@ -80,7 +80,7 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 	try {
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(
 			SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore },
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore },
 		);
 		assert.ok(renderer);
 		const adapter = createSoundscaperDesktopProjectStoreAdapter(
@@ -436,7 +436,7 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			await reopenedStore.ready();
 			const reopened = await connectSoundscaperDesktopProjectLibraryRenderer(
 				SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
-				{ store: reopenedStore as unknown as SoundscaperDesktopProjectLibraryShadowStore },
+				{ store: reopenedStore as SoundscaperDesktopProjectLibraryShadowStore },
 			);
 			assert.ok(reopened);
 			const storageKey = frozen.storageKey;
@@ -540,5 +540,5 @@ function persistentStorage(): StorageManager {
 		estimate: async () => ({ usage: 0, quota: 1024 * 1024 * 1024 }),
 		persisted: async () => true,
 		persist: async () => true,
-	} as unknown as StorageManager;
+	} as StorageManager;
 }

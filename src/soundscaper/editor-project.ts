@@ -115,7 +115,7 @@ export function cloneSoundscaperProject(project: SoundscaperProject | unknown): 
 
 /** Copy an admitted document and validate its normalized, detached draft. */
 export function cloneAdmittedSoundscaperProject(project: SoundscaperProject): SoundscaperProject {
-	return validateNormalizedSoundscaperProjectDraft(structuredClone(project) as unknown as Record<string, unknown>)
+	return validateNormalizedSoundscaperProjectDraft(structuredClone(project) as Record<string, unknown>)
 }
 
 /** Admit the raw snapshot and prepare a detached draft for history to stamp and validate. */

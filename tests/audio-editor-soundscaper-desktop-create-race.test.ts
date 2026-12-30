@@ -21,7 +21,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 	const appDataPath = await createTestTempDirectory(context, 'soundscaper-fresh-create-race-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
-		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as unknown as StorageManager,
+		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as StorageManager,
 	});
 	const main = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
 		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'fresh-create-race' },
@@ -58,7 +58,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 		});
 		await store.ready();
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
 		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE,
 			{ localStore: store, desktopProjectLibrary: renderer });

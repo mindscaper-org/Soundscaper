@@ -43,7 +43,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 	const store = createSoundscaperProjectStore({
 		indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	const sourceStore = createSoundscaperEphemeralProjectStore();
 	context.after(async () => {
@@ -59,7 +59,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, {}) }),
 	});
 	const connect = () => connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	const renderer = await connect();
 	assert.ok(renderer);
 	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });

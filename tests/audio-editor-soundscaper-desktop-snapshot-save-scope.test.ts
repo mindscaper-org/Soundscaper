@@ -71,7 +71,7 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 	await writer.write([pcm]);
 	await writer.commit();
 	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(renderer);
 	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 

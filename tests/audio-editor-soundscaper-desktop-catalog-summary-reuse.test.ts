@@ -29,7 +29,7 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	context.after(async () => {
 		restoreSoundscaperProjectLibraryDesktop();
@@ -71,7 +71,7 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	}) }) });
 	await store.ready();
 	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(renderer);
 	const first = await renderer.listProjects();
 	assert.equal(first.length, count);
@@ -113,7 +113,7 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	transform = undefined;
 	assert.deepEqual(await renderer.listProjects(), first);
 	const coldRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(coldRenderer);
 	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: coldRenderer });
 	let creationTitleEncodes = 0;

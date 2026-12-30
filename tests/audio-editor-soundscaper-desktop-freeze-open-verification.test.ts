@@ -37,7 +37,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	const session = main.openSession(handshake);
 	const createStore = () => createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }), persisted: async () => true,
-			persist: async () => true } as unknown as StorageManager,
+			persist: async () => true } as StorageManager,
 	});
 	const store = createStore();
 	context.after(() => store.close());
@@ -91,7 +91,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 		await writer.commit();
 	}
 	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(renderer);
 	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 	assert.deepEqual(await adapter.createScapeProjectIfAbsent(project), project);
@@ -199,7 +199,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	context.after(() => freshStore.close());
 	await freshStore.ready();
 	const freshRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: freshStore as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: freshStore as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(freshRenderer);
 	assert.ok(framed.byteLength > SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES);
 	current = true;
@@ -250,7 +250,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	await replacement.write([replacedLeft, right]);
 	for (let index = 1; index < CHUNK_COUNT; index++) await replacement.write([left, right]);
 	const replacingRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: replacingStore as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: replacingStore as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(replacingRenderer);
 	const readReplacingMetadata = replacingStore.getSourceMetadata.bind(replacingStore);
 	let metadataReads = 0;
@@ -285,7 +285,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 		const { sourceToken } = await prior.commit({}, { ifAbsent: true });
 		assert.ok(typeof sourceToken === 'string');
 		const localRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: local as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: local as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(localRenderer);
 		const readChunks = local.readSourceChunks.bind(local);
 		let replaced = false;

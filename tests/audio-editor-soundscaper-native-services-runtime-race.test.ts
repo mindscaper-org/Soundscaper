@@ -16,7 +16,7 @@ test('native-service actions publish in request order when bridge responses over
 			calls.push(backend);
 			return backend === 'alsa' ? alsa.promise : wasapi.promise;
 		},
-	} as unknown as SoundscaperNativeServicesBridge;
+	} as SoundscaperNativeServicesBridge;
 	const runtime = createSoundscaperNativeServicesDialogRuntime(bridge);
 
 	const first = runtime.perform({ type: 'describe-devices', backend: 'alsa' });

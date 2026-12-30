@@ -195,7 +195,7 @@ test('the Vamp peer snapshots one exact library and launches M5A1 on the authent
 		}),
 	})), /captured Vamp launch/u);
 	assert.ok(launchRequest);
-	const captured = launchRequest as unknown as LaunchRequest;
+	const captured = launchRequest as LaunchRequest;
 	assert.deepEqual(captured.framedControl, {
 		protocolFamily: 'M5A', protocolVersion: 1,
 		maximumMessageBytes: 16 * 1_024 ** 2, maximumInFlightMessages: 1,

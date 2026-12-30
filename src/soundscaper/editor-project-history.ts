@@ -47,7 +47,7 @@ export interface SoundscaperProjectHistory {
 }
 
 const asBaseline = (state: SoundscaperProductionHistoryState): SoundscaperProjectHistory => (
-	state as unknown as SoundscaperProjectHistory
+	state as SoundscaperProjectHistory
 );
 
 const validatedProjectSnapshots = new WeakSet<object>();
@@ -122,7 +122,7 @@ export function collapseSoundscaperProjectHistory(
 	checkpoint?: SoundscaperProjectHistory,
 ): SoundscaperProjectHistory {
 	return asBaseline(collapseSoundscaperProductionHistory(history, depth, command, BASELINE,
-		checkpoint as unknown as SoundscaperProductionHistoryState | undefined));
+		checkpoint as SoundscaperProductionHistoryState | undefined));
 }
 
 export function rollbackSoundscaperProjectHistory(
@@ -132,5 +132,5 @@ export function rollbackSoundscaperProjectHistory(
 	checkpoint?: SoundscaperProjectHistory,
 ): SoundscaperProjectHistory {
 	return asBaseline(rollbackSoundscaperProductionHistory(history, depth, BASELINE, options,
-		checkpoint as unknown as SoundscaperProductionHistoryState | undefined));
+		checkpoint as SoundscaperProductionHistoryState | undefined));
 }

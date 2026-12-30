@@ -275,7 +275,7 @@ test('desktop catalog delete keeps its intent until the exact shadow is gone', a
 				});
 				return { projectId: project.id, metadataRevision: 5, deleted: true };
 			},
-		} as unknown as SoundscaperDesktopRendererBridge,
+		} as SoundscaperDesktopRendererBridge,
 		ledger,
 		intents,
 		reconcile: async (value) => value.project,

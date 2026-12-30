@@ -27,7 +27,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 	const resources: {
@@ -104,7 +104,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true,
 			value: Object.freeze({ v1: Object.freeze(bridge) }) });
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
 		return createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 	};

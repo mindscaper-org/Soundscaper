@@ -45,12 +45,12 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 	});
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	context.after(async () => { await store.close(); });
 	await store.ready();
 	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(renderer);
 
 	const limitTitles = ['a'.repeat(1_024), `${'€'.repeat(341)}x`, '🎵'.repeat(256)];

@@ -125,7 +125,7 @@ export function validateSoundscaperProductionProject(
 			}),
 		},
 	)
-	const hierarchy = candidate as unknown as SoundscaperProductionProject
+	const hierarchy = candidate as SoundscaperProductionProject
 	if (hierarchy.trackFolders.length > 0) validateFolderMixerGraphV21(hierarchy, graph)
 	validateVideoSourceCharacteristicsV14(candidate)
 	validateProjectTrackLocks(candidate)

@@ -42,7 +42,7 @@ void test('lost Duplicate replies reconcile only the requesting native sessionâ€
 		removeHandler: (channel: string) => handlers.delete(channel),
 	});
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
-		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as unknown as StorageManager,
+		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as StorageManager,
 	});
 	const owner = {}, competitor = {};
 	let lostReplyOwner: object | undefined;
@@ -70,7 +70,7 @@ void test('lost Duplicate replies reconcile only the requesting native sessionâ€
 		});
 		await Promise.all([store.ready(), otherPreload.connect()]);
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
 		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE,
 			{ localStore: store, desktopProjectLibrary: renderer });

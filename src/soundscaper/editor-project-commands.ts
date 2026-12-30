@@ -129,7 +129,7 @@ function applyAdmittedSoundscaperProjectRename(
 ): SoundscaperProject {
 	const title = normalizeProjectCommandTitle(command.title);
 	if (title === project.title) return project;
-	const draft = structuredClone(project) as unknown as Record<string, unknown>;
+	const draft = structuredClone(project) as Record<string, unknown>;
 	draft.title = title;
 	stampSoundscaperProjectEdit(draft, project.revision, options.now);
 	validateSoundscaperProject(draft);
@@ -160,7 +160,7 @@ function applyNativePluginStateCommand(
 ): SoundscaperProject {
 	const mutation = nextNativePluginStateMutation(project.nativePluginStates, command);
 	if (JSON.stringify(project.nativePluginStates) === JSON.stringify(mutation.states)) return project;
-	const draft = structuredClone(project) as unknown as Record<string, unknown>;
+	const draft = structuredClone(project) as Record<string, unknown>;
 	applyNativePluginStateTree(draft, project, mutation);
 	return finalize(draft, project, options);
 }
@@ -259,7 +259,7 @@ function applyNativePluginBindingCommand(
 	const mutation = nextNativePluginStateMutation(applied.nativePluginStates, { type: 'native-plugin-state/upsert', state });
 	if (applied === project && JSON.stringify(project.nativePluginStates) === JSON.stringify(mutation.states)) return project;
 	// A changed rack edit already owns a detached document. A state-only edit still needs its own draft.
-	const draft = (applied === project ? structuredClone(project) : applied) as unknown as Record<string, unknown>;
+	const draft = (applied === project ? structuredClone(project) : applied) as Record<string, unknown>;
 	applyNativePluginStateTree(draft, project, mutation);
 	if (applied === project) return finalize(draft, project, options);
 	draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(
@@ -271,7 +271,7 @@ function applyNativePluginBindingCommand(
 		draft.featureRequirements as never,
 	);
 	validateSoundscaperProject(draft);
-	return draft as unknown as SoundscaperProject;
+	return draft as SoundscaperProject;
 }
 
 function nativePluginState(value: unknown) {
@@ -388,7 +388,7 @@ function applyInheritedCommand(
 	});
 	if (retainedStates.length === applied.nativePluginStates.length
 		&& retainedStates.every((state, index) => state === applied.nativePluginStates[index])) return applied;
-	const draft = structuredClone(applied) as unknown as Record<string, unknown>;
+	const draft = structuredClone(applied) as Record<string, unknown>;
 	draft.nativePluginStates = normalizeSoundscaperNativePluginStates(retainedStates);
 	stripNativePluginRequirements(draft);
 	draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(
@@ -400,7 +400,7 @@ function applyInheritedCommand(
 		draft.featureRequirements as never,
 	);
 	validateSoundscaperProject(draft);
-	return draft as unknown as SoundscaperProject;
+	return draft as SoundscaperProject;
 }
 
 function assertNoNewSidechainsIntoFrozenRacks(
@@ -484,10 +484,10 @@ function applyAssistanceCommand(
 				draft.featureRequirements as never,
 			);
 			validateSoundscaperProject(draft);
-			return draft as unknown as SoundscaperProject;
+			return draft as SoundscaperProject;
 		}
 	}
-	const draft = structuredClone(project) as unknown as Record<string, unknown>;
+	const draft = structuredClone(project) as Record<string, unknown>;
 	draft.assistanceAssets = assistanceAssets;
 	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
 	return finalize(draft, project, options);
@@ -514,7 +514,7 @@ function finalize(
 		draft.featureRequirements as never,
 	);
 	validateSoundscaperProject(draft);
-	return draft as unknown as SoundscaperProject;
+	return draft as SoundscaperProject;
 }
 
 function stripNativePluginRequirements(draft: Record<string, unknown>): void {

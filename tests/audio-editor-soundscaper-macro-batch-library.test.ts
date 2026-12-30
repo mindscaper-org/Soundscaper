@@ -23,7 +23,7 @@ type SavedMacro = SessionOptions['savedMacros'][number];
 void test('an already cancelled desktop macro batch skips the saved library snapshot', async () => {
 	let libraryReads = 0;
 	const parent = { actions: { macros: { library: { list() { ++libraryReads; return []; } } } } } as unknown as BindingParent;
-	const fileService = { isDesktop: true } as unknown as SessionOptions['fileService'];
+	const fileService = { isDesktop: true } as SessionOptions['fileService'];
 	const binding = createDesktopMacroFileBatchBinding(parent, { fileService });
 	assert.ok(binding);
 	const cancellation = new DOMException('The batch chooser was cancelled.', 'AbortError');
@@ -44,7 +44,7 @@ void test('cancelling the desktop batch retires a temporary controller during it
 	const parent = { actions: { macros: { library: { list: () => [] } } } } as unknown as BindingParent;
 	let disposed = 0;
 	let inputReads = 0;
-	const fileService = { isDesktop: true, withReadDescriptors() { inputReads++; } } as unknown as SessionOptions['fileService'];
+	const fileService = { isDesktop: true, withReadDescriptors() { inputReads++; } } as SessionOptions['fileService'];
 	const temporary: { store?: NonNullable<Parameters<typeof createSoundscaperEditorCore>[0]['store']> } = {};
 	const options = { fileService, createController(options: Parameters<typeof createSoundscaperEditorCore>[0]) {
 		const store = options.store;
@@ -97,7 +97,7 @@ void test('a desktop macro batch keeps the saved macros it started with across e
 		withReadDescriptors: (_descriptors: unknown, _options: unknown, consume: (files: readonly File[]) => Promise<void>) => consume([]),
 		prepareBatchSaveTarget: (_batch: string, index: number) => ({ id: String(index), name: 'Result.wav' }),
 		releaseSaveTarget() {},
-	} as unknown as SessionOptions['fileService'];
+	} as SessionOptions['fileService'];
 	const createController = () => {
 		const macros = new Map<string, SavedMacro>();
 		return {

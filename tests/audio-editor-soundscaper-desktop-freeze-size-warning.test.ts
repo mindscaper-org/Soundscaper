@@ -161,11 +161,11 @@ test('desktop renderer confirms large media before publication and again after n
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze(bridge) }) });
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ quota: 1024 ** 3, usage: 0 }), persist: async () => true,
-			persisted: async () => true } as unknown as StorageManager });
+			persisted: async () => true } as StorageManager });
 	try {
 		await store.ready();
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
 		await assert.rejects(renderer.createScapeProjectIfAbsent(project, { confirmFileSizeWarning: async () => false }), { name: 'AbortError' });
 		assert.equal(begins, 0);

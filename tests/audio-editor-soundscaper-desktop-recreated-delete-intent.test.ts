@@ -37,7 +37,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 	});
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	context.after(async () => { await store.close(); });
 	await store.ready();
@@ -82,7 +82,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 		}) }),
 	});
 	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(renderer);
 	assert.equal(reads, 2);
 	assert.deepEqual(await intents.list(), []);
@@ -105,7 +105,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 			}) }),
 		});
 		await assert.rejects(connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore }), /predates its catalog entry/u);
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore }), /predates its catalog entry/u);
 		assert.equal(staleReads, 2);
 		assert.deepEqual(await intents.list(), [intent]);
 		assert.deepEqual(await store.loadProject(project.id), project);
@@ -115,7 +115,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 	await context.test('a recreated entry cannot settle a live delete whose acknowledgement was lost', async () => {
 		await intents.remove(intent);
 		const faults: ReplyFaults = {};
-		const options = { store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore };
+		const options = { store: store as SoundscaperDesktopProjectLibraryShadowStore };
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 			configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, faults) }),
 		});

@@ -75,7 +75,7 @@ test('workspace teardown closes retained audio and project plug-in sessions', as
 test('a failed surface disposal retains ownership and can be retried', async () => {
 	const failure = new Error('planned surface unmount failure');
 	let unmounts = 0;
-	const container = { dataset: {}, remove: () => undefined } as unknown as HTMLElement;
+	const container = { dataset: {}, remove: () => undefined } as HTMLElement;
 	const documentValue = {
 		activeElement: null,
 		defaultView: null,

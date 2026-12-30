@@ -16,7 +16,7 @@ import { installReactTestDom } from './helpers/react-test-dom.ts';
 
 test('the workspace host mounts the Vamp surface only after its Analyze menu command opens', async () => {
 	const rendered: React.ReactNode[] = [];
-	const container = { dataset: {}, remove() {} } as unknown as HTMLElement;
+	const container = { dataset: {}, remove() {} } as HTMLElement;
 	const documentValue = {
 		createElement: () => container,
 		body: { append() {} },

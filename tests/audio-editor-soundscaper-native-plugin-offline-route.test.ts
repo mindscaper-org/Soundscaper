@@ -112,7 +112,7 @@ test('an offline native helper fault reaches its owning render session', async (
 		}
 		disconnect() {}
 	}
-	globalThis.AudioWorkletNode = FakeNode as unknown as typeof AudioWorkletNode;
+	globalThis.AudioWorkletNode = FakeNode as typeof AudioWorkletNode;
 	context.after(() => { globalThis.AudioWorkletNode = original; });
 	const unregister = registerNativePluginOfflineRuntimeProvider(async () => {
 		registerNativePluginRuntimeIdentity('offline-fault-1', 'clap');

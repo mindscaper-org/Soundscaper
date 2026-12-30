@@ -29,7 +29,7 @@ void test('desktop recovery verifies publication against the live native authori
 	const database = createInstrumentedIndexedDB();
 	const store = createSoundscaperProjectStore({ indexedDB: database, preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
 	let main: SoundscaperDesktopProjectLibraryMain | undefined;
 	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
@@ -55,7 +55,7 @@ void test('desktop recovery verifies publication against the live native authori
 		});
 		await store.ready();
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+			{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
 		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 		const original = createSoundscaperProject({ id: 'recovery-publication-origin', title: 'Field recording' });

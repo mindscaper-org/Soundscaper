@@ -37,7 +37,7 @@ for (const edited of [false, true]) {
 		const restoreSoundscaperProjectLibraryDesktop = captureTestProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 		const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 			storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
-				persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+				persisted: async () => true, persist: async () => true } as StorageManager,
 		});
 		let main: SoundscaperDesktopProjectLibraryMain | undefined;
 		let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
@@ -50,7 +50,7 @@ for (const edited of [false, true]) {
 				configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, {}) }),
 			});
 			const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
-				{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+				{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 			assert.ok(renderer);
 			const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 			const original = await importedProject();

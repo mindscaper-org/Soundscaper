@@ -103,7 +103,7 @@ test('routing graph view exposes spatial and non-spatial editing without a param
 		const readonlyInspector = dom.one('[data-routing-inspector="edge"]');
 		for (const control of readonlyInspector.querySelectorAll('input,select')) {
 			assert.ok(control.disabled || control.hasAttribute('disabled')
-				|| (control as unknown as { readOnly?: boolean }).readOnly
+				|| (control as { readOnly?: boolean }).readOnly
 				|| control.hasAttribute('readonly'), `${control.tagName}:${control.name} must be inspect-only`);
 		}
 		assert.equal(dom.one('[data-routing-node="master"]').querySelector('button')?.disabled, false);

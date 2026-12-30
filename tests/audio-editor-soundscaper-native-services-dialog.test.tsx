@@ -185,7 +185,7 @@ function fakeBridge(overrides: Partial<SoundscaperNativeServicesBridge> = {}) {
 			return Promise.resolve(true);
 		},
 		...overrides,
-	} as unknown as SoundscaperNativeServicesBridge;
+	} as SoundscaperNativeServicesBridge;
 	return { bridge, calls };
 }
 

@@ -383,7 +383,7 @@ function createEnvironment() {
 				estimate: async () => ({ usage: 0, quota: 1024 * 1024 * 1024 }),
 				persisted: async () => true,
 				persist: async () => true,
-			} as unknown as StorageManager,
+			} as StorageManager,
 		},
 	});
 }
