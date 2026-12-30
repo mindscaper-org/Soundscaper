@@ -7,6 +7,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { raceAbortablePromise } from '../src/common/foundation/abort-race.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
@@ -425,7 +426,7 @@ export async function retrySoundscaperProjectReadOpen<T>(
 }
 
 export function scopedSoundscaperProjectLibraryPath(root: string, relativeFile: string): string {
-	if (typeof relativeFile !== 'string' || !relativeFile || relativeFile.includes('\0')
+	if (!isNonEmptyString(relativeFile) || relativeFile.includes('\0')
 		|| isAbsolute(relativeFile) || relativeFile.split('/').some((part) => !part || part === '.' || part === '..')) {
 		throw new TypeError('Soundscaper desktop baseline publication relative path is invalid');
 	}

@@ -27,6 +27,7 @@ import type {
 	SoundscaperAutomationSession,
 	SoundscaperAutomationTarget,
 } from './editor-automation-session-types.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export type {
 	SoundscaperAutomationAuthority,
@@ -537,7 +538,7 @@ function optionalLaneId(value: unknown): string | null {
 }
 
 function requiredLaneId(value: unknown): string {
-	if (typeof value !== 'string' || !value) throw new TypeError('An automation lane ID is required.');
+	if (!isNonEmptyString(value)) throw new TypeError('An automation lane ID is required.');
 	return value;
 }
 

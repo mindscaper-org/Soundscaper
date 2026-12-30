@@ -7,6 +7,7 @@ import type { EditorProjectToken } from '../common/editor/controller/shared/life
 import { createFreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { soundscaperFreezeNativeStateDigest } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
+import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -135,5 +136,5 @@ function persistedContentDigest(source: DataRecord | undefined): string {
 }
 
 function records(value: unknown): readonly DataRecord[] {
-	return Array.isArray(value) ? value as readonly DataRecord[] : [];
+	return (arrayOrEmpty(value) as readonly DataRecord[]);
 }

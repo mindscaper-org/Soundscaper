@@ -32,7 +32,7 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import { admitOwnedSoundscaperProjectDocument } from './editor-project.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
-import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
+import { isNonEmptyString, isNonBlankString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 export const SOUNDSCAPER_DESKTOP_FREEZE_ENCODING = 'audio-f32le-chunks-v1' as const;
@@ -524,7 +524,7 @@ function exactTuple(value: unknown, expected: readonly unknown[], name: string):
 }
 
 function identity(value: unknown, label: string): string {
-	if (typeof value !== 'string' || !value.trim() || new TextEncoder().encode(value).byteLength > 4 * 1024) {
+	if (!isNonBlankString(value) || new TextEncoder().encode(value).byteLength > 4 * 1024) {
 		throw new TypeError(`The Soundscaper desktop  ${label} is invalid.`);
 	}
 	return value;

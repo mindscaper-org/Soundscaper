@@ -6,6 +6,7 @@ import { externalMediaForSource } from '../common/editor/desktop-external-media.
 import { createTakeCompDocumentGroupsV17, validateTakeCompDocumentGroupsV17 } from '../common/editor/take-comp-document-v17.ts';
 import { TAKE_COMP_MAXIMUM_ENTITIES } from '../common/editor/take-comp-domain.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -81,7 +82,7 @@ function savedCompTakeIds(value: unknown): ReadonlySet<string> | null {
 	const selected = new Set<string>();
 	for (const region of values(value)) {
 		const id = record(region)?.takeId;
-		if (typeof id !== 'string' || !id) return null;
+		if (!isNonEmptyString(id)) return null;
 		selected.add(id);
 	}
 	return selected;

@@ -43,6 +43,7 @@ import {
 } from './vamp-analyzer-peer-codec.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 
 export const VAMP_PEER_CHILD_CRASH_CODE = 'vamp-peer-crash';
 
@@ -129,7 +130,7 @@ export function createSoundscaperProfessionalVampPeer(options: Readonly<{
 		path: string, analyzerIdentifier: string, sampleRate: number, context: ProfessionalVampPeerContext,
 	): Promise<ProfessionalVampPeerInstance> => {
 		const admittedRate = sampleRateValue(sampleRate);
-		if (typeof analyzerIdentifier !== 'string' || !analyzerIdentifier || analyzerIdentifier.includes('\0')
+		if (!isNonEmptyString(analyzerIdentifier) || analyzerIdentifier.includes('\0')
 			|| Buffer.byteLength(analyzerIdentifier) > 256) {
 			throw new RangeError('The Vamp analyzer identifier is invalid.');
 		}

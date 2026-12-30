@@ -11,6 +11,7 @@ import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange, requireNonNegativeSafeInteger as nonNegativeSafeInteger } from '../common/foundation/safe-integer-range.ts';
 import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8 = 8 as const
 
@@ -265,14 +266,14 @@ function denseArray(value: unknown, name: string): readonly unknown[] {
 }
 
 function canonicalId(value: unknown, name: string): string {
-	if (typeof value !== 'string' || !value || value !== value.trim()) {
+	if (!isNonEmptyString(value) || value !== value.trim()) {
 		throw new TypeError(`${name} must be a canonical non-empty string.`)
 	}
 	return value
 }
 
 function storedId(value: unknown, name: string): string {
-	if (typeof value !== 'string' || !value) throw new TypeError(`${name} must be a non-empty string.`)
+	if (!isNonEmptyString(value)) throw new TypeError(`${name} must be a non-empty string.`)
 	return value
 }
 

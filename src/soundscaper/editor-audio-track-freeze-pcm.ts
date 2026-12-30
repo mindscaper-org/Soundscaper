@@ -12,6 +12,7 @@ import {
 	type LegacyModelWaveBitDepth,
 } from './editor-project-recovery-model-wave.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 type WaveDepthLookup = ReturnType<typeof createLegacyRecoveryModelWaveLookup>;
@@ -96,7 +97,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		bitDepthFor?: WaveDepthLookup,
 	): Promise<VerifiedFreezePcm> {
 		const storageId = source.storageKey ?? source.id;
-		if (typeof storageId !== 'string' || !storageId || storageId.trim() !== storageId) {
+		if (!isNonEmptyString(storageId) || storageId.trim() !== storageId) {
 			throw new TypeError('A source storage key is required for freeze PCM verification.');
 		}
 		const authority = await readAuthority(storageId, signal);

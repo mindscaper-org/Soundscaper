@@ -21,6 +21,7 @@ import {
 import { SoundscaperDeliveryService } from './soundscaper-delivery-service.ts';
 import { registerSoundscaperDeliveryWorkerPort } from './soundscaper-delivery-worker-port.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 
 type Owner = object;
 type Handler = (event: unknown, value?: unknown) => unknown;
@@ -389,7 +390,7 @@ function projectId(value: unknown): string {
 	return value;
 }
 function text(value: unknown, label: string): string {
-	if (typeof value !== 'string' || !value || /[\0-\x1f]/u.test(value) || new TextEncoder().encode(value).byteLength > 1_024) {
+	if (!isNonEmptyString(value) || /[\0-\x1f]/u.test(value) || new TextEncoder().encode(value).byteLength > 1_024) {
 		throw new TypeError(`Persistent delivery ${label} is invalid.`);
 	}
 	return value;

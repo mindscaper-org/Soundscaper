@@ -29,7 +29,7 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_FAMILY,
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_VERSION,
 } from './soundscaper-project-library-contract.ts';
-import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
+import { isNonEmptyString, isNonBlankString } from '../src/common/foundation/scalar-admission.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
@@ -395,7 +395,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 }
 
 function bodyIdentity(value: unknown, label: string): string {
-	if (typeof value !== 'string' || !value.trim() || exceedsSoundscaperDesktopFreezeIdentityByteLimit(value)) {
+	if (!isNonBlankString(value) || exceedsSoundscaperDesktopFreezeIdentityByteLimit(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} is invalid`);
 	}
 	return value;

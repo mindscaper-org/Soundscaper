@@ -5,6 +5,7 @@ import {
 	readClosedDomainArray, readClosedDomainField, type ClosedDomainRecord,
 } from '../common/foundation/closed-domain-value.ts';
 import { isObjectValue } from '../common/foundation/object-value.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 // Match the V1 freeze digest's timeline collection bound.
 const MAXIMUM_FREEZE_CLIPS = 100_000;
@@ -57,7 +58,7 @@ function indexFreezeClips(timeline: readonly ClosedDomainRecord[]): ReadonlyMap<
 			readClosedDomainField(clip, key, label);
 		}
 		const id = readClosedDomainField(clip, 'id', label);
-		if (typeof id !== 'string' || !id) throw new TypeError(`${label}.id must be nonempty.`);
+		if (!isNonEmptyString(id)) throw new TypeError(`${label}.id must be nonempty.`);
 		if (index.has(id)) throw new RangeError(`The freeze digest clips contain duplicate ID ${id}.`);
 		index.set(id, clip);
 	}

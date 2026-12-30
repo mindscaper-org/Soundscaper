@@ -16,6 +16,7 @@ import {
 	normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_ENCODING, VIDEO_TIMING_ASSET_MAXIMUM_BYTES, type VideoTimingAssetReference,
 } from '../common/editor/video-timing-asset-reference.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
+import { isNonBlankString } from '../common/foundation/scalar-admission.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
 const VIDEO_PREVIEW_STORAGE_KEYS = ['posterStorageKey', 'thumbnailStorageKey'] as const;
 const TIMING_SUMMARY_FIELDS = ['byteLength', 'frameCount', 'timescale', 'finalFrameDurationTicks'] as const;
@@ -138,7 +139,7 @@ export function repairSoundscaperRecoveryVideoPreviewKeys(source: DataRecord): R
 	if (source.kind !== 'video' || typeof source.contentSha256 !== 'string') return null;
 	const cleared = VIDEO_PREVIEW_STORAGE_KEYS.filter(key => {
 		const value = source[key];
-		return value !== null && (typeof value !== 'string' || !value.trim());
+		return value !== null && (!isNonBlankString(value));
 	});
 	if (!cleared.length) return null;
 	return { source: { ...source, ...Object.fromEntries(cleared.map(key => [key, null])) }, cleared };

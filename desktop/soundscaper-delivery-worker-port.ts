@@ -8,7 +8,7 @@ import {
 import { validateSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL } from './soundscaper-delivery-main-channels.ts';
 import { SoundscaperDeliveryService } from './soundscaper-delivery-service.ts';
-import { isFiniteNumber } from '../src/common/foundation/scalar-admission.ts';
+import { isFiniteNumber, isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 
 const PROTOCOL_VERSION = 1;
@@ -459,7 +459,7 @@ function fraction(value: unknown): number {
 }
 
 function leaf(value: unknown): string {
-	if (typeof value !== 'string' || !value || value === '.' || value === '..'
+	if (!isNonEmptyString(value) || value === '.' || value === '..'
 		|| /[\0-\x1f/\\]/u.test(value) || new TextEncoder().encode(value).byteLength > 220) {
 		throw new TypeError('Persistent delivery file name is invalid.');
 	}

@@ -3,6 +3,7 @@
 import { activeRackEffects } from '../common/editor/engine/project-effects.ts';
 import type { EngineProject, EngineTrack } from '../common/editor/engine/types.ts';
 import { dataArray, dataRecord, type DataRecord } from './editor-audio-track-freeze-values.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 function hasTrackSidechain(
 	project: DataRecord, track: DataRecord, loadRoutes?: () => ReadonlyMap<unknown, ReadonlySet<unknown>>,
@@ -91,7 +92,7 @@ function* activeClipAutoDuckRoutes(project: DataRecord, onlyClips?: ReadonlySet<
 		for (const effect of activeRackEffects(clip)) {
 			const control = effect.context?.controlTrackId;
 			if (effect.type !== 'audacity-auto-duck' || effect.enabled === false || effect.bypassed === true
-				|| typeof control !== 'string' || !control) continue;
+				|| !isNonEmptyString(control)) continue;
 			yield { clipId: clip.id, controlTrackId: control };
 		}
 	}

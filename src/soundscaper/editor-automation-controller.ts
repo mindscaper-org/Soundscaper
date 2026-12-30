@@ -29,7 +29,7 @@ import type { SoundscaperProject } from './editor-project.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { nonArrayRecordOrNull as record } from '../common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
-import { isFiniteNumber } from '../common/foundation/scalar-admission.ts';
+import { isFiniteNumber, isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -415,7 +415,7 @@ function own(value: DataRecord | null, key: string): unknown {
 }
 
 function text(value: unknown): string | null {
-	return typeof value === 'string' && value ? value : null;
+	return isNonEmptyString(value) ? value : null;
 }
 
 function integerOrNull(value: unknown): number | null {

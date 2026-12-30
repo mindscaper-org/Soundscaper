@@ -5,6 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { defaultMixerChannelMapV21, mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
 import type { SoundscaperProject } from './editor-project.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 interface Effect {
 	readonly id: string;
@@ -78,7 +79,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		const assigned = assignedByEffect.get(key) ?? [];
 		const previousControl = previousControls.get(key);
 		if (control === null || control === undefined || control === '') {
-			if (typeof previousControl === 'string' && previousControl && assigned.length) {
+			if (isNonEmptyString(previousControl) && assigned.length) {
 				// Track deletion clears the selector independently of surviving authored detectors.
 				if (!audioTrackIds.has(previousControl)) {
 					removedControls ??= new Map();

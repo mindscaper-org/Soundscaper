@@ -2,6 +2,7 @@
 
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-property-descriptor.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_FORMATS = Object.freeze([
 	'vst3', 'vst2', 'clap', 'au', 'lv2', 'ladspa',
@@ -180,7 +181,7 @@ function opaqueId(value: unknown, label: string): string {
 }
 
 function boundedText(value: unknown, label: string): string {
-	if (typeof value !== 'string' || !value || value !== value.trim()
+	if (!isNonEmptyString(value) || value !== value.trim()
 		|| new TextEncoder().encode(value).byteLength
 			> SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumIdentifierBytes) {
 		throw new TypeError(`A native ${label} must be bounded canonical text.`)

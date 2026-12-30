@@ -8,6 +8,7 @@ import { projectSafeInteger, validateProjectEnvelope } from '../common/editor/pr
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -111,7 +112,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	const byLink = new Map<string, OwnedClip[]>();
 	for (const entry of owned) {
 		const link = entry.clip.avLinkId;
-		if (typeof link !== 'string' || !link) continue;
+		if (!isNonEmptyString(link)) continue;
 		const group = byLink.get(link);
 		if (group) group.push(entry);
 		else byLink.set(link, [entry]);

@@ -6,6 +6,7 @@ import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-e
 import { TRACK_FOLDER_V12_DEFAULTS, TRACK_FOLDER_V12_LIMITS } from '../common/editor/track-folder-v12.ts';
 import { deriveTrackIdsV12 } from '../common/editor/track-hierarchy-v12.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
+import { isNonBlankString } from '../common/foundation/scalar-admission.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -171,7 +172,7 @@ export function restoreSoundscaperRecoveryTracks(
 			}
 		}
 		if (addTrack(candidate)) return;
-		if (typeof trackId !== 'string' || !trackId.trim() || !['audio', 'label', 'video'].includes(String(track.type))) return;
+		if (!isNonBlankString(trackId) || !['audio', 'label', 'video'].includes(String(track.type))) return;
 		const defaultTrack = createSoundscaperProject({
 			id: project.id, sampleRate: project.sampleRate, masterChannels: project.masterChannels,
 			tracks: [{ id: trackId, type: track.type }],

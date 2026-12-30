@@ -26,6 +26,7 @@ import {
 } from '../editor-project-environment.ts';
 import { isEnumerableDataPropertyDescriptor } from '../../common/foundation/data-property-descriptor.ts';
 import { isNonArrayObject } from '../../common/foundation/non-array-object.ts';
+import { isNonBlankString } from '../../common/foundation/scalar-admission.ts';
 
 type SoundscaperWebController = ReturnType<typeof createSoundscaperAudioEditorController>;
 type SoundscaperWebFileService = ReturnType<typeof createAudioEditorFileService>;
@@ -163,7 +164,7 @@ function runtimeMonoConversionConfirmation(
 function snapshotPresentation(value: unknown): SoundscaperWebEditorRuntimePresentation {
 	const record = closedRecord(value, PRESENTATION_FIELDS, 'Soundscaper baseline web presentation');
 	const locale = record.locale;
-	if (typeof locale !== 'string' || !locale.trim() || locale.length > 128) {
+	if (!isNonBlankString(locale) || locale.length > 128) {
 		throw new TypeError('The Soundscaper baseline web locale must be a bounded string.');
 	}
 	return Object.freeze({

@@ -12,6 +12,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isNonEmptyArray } from '../src/common/foundation/array-admission.ts';
 
 const NOW = '2026-12-13T04:00:00.000Z';
 
@@ -59,7 +60,7 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 		const observer = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
 			const draft = value as { id?: unknown; metadata?: { sessionSnapshots?: unknown } } | null;
 			const items = draft?.metadata?.sessionSnapshots;
-			if (draft?.id === project.id && Array.isArray(items) && items.length > 0 && items.length < snapshots.length
+			if (draft?.id === project.id && isNonEmptyArray(items) && items.length < snapshots.length
 				&& new Error().stack?.includes('at attempt')) partialDrafts += 1;
 			return copy(value, options);
 		});

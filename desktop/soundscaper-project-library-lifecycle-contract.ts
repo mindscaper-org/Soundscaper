@@ -10,6 +10,7 @@ import {
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 import { isEnumerableDataPropertyDescriptor } from '../src/common/foundation/data-property-descriptor.ts';
+import { isNonBlankString } from '../src/common/foundation/scalar-admission.ts';
 
 const CATALOG_FIELDS = ['metadataRevision', 'projects'] as const;
 const SUMMARY_FIELDS = ['schemaFamily', 'schemaVersion', 'id', 'title', 'revision', 'updatedAt'] as const;
@@ -198,7 +199,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 }
 
 function boundedTitle(value: unknown): string {
-	if (typeof value !== 'string' || !value.trim()
+	if (!isNonBlankString(value)
 		|| new TextEncoder().encode(value).byteLength > MAXIMUM_TITLE_BYTES) {
 		throw new TypeError('Soundscaper desktop baseline project title is invalid');
 	}

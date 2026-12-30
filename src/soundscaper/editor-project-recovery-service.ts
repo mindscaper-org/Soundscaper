@@ -24,6 +24,7 @@ import type {
 } from './editor-project-recovery-types.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
 import { thrownValueMessage } from '../common/foundation/thrown-value-message.ts';
+import { isNonBlankString } from '../common/foundation/scalar-admission.ts';
 
 export type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryResult,
 	SoundscaperProjectRecoveryStore, SoundscaperProjectRecoveryActions } from './editor-project-recovery-types.ts';
@@ -71,7 +72,7 @@ export async function inspectSoundscaperProjectRecovery(
 			if (project?.id !== projectId) throw new Error('Saved project identity does not match its storage key.');
 			if (title === undefined && isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
 				const savedTitle: unknown = Object.getOwnPropertyDescriptor(project, 'title')?.value;
-				if (typeof savedTitle === 'string' && savedTitle.trim()) title = savedTitle;
+				if (isNonBlankString(savedTitle)) title = savedTitle;
 			}
 			const media = await readCandidateMedia(store, row, availability, videoEvidence);
 			const previous = row.revision === null ? undefined : preparedSnapshots.get(row.revision);
