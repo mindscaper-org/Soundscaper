@@ -19,7 +19,7 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
-import { captureTestProperty } from './helpers/test-property-override.ts';
+import { restoreTestProperty, captureTestProperty } from './helpers/test-property-override.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 void test('desktop Scape export verifies its native state at preflight and transfers its BLOB once', async context => {
@@ -204,8 +204,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 			assert.deepEqual(await pending, expected);
 		} finally {
 			copyPhase = undefined;
-			if (property) Object.defineProperty(Uint8Array, 'from', property);
-			else Reflect.deleteProperty(Uint8Array, 'from');
+			restoreTestProperty(Uint8Array, 'from', property);
 		}
 		const saved = main.readNativePluginState(expected.bodyId);
 		assert.ok(saved);

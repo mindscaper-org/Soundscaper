@@ -9,6 +9,7 @@ import { SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL } from '../desktop/soundscaper
 import { registerSoundscaperDeliveryWorkerPort } from '../desktop/soundscaper-delivery-worker-port.ts';
 import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { authority, completeDelivery, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { restoreTestProperty } from './helpers/test-property-override.ts';
 
 test('ordinary delivery port packets need only their native stage copy', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
@@ -73,8 +74,7 @@ test('ordinary delivery port packets need only their native stage copy', async c
 			shared.fill(0x77);
 		} finally {
 			bufferCopies.mock.restore();
-			if (fromProperty) Object.defineProperty(Uint8Array, 'from', fromProperty);
-			else Reflect.deleteProperty(Uint8Array, 'from');
+			restoreTestProperty(Uint8Array, 'from', fromProperty);
 		}
 		assert.deepEqual(await request(channel.port2, packets + 2, 'write-finish', { writeId }), { byteLength: expected.byteLength });
 		const finished = await request(channel.port2, packets + 3, 'complete', { report: result(queued).report });

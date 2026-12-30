@@ -11,6 +11,7 @@ import {
 	validateSoundscaperNativePluginStateBytesV1,
 	validateSoundscaperPersistedNativePluginStateBodyV1,
 } from '../src/soundscaper/desktop-native-plugin-state-transport-v1.ts';
+import { restoreTestProperty } from './helpers/test-property-override.ts';
 
 const bytes = Uint8Array.of(3, 1, 4, 1);
 const sha256 = digestBytes(bytes);
@@ -57,8 +58,7 @@ test('native persistence replies borrow only buffers created by the transport sn
 		},
 	});
 	context.after(() => {
-		if (property) Object.defineProperty(Uint8Array, 'from', property);
-		else Reflect.deleteProperty(Uint8Array, 'from');
+		restoreTestProperty(Uint8Array, 'from', property);
 	});
 	assert.deepEqual(validateSoundscaperPersistedNativePluginStateBodyV1(descriptor, known), descriptor);
 	assert.deepEqual(validateSoundscaperPersistedNativePluginStateBodyV1(descriptor, unowned), descriptor);
