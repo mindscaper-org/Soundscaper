@@ -242,7 +242,7 @@ function dataRecord(value: unknown): DataRecord | null {
 	return isNonArrayObject(value) ? value as DataRecord : null
 }
 
-function instanceDigest(instanceId: string): string {
+function instanceDigest(instanceId: string) {
 	const cached = instanceDigests.get(instanceId)
 	if (cached !== undefined) return cached
 	const bytes = TEXT_ENCODER.encode(instanceId)

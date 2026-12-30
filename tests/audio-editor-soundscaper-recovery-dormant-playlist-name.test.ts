@@ -87,7 +87,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 		});
 		const clone = globalThis.structuredClone;
 		let recoveryCopies = 0;
-		const observed = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const observed = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 			const draft = value as { id?: unknown; metadata?: { trackPlaylists?: unknown } } | null;
 			if (draft?.id === project.id && Array.isArray(draft.metadata?.trackPlaylists)) recoveryCopies += 1;
 			return clone(value, options);

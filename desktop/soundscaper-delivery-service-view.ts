@@ -57,7 +57,7 @@ const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDe
 const verifiedClaimPlans = new WeakMap<SoundscaperDeliveryDescriptionV1, unknown>();
 const verifiedQueueValues = new WeakMap<DeliveryViewRepository, DeliverySummaryCache>();
 
-function queueDescriptionCache(repository: DeliveryViewRepository): DeliveryDescriptionCache {
+function queueDescriptionCache(repository: DeliveryViewRepository) {
 	const cached = verifiedQueueDescriptions.get(repository);
 	if (cached) return cached;
 	const cache: DeliveryDescriptionCache = { byText: new Map(), characters: 0 };
@@ -89,7 +89,7 @@ export function listSoundscaperDeliverySummaries(
 	});
 }
 
-function readCachedDescription(cache: DeliveryDescriptionCache, row: Pick<SoundscaperDeliveryQueueRow, 'description_json'>): SoundscaperDeliveryDescriptionV1 {
+function readCachedDescription(cache: DeliveryDescriptionCache, row: Pick<SoundscaperDeliveryQueueRow, 'description_json'>) {
 	const text = String(row.description_json);
 	const cached = cache.byText.get(text);
 	if (cached) {
@@ -211,7 +211,7 @@ function readPersistedBatchMember(text: string, cache?: DeliveryValueCache<Deliv
 	return member;
 }
 
-function readPersistedReport(text: string, cache?: DeliveryValueCache<DeliveryReport>): DeliveryReport {
+function readPersistedReport(text: string, cache?: DeliveryValueCache<DeliveryReport>) {
 	const json = String(text);
 	const cached = cache?.byText.get(json);
 	if (cached) return cached;

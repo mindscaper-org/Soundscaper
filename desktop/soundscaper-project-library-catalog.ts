@@ -26,7 +26,6 @@ import {
 	readSoundscaperDesktopProjectLibraryLeaseRow,
 	sameSoundscaperDesktopProjectLibraryLease as sameLease,
 	sameSoundscaperDesktopProjectLibraryMetadataSnapshot as sameMetadataSnapshot,
-	type SoundscaperDesktopProjectLibraryJournalRow as JournalRow,
 	type SoundscaperDesktopProjectLibraryLease,
 	type SoundscaperDesktopProjectLibraryMetadataRow as MetadataRow,
 	validateSoundscaperDesktopProjectLibraryJournalRow as validateJournalRow,
@@ -286,7 +285,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		lease: SoundscaperDesktopProjectLibraryLease,
 		expectedRevision: number,
 		next: MetadataRow,
-	): void {
+	) {
 		this.#assertLeaseOwned(lease);
 		if (this.#database.prepare(`
 			SELECT 1 AS pending FROM metadata_journal
@@ -312,7 +311,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		this.#assertLeaseOwned(lease);
 	}
 
-	#commitPublication(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease): void {
+	#commitPublication(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease) {
 		this.#assertLeaseOwned(lease);
 		const journal = this.#journalById(transactionId);
 		if (!journal || journal.state !== 'prepared'
@@ -343,7 +342,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		this.#assertLeaseOwned(lease);
 	}
 
-	#settlePublication(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease): void {
+	#settlePublication(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease) {
 		this.#assertLeaseOwned(lease);
 		const result = this.#database.prepare(`
 			UPDATE metadata_journal SET state = 'complete', completed_at_ms = MAX(created_at_ms, ?)
@@ -354,7 +353,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		this.#assertLeaseOwned(lease);
 	}
 
-	#completeRecoveryJournal(transactionId: string, state: 'complete' | 'recovered'): void {
+	#completeRecoveryJournal(transactionId: string, state: 'complete' | 'recovered') {
 		const result = this.#database.prepare(`
 			UPDATE metadata_journal SET state = ?, completed_at_ms = MAX(created_at_ms, ?)
 			WHERE transaction_id = ? AND state IN ('prepared', 'committed')
@@ -363,7 +362,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		this.#pruneJournals();
 	}
 
-	#pruneJournals(): void {
+	#pruneJournals() {
 		this.#database.prepare(`
 			DELETE FROM metadata_journal WHERE transaction_id IN (
 				SELECT transaction_id FROM metadata_journal
@@ -373,7 +372,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		`).run(MAXIMUM_RETAINED_JOURNALS);
 	}
 
-	#journalById(transactionId: string): JournalRow | null {
+	#journalById(transactionId: string) {
 		const row = this.#database.prepare(
 			'SELECT * FROM metadata_journal WHERE transaction_id = ?',
 		).get(transactionId);
@@ -421,14 +420,14 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		return current.lease;
 	}
 
-	#transaction<Result>(operation: () => Result): Result {
+	#transaction<Result>(operation: () => Result) {
 		return withProjectLibraryImmediateTransaction(this.#database, () => {
 			assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 			return operation();
 		});
 	}
 
-	#exclusiveMetadataOperation<Result>(operation: () => Result): Result {
+	#exclusiveMetadataOperation<Result>(operation: () => Result) {
 		if (this.#metadataOperationActive) {
 			throw new Error('A Soundscaper desktop baseline metadata operation is already active');
 		}
@@ -440,16 +439,16 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 		}
 	}
 
-	#newId(): string {
+	#newId() {
 		const value = this.#randomId();
 		return leaseId(value, 'baseline lease or journal id');
 	}
 
-	#timestamp(): number {
+	#timestamp() {
 		return nonNegativeInteger(this.#now(), 'Soundscaper desktop baseline clock');
 	}
 
-	#assertReady(): void {
+	#assertReady() {
 		this.#gate.assertOperational();
 		assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 	}
@@ -479,7 +478,7 @@ function snapshotRecord<const Field extends string>(
 	value: unknown,
 	fields: readonly Field[],
 	name: string,
-): Record<Field, unknown> {
+) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record`);
 	}

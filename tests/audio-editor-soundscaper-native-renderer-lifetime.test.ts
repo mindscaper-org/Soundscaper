@@ -288,8 +288,8 @@ class FakeAudioWorkletNode {
 			},
 		};
 	}
-	connect(): void {}
-	disconnect(): void {}
+	connect() {}
+	disconnect() {}
 }
 
 /** Stands in for the window the preload relay posts to; offers carry it as their source. */

@@ -462,7 +462,7 @@ function mainOptions(appDataPath: string, checkpoint: (phase: SoundscaperDesktop
 	};
 }
 
-function delayedRecoveryClock(context: test.TestContext): () => void {
+function delayedRecoveryClock(context: test.TestContext) {
 	let now = 0;
 	let heartbeat: (() => void) | undefined;
 	const interval = globalThis.setInterval;

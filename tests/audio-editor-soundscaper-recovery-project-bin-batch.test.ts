@@ -16,7 +16,7 @@ void test('recovery restores an intact project bin without cloning every interme
 	const damaged = { ...original, metadata: { damaged: true } };
 	const counts: number[] = [];
 	const clone = globalThis.structuredClone;
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === original.id && 'projectBin' in value) {
 			const bin = value.projectBin;
 			if (bin && typeof bin === 'object' && 'clips' in bin && Array.isArray(bin.clips)) counts.push(bin.clips.length);
@@ -62,7 +62,7 @@ void test('archive Recover Copy admits stable Project Bin runs around a malforme
 	});
 	const clone = globalThis.structuredClone;
 	let partial = 0;
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === original.id && 'projectBin' in value) {
 			const bin = value.projectBin;
 			if (bin && typeof bin === 'object' && 'clips' in bin && Array.isArray(bin.clips)

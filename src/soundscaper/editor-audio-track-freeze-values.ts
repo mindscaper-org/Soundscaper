@@ -64,7 +64,7 @@ export function throwIfAborted(signal?: AbortSignal): void {
 	if (signal?.aborted) throw signal.reason ?? new DOMException('Audio freeze operation aborted.', 'AbortError');
 }
 
-function denseArraySnapshot(value: unknown, name: string): readonly unknown[] {
+function denseArraySnapshot(value: unknown, name: string) {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
 	let keys: readonly PropertyKey[];
 	let lengthDescriptor: PropertyDescriptor | undefined;

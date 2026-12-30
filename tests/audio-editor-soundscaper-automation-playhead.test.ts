@@ -91,7 +91,7 @@ for (const lateMove of [false, true]) test(`Stop finishes Touch once and accepts
 	const root = createRoot(dom.container as unknown as Element);
 	const controller = { actions: { audioAutomation: binding.actions } };
 	let runtime: TrackAutomationRuntime | undefined;
-	function WorkflowProbe(): null {
+	function WorkflowProbe() {
 		runtime = useSoundscaperWorkflowWorkspace({ productId: 'soundscaper', controller, project: fixture.project,
 			openSurface: () => undefined })?.automationRuntime;
 		return null;

@@ -495,7 +495,7 @@ function repairSessionSnapshotName(snapshot: DataRecord): DataRecord | null {
 	}
 }
 
-function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unknown): number {
+function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unknown) {
 	let marker = -1;
 	let ambiguous = false;
 	for (const [index, entry] of playlists.entries()) {

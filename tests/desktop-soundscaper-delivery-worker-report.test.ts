@@ -110,7 +110,7 @@ function message(sequence: number, operation: string, payload: unknown) {
 	return { protocolVersion: 1, type: 'request', sequence, operation, payload };
 }
 
-async function request(port: MessagePort, sequence: number, operation: string, payload: unknown): Promise<unknown> {
+async function request(port: MessagePort, sequence: number, operation: string, payload: unknown) {
 	port.postMessage(message(sequence, operation, payload));
 	const response = await receive(port);
 	assert.equal(response.type, 'response');

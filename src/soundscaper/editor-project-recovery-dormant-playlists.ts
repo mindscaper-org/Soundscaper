@@ -46,7 +46,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	});
 	if (candidates.length) restore(candidates);
 
-	function restore(range: typeof candidates): void {
+	function restore(range: typeof candidates) {
 		// Keep individual admission for short runs to limit failed attempts on heavily damaged collections.
 		if (range.length > 1 && range.length <= 8) {
 			for (const candidate of range) restore([candidate]);

@@ -218,7 +218,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 		}
 	}
 
-	async function readNativeProject(id: string): Promise<unknown> {
+	async function readNativeProject(id: string) {
 		const bundle = await session.readProjectBundle(id);
 		assert.ok(bundle);
 		return JSON.parse(bundle.document) as unknown;

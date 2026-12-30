@@ -190,7 +190,7 @@ for (const damage of ['missing-live-body', 'missing-snapshot-body', 'tampered-bo
 	});
 }
 
-function attachFixtureRuntime(context: TestContext, instanceId: string): void {
+function attachFixtureRuntime(context: TestContext, instanceId: string) {
 	const restoreAudioWorkletNode = captureTestProperty(globalThis, 'AudioWorkletNode');
 	class AttachedWorklet {
 		readonly port = {

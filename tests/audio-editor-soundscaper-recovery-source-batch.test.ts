@@ -29,7 +29,7 @@ void test('repair admits intact sources in bulk without indexing playlist source
 		return set.call(this, id, frames);
 	});
 	const observedSourceCounts: number[] = [];
-	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === original.id
 			&& 'sources' in value && Array.isArray(value.sources)) observedSourceCounts.push(value.sources.length);
 		return clone(value, options);
@@ -91,7 +91,7 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	});
 	let partiallyAdmittedSources = 0;
 	const clone = globalThis.structuredClone;
-	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (isObjectValue(value) && 'id' in value && value.id === project.id
 			&& 'sources' in value && Array.isArray(value.sources) && value.sources.length > 0 && value.sources.length < count - 1
 			&& 'tracks' in value && Array.isArray(value.tracks) && value.tracks.length === 0) partiallyAdmittedSources += 1;

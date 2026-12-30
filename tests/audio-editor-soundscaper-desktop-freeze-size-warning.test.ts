@@ -204,7 +204,7 @@ test('desktop renderer confirms large media before publication and again after n
 	}
 });
 
-function freezeFixture(frameCount = 536_870_913): SoundscaperDesktopBundleSnapshot {
+function freezeFixture(frameCount = 536_870_913) {
 	const source = { id: 'freeze-source', kind: 'audio', name: 'Large freeze', storageKey: 'freeze-body',
 		mimeType: 'audio/wav', sampleRate: 48_000, channelCount: 32, frameCount, chunkFrames: 16_384,
 		contentSha256: 'ab'.repeat(32) };

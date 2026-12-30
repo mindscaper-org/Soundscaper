@@ -33,7 +33,7 @@ export class SoundscaperDeliveryRootRevocation {
 		finally { this.#pending.delete(authorization); }
 	}
 
-	async #revoke(root: SoundscaperDeliveryRoot): Promise<boolean> {
+	async #revoke(root: SoundscaperDeliveryRoot) {
 		const { repository, roots, now, abortRunningWrite, settleAttempt } = this.#runtime;
 		const changed = root.revokedAtMs === null && repository.mutation('root-revoked', null, null,
 			() => roots.revoke(root.grantId, now()));

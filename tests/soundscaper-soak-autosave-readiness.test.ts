@@ -35,7 +35,7 @@ test('packaged autosave rejects reopening with missing media', async () => {
 	await assert.rejects(driver.execute('autosave-reload'), /clips 2 to 0/u);
 });
 
-function editorPage(projectId: string, clipCount: string): Page {
+function editorPage(projectId: string, clipCount: string) {
 	const attributes: Record<string, string> = {
 		'data-audio-editor-bound': 'true', 'data-editor-ready': 'true',
 		'data-project-id': projectId, 'data-track-count': '1', 'data-clip-count': clipCount,

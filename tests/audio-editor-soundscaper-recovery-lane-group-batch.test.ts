@@ -79,7 +79,7 @@ for (const damage of ['unrelated-metadata', 'conflicting-lane', 'crossed-ownersh
 		const expectedGroups = PAIR_COUNT - damagedPairs.size;
 		let partialLaneClones = 0;
 		const clone = structuredClone;
-		globalThis.structuredClone = function <Value>(value: Value, options?: StructuredSerializeOptions): Value {
+		globalThis.structuredClone = function <Value>(value: Value, options?: StructuredSerializeOptions) {
 			const candidate = value as { tracks?: { laneGroupId?: string | null }[]; clips?: unknown[] } | null;
 			if (candidate?.tracks?.length === tracks.length && candidate.clips?.length === 0) {
 				const present = candidate.tracks.filter(({ laneGroupId }) => typeof laneGroupId === 'string').length;

@@ -46,7 +46,7 @@ export function createSoundscaperDesktopProjectLibraryMetadataReader(
 	const existing = readers.get(database);
 	if (existing) return existing;
 	let selectMetadata: StatementSync | undefined;
-	const read = (): ValidatedMetadataSnapshot => {
+	const read = () => {
 		selectMetadata ??= database.prepare(`
 			SELECT revision, json, digest, published_at_ms AS publishedAtMs
 			FROM library_metadata WHERE singleton = 1

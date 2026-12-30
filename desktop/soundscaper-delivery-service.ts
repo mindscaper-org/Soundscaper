@@ -452,14 +452,14 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#retireRow(row: SoundscaperDeliveryQueueAttempt, settle: () => void): Promise<void> {
+	#retireRow(row: SoundscaperDeliveryQueueAttempt, settle: () => void) {
 		return this.#writeAdmission.trackRetirement(async () => {
 			if (!await this.#abortRowWrite(row) || !await this.#removePartial(row)) return;
 			if (this.#repository.matchesCurrentAttempt(row)) settle();
 		});
 	}
 
-	async #abortRowWrite(row: SoundscaperDeliveryQueueAttempt): Promise<boolean> {
+	async #abortRowWrite(row: SoundscaperDeliveryQueueAttempt) {
 		const publication = this.#publication.retire(row);
 		if (publication && await publication) return false;
 		const retirement = this.#writeAdmission.retire(row.job_id);
@@ -476,12 +476,12 @@ export class SoundscaperDeliveryService {
 		return true;
 	}
 
-	async #abandonWrite(write: SoundscaperDeliveryWrite): Promise<void> {
+	async #abandonWrite(write: SoundscaperDeliveryWrite) {
 		if (!this.#writes.delete(write.writeId)) return;
 		await this.#writeAdmission.trackStageRetirement(write.jobId, () => write.abandon());
 	}
 
-	async #removePartial(row: SoundscaperDeliveryQueueAttempt, root?: SoundscaperDeliveryRoot): Promise<boolean> {
+	async #removePartial(row: SoundscaperDeliveryQueueAttempt, root?: SoundscaperDeliveryRoot) {
 		const write = this.#sealedWrites.get(row.job_id);
 		const removed = await this.#publication.removeCurrentPartial(row, root, write);
 		if (removed && write?.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id);
@@ -507,7 +507,7 @@ export class SoundscaperDeliveryService {
 		return row;
 	}
 
-	#write(writeId: unknown): SoundscaperDeliveryWrite {
+	#write(writeId: unknown) {
 		const write = this.#writes.get(id(writeId, 'write'));
 		if (!write) throw new Error('The Soundscaper delivery write is stale or unknown.');
 		return write;
@@ -518,13 +518,13 @@ export class SoundscaperDeliveryService {
 		if (mode === 'admission' && this.#closing) throw new Error('The Soundscaper delivery service is closing.');
 	}
 
-	#assertWriter(mode?: 'admission'): void {
+	#assertWriter(mode?: 'admission') {
 		this.#assertOpen(mode);
 		if (this.#fenced) throw new Error('The Soundscaper delivery writer is fenced.');
 		assertSoundscaperDeliveryWriterLease(this.#database, this.#lease, this.#now());
 	}
 
-	#fileFence(operation: string): void {
+	#fileFence(operation: string) {
 		this.#beforeFileFence(operation);
 		this.#assertWriter();
 	}

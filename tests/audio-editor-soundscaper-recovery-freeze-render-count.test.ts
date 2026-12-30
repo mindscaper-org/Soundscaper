@@ -179,7 +179,7 @@ function digest(pcm: Float32Array) {
 	return digestBytes(new Uint8Array(packet.buffer));
 }
 
-async function readPcm(store: ReturnType<typeof createSoundscaperEphemeralProjectStore>, storageKey: string): Promise<number[]> {
+async function readPcm(store: ReturnType<typeof createSoundscaperEphemeralProjectStore>, storageKey: string) {
 	const pcm: number[] = [];
 	for await (const chunk of store.readSourceChunks(storageKey)) pcm.push(...chunk.channels[0]);
 	return pcm;

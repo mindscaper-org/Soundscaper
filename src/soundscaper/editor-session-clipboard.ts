@@ -154,7 +154,7 @@ function prepareValidatedTrackDuplicateCarrier(
 }
 
 function hasTrackEffectConflict(project: SoundscaperClipboardProject, sourceTrack: SoundscaperProject['tracks'][number],
-	currentEffectIds: readonly string[], mappings: ControllerTrackDuplicateRequest['effectIds']): boolean {
+	currentEffectIds: readonly string[], mappings: ControllerTrackDuplicateRequest['effectIds']) {
 	const cached = validatedClipboardProjects.get(project)
 	// A second request against the same immutable project can share a complete index.
 	if (cached?.trackEffectIds === null) {
@@ -221,7 +221,7 @@ function plainExactRecord<const Field extends string>(
 	value: unknown,
 	fields: readonly Field[],
 	name: string,
-): Record<Field, unknown> {
+) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record.`)
 	}

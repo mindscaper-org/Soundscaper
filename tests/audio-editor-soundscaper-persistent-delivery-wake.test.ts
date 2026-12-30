@@ -9,7 +9,7 @@ test('a wake during an old queue snapshot asks for a fresh snapshot', () => chec
 test('project invalidation discards pending wakes tied to the old project', () => checkWakeDuringSnapshot(true));
 test('a wake during a failed queue read still scans the latest queue', () => checkWakeDuringSnapshot(false, true));
 
-async function checkWakeDuringSnapshot(invalidate: boolean, failSnapshot = false): Promise<void> {
+async function checkWakeDuringSnapshot(invalidate: boolean, failSnapshot = false) {
 	let signalListing!: () => void;
 	let releaseSnapshot!: () => void;
 	const listing = new Promise<void>(resolve => { signalListing = resolve; });

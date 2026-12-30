@@ -153,7 +153,7 @@ function WorkflowHarness(input: Readonly<{
 	controller: SoundscaperWorkflowControllerPort;
 	openSurface(surface: string): void;
 	capture(runtime: ReturnType<typeof useSoundscaperWorkflowWorkspace>): void;
-}>): null {
+}>) {
 	input.capture(useSoundscaperWorkflowWorkspace({
 		...input,
 		selectedTrackId: 'track-a',

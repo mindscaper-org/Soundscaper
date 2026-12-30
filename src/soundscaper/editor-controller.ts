@@ -319,7 +319,7 @@ async function disposeControllerBindings(
 	automation: Readonly<SoundscaperAutomationControllerBinding>,
 	freeze: Readonly<SoundscaperAudioFreezeActionBinding>,
 	persistentDelivery: ReturnType<typeof createSoundscaperPersistentDeliveryControllerComposition>,
-): Promise<void> {
+) {
 	const failures: unknown[] = [];
 	try { automation.dispose(); } catch (error) { failures.push(error); }
 	const freezeCleanup = Promise.resolve().then(() => freeze.dispose()).then(
@@ -385,7 +385,7 @@ function persistentDeliveryBridge(
 		? bridge as SoundscaperPersistentDeliveryControllerRuntime['bridge'] : null;
 }
 
-function actionRecord(value: unknown, name: string): Record<string, unknown> {
+function actionRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be an object.`);
 	}

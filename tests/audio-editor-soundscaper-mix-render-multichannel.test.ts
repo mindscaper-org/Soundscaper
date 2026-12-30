@@ -311,7 +311,7 @@ function assertMixOutput(
 	actual: readonly Float32Array[] | null,
 	input: readonly Float32Array[],
 	outputChannelCount: number,
-): void {
+) {
 	assert.ok(actual);
 	assert.equal(actual.length, outputChannelCount);
 	if (outputChannelCount === CHANNEL_COUNT) {

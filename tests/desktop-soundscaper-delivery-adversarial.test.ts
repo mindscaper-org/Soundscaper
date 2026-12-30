@@ -236,7 +236,7 @@ function admission(...values: ReturnType<typeof descriptionFor>[]) {
 	});
 }
 
-function nested(depth: number): Readonly<Record<string, unknown>> {
+function nested(depth: number) {
 	let value: Readonly<Record<string, unknown>> = Object.freeze({ end: true });
 	for (let index = 0; index < depth; index += 1) value = Object.freeze({ child: value });
 	return value;

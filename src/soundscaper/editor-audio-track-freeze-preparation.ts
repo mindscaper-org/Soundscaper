@@ -21,7 +21,7 @@ export function createSoundscaperFreezePreparations() {
 	let disposed = false;
 	return { run, dispose };
 
-	async function run(projectId: string, signal: AbortSignal | undefined, verify: (scope: AbortSignal) => Promise<boolean>): Promise<boolean> {
+	async function run(projectId: string, signal: AbortSignal | undefined, verify: (scope: AbortSignal) => Promise<boolean>) {
 		signal?.throwIfAborted();
 		if (disposed) return false;
 		const preparation = new AbortController();

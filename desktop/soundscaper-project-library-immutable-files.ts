@@ -192,11 +192,11 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 		}
 	}
 
-	#forget(path: string, snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>): void {
+	#forget(path: string, snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>) {
 		if (this.#snapshots.get(path) === snapshot) this.#snapshots.delete(path);
 	}
 
-	#remember(path: string, snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>): void {
+	#remember(path: string, snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>) {
 		this.#snapshots.delete(path);
 		this.#snapshots.set(path, snapshot);
 		while (this.#snapshots.size > MAXIMUM_VERIFIED_RANGE_FILES) {
@@ -395,7 +395,7 @@ function rethrowImmutableReadFailure(error: unknown, path: string, signal: Abort
 }
 
 async function openRegular(
-	path: string, signal?: AbortSignal, inspected?: Stats, access: number = fileConstants.O_RDONLY,
+	path: string, signal?: AbortSignal, inspected?: Stats, access = fileConstants.O_RDONLY,
 ) {
 	return retrySoundscaperProjectReadOpen(async () => {
 		const entry = inspected ?? await lstat(path);

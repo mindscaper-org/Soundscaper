@@ -329,7 +329,7 @@ async function prepareVoiceFreeze() {
 	return { store, playback, liveSourceSha256 };
 }
 
-function projectFixture(contentSha256: string): SoundscaperProject {
+function projectFixture(contentSha256: string) {
 	const source = createAudioSource({
 		id: 'voice-source', storageKey: 'pcm:voice', contentSha256,
 		frameCount: 8, channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000,
@@ -396,7 +396,7 @@ function projectedTrack(project: object) {
 	return (project as { tracks: Record<string, unknown>[] }).tracks.find(({ id }) => id === 'voice')!;
 }
 
-function projectedClip(project: object): Record<string, unknown> {
+function projectedClip(project: object) {
 	const target = projectedTrack(project);
 	return (project as { clips: Record<string, unknown>[] }).clips
 		.find(({ id }) => id === (target.clipIds as string[])[0])!;
@@ -421,7 +421,7 @@ class MemoryFreezeStore {
 		this.#sources.set(id, this.#stored(id, channels, `seed-${++this.#token}`, {}));
 	}
 
-	has(id: string): boolean { return this.#sources.has(id); }
+	has(id: string) { return this.#sources.has(id); }
 	failNextDiscard(error: Error): void { this.#discardFailure = error; }
 	deferNextMetadata(): Readonly<{ started: Promise<void>; resolve(): void }> {
 		const started = deferred();

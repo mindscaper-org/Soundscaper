@@ -66,7 +66,7 @@ for (const damage of ['unrelated-metadata', 'conflicting-body'] as const) {
 		let partialFreezeClones = 0;
 		const expectedCount = damage === 'conflicting-body' ? TRACKS - 1 : TRACKS;
 		const clone = structuredClone;
-		globalThis.structuredClone = function <Value>(value: Value, options?: StructuredSerializeOptions): Value {
+		globalThis.structuredClone = function <Value>(value: Value, options?: StructuredSerializeOptions) {
 			const draft = value as { tracks?: { audioFreeze?: unknown }[] } | null;
 			if (draft?.tracks?.length === TRACKS) {
 				const present = draft.tracks.filter(track => Object.hasOwn(track, 'audioFreeze')).length;

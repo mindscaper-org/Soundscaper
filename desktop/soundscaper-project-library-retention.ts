@@ -199,7 +199,7 @@ function reportReclamationError(error: unknown) {
 async function inspectReclamationFile(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
 	path: string,
-): Promise<BigIntStats | null> {
+) {
 	const root = resolve(paths.libraryRoot);
 	const parts = relative(root, path).split(sep);
 	let parent = root;
@@ -432,7 +432,7 @@ function discardReintroducedPaths(database: DatabaseSync) {
 function reclamationPath(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
 	row: ReclamationRow,
-): string {
+) {
 	const prefix = row.role === 'project' ? 'projects/' : 'media/';
 	if (!row.relativeFile.startsWith(prefix)) {
 		throw new Error('Soundscaper desktop baseline reclamation role and path disagree');
@@ -450,7 +450,7 @@ function revisionKey(projectId: string, revision: number) {
 	return `${projectId}\0${revision}`;
 }
 
-function transaction<Result>(database: DatabaseSync, operation: () => Result): Result {
+function transaction<Result>(database: DatabaseSync, operation: () => Result) {
 	if (database.isTransaction) throw new Error('Soundscaper desktop baseline reclamation cannot nest a transaction');
 	return withProjectLibraryImmediateTransaction(database, operation);
 }

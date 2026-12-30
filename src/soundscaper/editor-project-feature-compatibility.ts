@@ -37,7 +37,7 @@ Readonly<SoundscaperProjectFeatureCompatibilityService> {
 	let emptyReport: ProjectFeatureRequirementsReport | undefined
 	return Object.freeze({ evaluate })
 
-	function evaluate(project: unknown): ProjectFeatureRequirementsReport | null {
+	function evaluate(project: unknown) {
 		if (!isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return null
 		validateSoundscaperProject(project)
 		const exact = project as SoundscaperProject

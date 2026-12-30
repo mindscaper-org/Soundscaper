@@ -104,7 +104,7 @@ test('ordinary desktop delivery claims the authenticated persistent plan without
 	}
 });
 
-async function request(port: MessagePort, sequence: number, operation: string, payload: unknown): Promise<unknown> {
+async function request(port: MessagePort, sequence: number, operation: string, payload: unknown) {
 	port.postMessage({ protocolVersion: 1, type: 'request', sequence, operation, payload });
 	const response = await receive(port);
 	assert.equal(response.type, 'response');

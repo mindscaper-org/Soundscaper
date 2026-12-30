@@ -168,7 +168,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 		catch (error) { releaseDirectory(); throw error; }
 	}
 
-	static async #openLibrary(options: Readonly<StartOptions>, releaseDirectory: () => void): Promise<SoundscaperDesktopProjectLibraryMain> {
+	static async #openLibrary(options: Readonly<StartOptions>, releaseDirectory: () => void) {
 		const leaseTtlMs = options.testControl?.leaseTtlMs ?? LEASE_TTL_MS;
 		const renewIntervalMs = options.testControl?.renewIntervalMs ?? RENEW_INTERVAL_MS;
 		const paths = createSoundscaperDesktopProjectLibraryPaths(options.appDataPath);
@@ -345,7 +345,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 		throwFailures(failures);
 	}
 
-	#assertWritable(): void {
+	#assertWritable() {
 		if (this.#closed) throw new Error('Soundscaper desktop baseline main is closed.');
 		if (this.#fenced !== null) throw new Error('Soundscaper desktop baseline main lost its writer lease.');
 	}
@@ -382,7 +382,7 @@ async function recoverPending(
 	catalog: SoundscaperDesktopProjectLibraryCatalog,
 	host: SoundscaperDesktopProjectLibraryPublicationHost,
 	lease: SoundscaperDesktopProjectLibraryLease,
-): Promise<Readonly<SoundscaperDesktopProjectLibraryRecovery>> {
+) {
 	const metadataPending = Boolean(database.prepare(`
 		SELECT 1 AS pending FROM metadata_journal
 		WHERE state IN ('prepared', 'committed') LIMIT 1

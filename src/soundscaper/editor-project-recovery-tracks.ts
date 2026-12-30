@@ -298,7 +298,7 @@ function trackWithoutRelationships(track: DataRecord): DataRecord {
 	return candidate;
 }
 
-function trackSequenceOwners(raw: unknown, admitted: ReadonlySet<string>, tracks: readonly (DataRecord | null)[]): Map<unknown, string> {
+function trackSequenceOwners(raw: unknown, admitted: ReadonlySet<string>, tracks: readonly (DataRecord | null)[]) {
 	const owners = new Map<unknown, string>();
 	const hierarchies: { id: string; nodes: unknown }[] = [];
 	for (const value of values(raw)) {

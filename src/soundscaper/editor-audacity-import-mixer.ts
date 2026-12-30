@@ -66,7 +66,7 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 }
 
 function applyImportedBusRoutes(mixer: MixerGraphV21, routes: readonly DawprojectImportNodeRoute[],
-	masterChannels: number): MixerGraphV21 {
+	masterChannels: number) {
 	const groups = new Map(mixer.groups.map(strip => [strip.id, strip] as const));
 	const sends = new Map(mixer.sends.map(strip => [strip.id, strip] as const));
 	const assignments = new Map<string, number[]>();
@@ -109,7 +109,7 @@ function applyImportedBusRoutes(mixer: MixerGraphV21, routes: readonly Dawprojec
 type TrackSendTap = DawprojectImportRoutingContext['sendTaps'][number];
 type IndexedTrackSendTap = TrackSendTap & Readonly<{ index: number }>;
 
-function applyImportedTrackSendTaps(mixer: MixerGraphV21, taps: readonly TrackSendTap[]): MixerGraphV21 {
+function applyImportedTrackSendTaps(mixer: MixerGraphV21, taps: readonly TrackSendTap[]) {
 	const byTrack = new Map<string, Map<string, IndexedTrackSendTap[]>>();
 	for (const [index, tap] of taps.entries()) {
 		const byDestination = byTrack.get(tap.trackId) ?? new Map<string, IndexedTrackSendTap[]>();

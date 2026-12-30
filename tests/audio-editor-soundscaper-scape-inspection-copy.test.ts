@@ -31,7 +31,7 @@ void test('fresh and unchanged Scape opens inspect decoded documents without cop
 
 	const clone = structuredClone;
 	let admissionCopyBytes = 0;
-	const observed = context.mock.method(globalThis, 'structuredClone', <T>(value: T, options?: StructuredSerializeOptions): T => {
+	const observed = context.mock.method(globalThis, 'structuredClone', <T>(value: T, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === project.id
 			&& 'opaqueExtensions' in value && value.opaqueExtensions && typeof value.opaqueExtensions === 'object'
 			&& 'media' in value.opaqueExtensions && value.opaqueExtensions.media instanceof Uint8Array

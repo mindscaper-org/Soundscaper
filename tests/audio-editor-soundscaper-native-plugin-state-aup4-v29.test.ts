@@ -272,7 +272,7 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 	const persisted = new Map<string, Uint8Array>()
 	const nativePayloadCopies: number[] = []
 	const copy = globalThis.structuredClone
-	const clone = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const clone = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		const payloadBytes = nativeAup4CarrierBytes(value, imported.id)
 		if (payloadBytes) nativePayloadCopies.push(payloadBytes)
 		return copy(value, options)
@@ -369,7 +369,7 @@ void test('ordinary AUP4 Open normalizes its already detached carrier without co
 	const imported = importSoundscaperAudacityProject(decoded.project)
 	let carrierCopies = 0
 	const copy = globalThis.structuredClone
-	const clone = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const clone = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === imported.id
 			&& 'opaqueExtensions' in value && 'tracks' in value) carrierCopies++
 		return copy(value, options)

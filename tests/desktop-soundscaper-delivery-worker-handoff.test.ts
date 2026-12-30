@@ -81,7 +81,7 @@ function receive(port: MessagePort): Promise<Record<string, unknown>> {
 	return new Promise(resolve => { port.once('message', value => { resolve(value as Record<string, unknown>); }); });
 }
 
-async function request(port: MessagePort, sequence: number, operation: string, payload: unknown): Promise<unknown> {
+async function request(port: MessagePort, sequence: number, operation: string, payload: unknown) {
 	const response = receive(port);
 	port.postMessage({ protocolVersion: 1, type: 'request', sequence, operation, payload });
 	const received = await response;

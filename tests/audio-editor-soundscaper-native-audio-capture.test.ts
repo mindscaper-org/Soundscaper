@@ -343,8 +343,8 @@ function audioNode(name: string, events: unknown[]) {
 	};
 }
 
-function captureStream(): MediaStream {
-	const create = (): MediaStream => {
+function captureStream() {
+	const create = () => {
 		const track = { readyState: 'live', stop() { this.readyState = 'ended'; }, getSettings: () => ({ channelCount: 2 }) };
 		return {
 			clone: create,

@@ -130,7 +130,7 @@ export class SoundscaperDesktopWitnessLedger {
 
 	clear(): void { this.#witnesses.clear(); }
 
-	#rebase(from: number, to: number, excludedProjectId: string): void {
+	#rebase(from: number, to: number, excludedProjectId: string) {
 		if (to !== from + 1) {
 			this.#witnesses.clear();
 			return;

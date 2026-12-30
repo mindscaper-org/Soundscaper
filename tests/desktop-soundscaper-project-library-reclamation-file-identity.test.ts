@@ -105,7 +105,7 @@ test('native startup reclamation preserves files replaced or restored after its 
 	} finally { await restarted.close(); }
 });
 
-async function matchesFile(path: string, document: string): Promise<boolean> {
+async function matchesFile(path: string, document: string) {
 	try { return await readFile(path, 'utf8') === document; }
 	catch (error) {
 		if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;

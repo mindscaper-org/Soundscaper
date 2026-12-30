@@ -115,7 +115,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	return edits ? { ...graph, edges: [...edits.values()] } : graph;
 }
 
-function nextDetectorEdgeId(edges: ReadonlyMap<string, MixerEdgeV21>, effectId: string, key: string): string {
+function nextDetectorEdgeId(edges: ReadonlyMap<string, MixerEdgeV21>, effectId: string, key: string) {
 	let id = `${DETECTOR_EDGE_PREFIX}${effectId}`;
 	while (id.length <= MAXIMUM_MIXER_EDGE_ID_LENGTH) {
 		if (!edges.has(id)) return id;

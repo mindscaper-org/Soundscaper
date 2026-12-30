@@ -229,7 +229,7 @@ function assertStoredBodyGeometry(source: DesktopFreezeSource, body: Readonly<So
 }
 
 /** IndexedDB PCM chunks are immutable under their committed writer generation. */
-function indexedFreezeGeneration(value: unknown): string | null {
+function indexedFreezeGeneration(value: unknown) {
 	if (!isNonArrayObject(value)) return null
 	const metadata = value as Readonly<Record<string, unknown>>
 	if (metadata.storage !== 'indexeddb-chunks' || metadata.baseSourceId != null || metadata.path != null
@@ -315,7 +315,7 @@ async function acquireBody(
 	store: Pick<SoundscaperDesktopFreezeStore, 'beginSourceWrite'>,
 	assertCurrent: () => void,
 	signal?: AbortSignal,
-): Promise<StorageRecord> {
+) {
 	const writer = await store.beginSourceWrite(body.storageKey, {
 		name: source.name,
 		mimeType: source.mimeType,
@@ -398,7 +398,7 @@ function bodyEntry(
 	})
 }
 
-function record(value: unknown, name: string): Readonly<Record<string, unknown>> {
+function record(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} metadata is invalid.`)
 	}

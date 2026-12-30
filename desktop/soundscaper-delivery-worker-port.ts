@@ -177,7 +177,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		}
 	}
 
-	async function dispatch(session: Session, value: unknown): Promise<void> {
+	async function dispatch(session: Session, value: unknown) {
 		if (session.closed) return;
 		const message = exactRecord(
 			value, ['protocolVersion', 'type', 'sequence', 'operation', 'payload'], 'worker message',
@@ -293,7 +293,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		await closeSession(session);
 	}
 
-	async function closeSession(session: Session, refusal?: 'claim-refused'): Promise<void> {
+	async function closeSession(session: Session, refusal?: 'claim-refused') {
 		if (session.closing) return session.closing;
 		session.closed = true;
 		const activeOperation = session.activeOperation;
@@ -382,14 +382,14 @@ const OPERATIONS = [
 ] as const;
 type Operation = typeof OPERATIONS[number];
 
-function operationName(value: unknown): Operation {
+function operationName(value: unknown) {
 	if (typeof value !== 'string' || !(OPERATIONS as readonly string[]).includes(value)) {
 		throw new TypeError('Persistent delivery worker operation is invalid.');
 	}
 	return value as Operation;
 }
 
-function portsFrom(event: unknown): MainPort[] {
+function portsFrom(event: unknown) {
 	const ports = event && typeof event === 'object'
 		? (event as Readonly<{ ports?: unknown }>).ports : null;
 	if (!Array.isArray(ports)) return [];

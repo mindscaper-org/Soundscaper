@@ -22,7 +22,7 @@ test('inherited commands clone their mutation draft without cloning the untouche
 		const prior = structuredClone(project);
 		const clone = globalThis.structuredClone;
 		let inputClones = 0;
-		globalThis.structuredClone = <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		globalThis.structuredClone = <Value>(value: Value, options?: StructuredSerializeOptions) => {
 			if (value === project) inputClones++;
 			return clone(value, options);
 		};

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
-import { constants as fileConstants, type Stats } from 'node:fs';
+import { constants as fileConstants } from 'node:fs';
 import {
 	copyFile,
 	link,
@@ -101,7 +101,7 @@ export async function stageSoundscaperDesktopProjectLibraryPublication(
 	await ensureScopedRoots(paths);
 	const stages: SoundscaperDesktopProjectLibraryPublicationStage[] = [];
 	const ownedStages: SoundscaperDesktopProjectLibraryPublicationStage[] = [];
-	const openStage = async (stage: SoundscaperDesktopProjectLibraryPublicationStage): Promise<FileHandle> => {
+	const openStage = async (stage: SoundscaperDesktopProjectLibraryPublicationStage) => {
 		const handle = await createStageHandle(paths.libraryRoot, stage.stageRelativeFile);
 		ownedStages.push(stage);
 		return handle;
@@ -271,7 +271,7 @@ async function writeStreamStage(
 	stage: SoundscaperDesktopProjectLibraryPublicationStage,
 	chunks: AsyncIterable<SoundscaperDesktopPublicationChunk>,
 	signal?: AbortSignal,
-): Promise<void> {
+) {
 	const hash = createHash('sha256');
 	let offset = 0;
 	try {
@@ -316,7 +316,7 @@ async function ensureRealDirectory(path: string) {
 	}
 }
 
-async function createStageHandle(libraryRoot: string, relativeFile: string): Promise<FileHandle> {
+async function createStageHandle(libraryRoot: string, relativeFile: string) {
 	const path = scopedSoundscaperProjectLibraryPath(libraryRoot, relativeFile);
 	await ensureRealDirectory(dirname(path));
 	return open(path, fileConstants.O_CREAT | fileConstants.O_EXCL | fileConstants.O_WRONLY
@@ -339,7 +339,7 @@ async function writeExactly(
 	}
 }
 
-async function statIfPresent(path: string): Promise<Stats | null> {
+async function statIfPresent(path: string) {
 	try { return await lstat(path); }
 	catch (error) { if (errorCode(error) === 'ENOENT') return null; throw error; }
 }

@@ -163,13 +163,13 @@ export class BinaryReader {
 		return this.#bytes.subarray(start, this.#offset);
 	}
 
-	#advanceBlob(maximum: number): number {
+	#advanceBlob(maximum: number) {
 		const length = this.unsigned32();
 		if (length > maximum) throw new Error('The peer returned an oversized blob.');
 		return this.#advance(length);
 	}
 
-	#advance(length: number): number {
+	#advance(length: number) {
 		if (length > this.#bytes.byteLength - this.#offset) throw new Error('The peer response ended early.');
 		const start = this.#offset;
 		this.#offset += length;

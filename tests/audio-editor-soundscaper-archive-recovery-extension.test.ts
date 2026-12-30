@@ -73,7 +73,7 @@ for (const state of ['discarded snapshot only', 'live project'] as const) {
 	});
 }
 
-async function damageArchive(input: Blob, omit: string, corrupt: string): Promise<Blob> {
+async function damageArchive(input: Blob, omit: string, corrupt: string) {
 	const reader = new ZipReader(new BlobReader(input));
 	const writer = new ZipWriter(new BlobWriter(), { level: 0 });
 	try {

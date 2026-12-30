@@ -202,7 +202,7 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>, trac
 	}
 }
 
-function assertNoDocumentMediaBody(value: unknown, name: string): void {
+function assertNoDocumentMediaBody(value: unknown, name: string) {
 	const forbidden = new Set([
 		'audioBuffer', 'base64', 'blob', 'bytes', 'channelData', 'chunks', 'data', 'payload', 'pcm',
 	])
@@ -306,7 +306,7 @@ function recordArray(value: unknown, name: string): readonly Readonly<Record<str
 	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`))
 }
 
-function dataRecord(value: unknown, name: string): Record<string, unknown> {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object`)
 	return value as Record<string, unknown>
 }

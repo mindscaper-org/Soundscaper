@@ -74,7 +74,7 @@ function reconcileFreezeRequirements(
 	label: string,
 	loadExpected: typeof expectedFreezeRequirements,
 	context?: ManifestContext,
-): ProjectFeatureRequirementsManifest {
+) {
 	const project = dataRecord(projectValue, label);
 	const manifest = dataRecord(manifestValue, 'project.featureRequirements');
 	if (manifest.schemaVersion !== 2 || !Array.isArray(manifest.requirements)) {
@@ -358,7 +358,7 @@ function dataArray(value: unknown, name: string): readonly DataRecord[] {
 	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
-function dataRecord(value: unknown, name: string): DataRecord {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be an object.`);
 	}

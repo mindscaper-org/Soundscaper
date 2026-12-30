@@ -245,7 +245,7 @@ function addConnection(paths: Map<string, string[]>, from: string, to: string) {
 	else paths.set(from, [to]);
 }
 
-function visitRoutes(start: readonly string[], paths: ReadonlyMap<string, readonly string[]>, seen = new Set<string>()): Set<string> {
+function visitRoutes(start: readonly string[], paths: ReadonlyMap<string, readonly string[]>, seen = new Set<string>()) {
 	const pending = [...start];
 	while (pending.length) {
 		const key = pending.pop()!;

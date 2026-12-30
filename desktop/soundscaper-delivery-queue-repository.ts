@@ -498,7 +498,7 @@ export class SoundscaperDeliveryQueueRepository {
 		state: SoundscaperDeliveryPersistedState,
 		failureCode: string | null,
 		clearStaging: boolean,
-	): void {
+	) {
 		this.#database.prepare(`
 			UPDATE delivery_queue SET state = ?, last_failure_code = ?, claim_id = NULL,
 				progress = NULL, ${clearStaging ? 'staging_name = NULL, staging_volume_identity = NULL, staging_file_identity = NULL, staging_recovery_token = NULL, final_name = NULL, staged_byte_length = NULL, staged_sha256 = NULL,' : ''}
@@ -510,7 +510,7 @@ export class SoundscaperDeliveryQueueRepository {
 		type: string,
 		jobId: string | null,
 		state: SoundscaperDeliveryPersistedState | null,
-	): void {
+	) {
 		const writes = this.#eventWrites ??= {
 			advance: this.#database.prepare(`
 				UPDATE delivery_queue_state SET event_sequence = event_sequence + 1 WHERE singleton = 1
@@ -532,7 +532,7 @@ export class SoundscaperDeliveryQueueRepository {
 		outcome: 'completed' | 'failed',
 		failureCode: string | null,
 		reportJson: string,
-	): void {
+	) {
 		const row = this.#database.prepare('SELECT attempt FROM delivery_queue WHERE job_id = ?')
 			.get(jobId) as Readonly<{ attempt: number }> | undefined;
 		if (!row || !Number.isSafeInteger(row.attempt) || row.attempt < 1) {

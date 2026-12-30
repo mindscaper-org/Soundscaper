@@ -88,7 +88,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 
 	const projectCopies: number[] = [];
 	const copyProject = globalThis.structuredClone;
-	const observeSave = async <Result>(save: () => PromiseLike<Result>): Promise<Result> => {
+	const observeSave = async <Result>(save: () => PromiseLike<Result>) => {
 		let copies = 0;
 		const observed = context.mock.method(globalThis, 'structuredClone', function trackProjectCopies<Value>(
 			value: Value, options?: Parameters<typeof copyProject>[1],

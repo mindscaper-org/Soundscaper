@@ -163,7 +163,7 @@ function fallbackFreeDelivery(project: Readonly<Record<string, unknown>>) {
 	});
 }
 
-function installWebCodecsGlobals(): () => void {
+function installWebCodecsGlobals() {
 	const restoreVideoEncoder = captureTestProperty(globalThis, 'VideoEncoder');
 	const restoreVideoFrame = captureTestProperty(globalThis, 'VideoFrame');
 	Object.defineProperty(globalThis, 'VideoEncoder', {

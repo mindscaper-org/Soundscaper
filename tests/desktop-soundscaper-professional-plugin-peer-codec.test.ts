@@ -13,7 +13,7 @@ import {
 
 function nativeDescription(format: string, vendor: string, version: string, classification: number, {
 	stableId = 'test.effect', inputs = 2, outputs = 2,
-} = {}): BinaryReader {
+} = {}) {
 	const fields = [format, stableId, 'Test effect', vendor, version].map(value => {
 		const bytes = Buffer.from(value);
 		const length = Buffer.alloc(4);

@@ -154,7 +154,7 @@ export async function soundscaperRecoveryVideoAvailable(
 ): Promise<boolean> {
 	const load = store.loadMediaAsset;
 	if (!load) throw new Error('Video recovery media reads are unavailable.');
-	const loadMediaAsset = async (key: string): Promise<unknown> => {
+	const loadMediaAsset = async (key: string) => {
 		try { return await load.call(store, key); }
 		catch (error) {
 			if (isMissingMediaAssetError(error)) return null;
@@ -245,7 +245,7 @@ function recoverableReportedCodecs(source: DataRecord): RecoveryReportedCodecs |
 
 async function verifyRecoveryTiming(timing: DataRecord, missingSummary: boolean, load: (key: string) => Promise<unknown>,
 	references?: Map<string, Readonly<VideoTimingAssetReference>>,
-): Promise<Readonly<VideoTimingAssetReference> | null> {
+) {
 	const { storageKey, sha256 } = timing;
 	if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(sha256)
 		|| storageKey !== `video-timing-sha256:${sha256}` || timing.encoding !== VIDEO_TIMING_ASSET_ENCODING) return null;
@@ -280,7 +280,7 @@ async function verifyRecoveryTiming(timing: DataRecord, missingSummary: boolean,
 	return reference;
 }
 
-function completeTimingReference(timing: DataRecord, summary: TimingSummary): Readonly<VideoTimingAssetReference> | null {
+function completeTimingReference(timing: DataRecord, summary: TimingSummary) {
 	const repaired = { ...timing };
 	for (const field of TIMING_SUMMARY_FIELDS) {
 		if (!Object.hasOwn(timing, field)) repaired[field] = summary[field];

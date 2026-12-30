@@ -178,7 +178,7 @@ async function encodeDetached(request: ProductVideoExportStrategyEncodeRequest, 
 function ownedPlan(
 	request: ProductVideoExportStrategyEncodeRequest,
 	authorities: WeakMap<object, PlanAuthority>,
-): VideoKeyframeExportPlanV7 {
+) {
 	const plan = request.plan;
 	const authority = authorities.get(plan);
 	if (!authority || authority.canonicalProject !== request.canonicalProject
@@ -192,7 +192,7 @@ function ownedPlan(
 
 function assertFallbackFreeDelivery(
 	delivery: ProductVideoExportProjectRequest['delivery'],
-): Readonly<Record<string, unknown>> {
+) {
 	// What this refuses is a rendered compatibility fallback, which the two metadata
 	// records state on their own. The required source roots do not: a fresh track
 	// freeze publishes the derived source its substitution renders from as a root
@@ -254,7 +254,7 @@ function ownDesktopFlag(value: unknown) {
 	return Boolean(isEnumerableDataPropertyDescriptor(descriptor) && descriptor.value === true);
 }
 
-function freezeExportProject(value: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+function freezeExportProject(value: Readonly<Record<string, unknown>>) {
 	const stack: object[] = [value]; const seen = new WeakSet<object>(); const order: object[] = [];
 	while (stack.length > 0) {
 		const current = stack.pop()!;
@@ -275,7 +275,7 @@ function freezeExportProject(value: Readonly<Record<string, unknown>>): Readonly
 	return value;
 }
 
-function dataRecord(value: unknown, name: string): Readonly<Record<string, unknown>> {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be a record.`);
 	return value as Readonly<Record<string, unknown>>;
 }

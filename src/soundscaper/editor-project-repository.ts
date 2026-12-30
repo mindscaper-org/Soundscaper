@@ -197,7 +197,7 @@ export class SoundscaperProjectRepository implements ProjectRepositoryPort {
 		return cloneSoundscaperProject(project)
 	}
 
-	#custody(project: ProjectDocument | unknown): ProjectDocument {
+	#custody(project: ProjectDocument | unknown) {
 		return loadSoundscaperProject(project).project as ProjectDocument
 	}
 

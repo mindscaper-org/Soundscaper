@@ -170,7 +170,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 	});
 }
 
-async function corruptAssetBody(archive: Blob, target: string, offset: number): Promise<Blob> {
+async function corruptAssetBody(archive: Blob, target: string, offset: number) {
 	const reader = new ZipReader(new BlobReader(archive), { useWebWorkers: false });
 	const writer = new ZipWriter(new BlobWriter(), { zip64: true, useWebWorkers: false, level: 0 });
 	try {

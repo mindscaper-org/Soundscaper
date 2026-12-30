@@ -414,7 +414,7 @@ void test('native Save rolls back revision ownership when a later Freeze descrip
 	}
 });
 
-async function beginTitleEdit(fixture: Awaited<ReturnType<typeof publishedFixture>>): Promise<string> {
+async function beginTitleEdit(fixture: Awaited<ReturnType<typeof publishedFixture>>) {
 	const { source, session } = fixture;
 	const project = JSON.parse(source.document) as ReturnType<typeof createSoundscaperProject>;
 	const publicationId = '3'.repeat(48);

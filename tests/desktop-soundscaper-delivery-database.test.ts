@@ -388,7 +388,7 @@ test('a populated delivery database pages directly from its saved ordering', con
 	assert.doesNotMatch(plan, /TEMP B-TREE/u);
 });
 
-function open(): DatabaseSync {
+function open() {
 	const database = new DatabaseSync(':memory:');
 	initializeSoundscaperDeliveryDatabase(database);
 	return database;

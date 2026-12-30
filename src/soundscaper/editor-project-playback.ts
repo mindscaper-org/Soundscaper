@@ -99,7 +99,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 	}
 }
 
-function projectPlaybackChannelMaps<Project extends object>(mediaProject: Project, project: Project): Project {
+function projectPlaybackChannelMaps<Project extends object>(mediaProject: Project, project: Project) {
 	const mapped = projectSoundscaperMixerChannelMaps(project)
 	// The unchanged object still owns its folder lineage and inherited mute.
 	return mapped === mediaProject ? mediaProject : inheritTrackFolderMediaStateProjectionV12(mediaProject, mapped)

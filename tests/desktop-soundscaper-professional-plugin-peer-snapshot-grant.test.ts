@@ -228,7 +228,7 @@ const PARAMETERS = Array.from({ length: 96 }, (_, index) => ({
 	label: index % 2 === 0 ? '' : 'Δ dB', defaultValue: index / 128, minimumValue: 0, maximumValue: 1, flags: index % 16,
 }));
 
-function parameterFrame(parameters: readonly (typeof PARAMETERS)[number][]): string {
+function parameterFrame(parameters: readonly (typeof PARAMETERS)[number][]) {
 	const body = new BinaryWriter();
 	body.unsigned32(parameters.length);
 	for (const parameter of parameters) {

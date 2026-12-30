@@ -176,7 +176,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	readonly #ledger: SoundscaperDesktopWitnessLedger
 	readonly #catalog: SoundscaperDesktopRendererCatalog
 	readonly #mediaAdmission = new SoundscaperDesktopFreezeSizeAdmission()
-	#tail: Promise<void> = Promise.resolve()
+	#tail = Promise.resolve()
 
 	constructor(
 		profile: EditorProjectRuntimeProfile,
@@ -356,13 +356,13 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		}
 	}
 
-	async #readProject(projectId: string, options?: SoundscaperDesktopReadOptions): Promise<SoundscaperProject | null> {
+	async #readProject(projectId: string, options?: SoundscaperDesktopReadOptions) {
 		const project = await this.#catalog.readProject(projectId, options)
 		if (project === null) this.#mediaAdmission.forget(projectId)
 		return project
 	}
 
-	async #publish(request: NormalizedPublication, witness: SoundscaperDesktopWitness): Promise<SoundscaperProject> {
+	async #publish(request: NormalizedPublication, witness: SoundscaperDesktopWitness) {
 		await admitSoundscaperDesktopPublication(request)
 		throwIfScapeAborted(request.signal)
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
@@ -448,7 +448,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		descriptor: Readonly<SoundscaperDesktopBody>,
 		stream: ReturnType<typeof prepareSoundscaperDesktopFreezeUpload>['stream'],
 		signal?: AbortSignal,
-	): Promise<void> {
+	) {
 		await stream(
 			descriptor,
 			this.#store,
@@ -468,7 +468,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
 		signal: AbortSignal | undefined,
 		mediaOptions: FileSizeWarningOptions,
-	): Promise<SoundscaperProject> {
+	) {
 		throwIfScapeAborted(signal)
 		const currentValue = await this.#store.loadProject(
 			snapshot.bundle.project.projectId, signal ? { signal } : {},
@@ -508,7 +508,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		}
 	}
 
-	#exclusive<Result>(operation: () => Promise<Result>): Promise<Result> {
+	#exclusive<Result>(operation: () => Promise<Result>) {
 		const admitted = this.#tail.then(operation, operation)
 		this.#tail = admitted.then(() => undefined, () => undefined)
 		return admitted

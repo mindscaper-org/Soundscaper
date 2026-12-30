@@ -16,7 +16,7 @@ void test('saving unchanged native state on a reopened Freeze skips document clo
 	const clone = structuredClone;
 	let clonedDocuments = 0;
 	let serializedBytes = 0;
-	const cloned = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const cloned = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value === project && new Error().stack?.includes('at applyNativePluginStateCommand')) clonedDocuments += 1;
 		return clone(value, options);
 	});

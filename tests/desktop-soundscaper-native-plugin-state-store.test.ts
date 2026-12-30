@@ -384,7 +384,7 @@ test('pending and differently identified journal documents still pass through re
 	assert.equal(store.has(fixture.historical.bodyId), true)
 })
 
-function observeReclamationDocuments(context: test.TestContext): string[] {
+function observeReclamationDocuments(context: test.TestContext) {
 	const reads: string[] = []
 	const parse = JSON.parse
 	context.mock.method(JSON, 'parse', (document: string, reviver?: Parameters<typeof parse>[1]): unknown => {

@@ -78,7 +78,7 @@ function assertNoLegacyEnvelopeCommand(command: AudioEditorCommand) {
 	}
 }
 
-function dataRecord(value: unknown, name: string): Data {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object.`);
 	return value as Data;
 }

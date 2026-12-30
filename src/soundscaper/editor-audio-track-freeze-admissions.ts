@@ -21,7 +21,7 @@ export function createSoundscaperFreezeAdmissions() {
 		return byProject.get(projectId);
 	}
 
-	function admit(projectId: string, key: string, admission: FreezeAdmission): () => void {
+	function admit(projectId: string, key: string, admission: FreezeAdmission) {
 		let entries = byProject.get(projectId);
 		if (!entries) {
 			entries = new Map();

@@ -46,7 +46,7 @@ function commit(history: SoundscaperProjectHistory, name: string) {
 	);
 }
 
-function historyWith(names: readonly string[]): SoundscaperProjectHistory {
+function historyWith(names: readonly string[]) {
 	let history = createSoundscaperProjectHistory(createSoundscaperProject({
 		id: 'macro-full-stack-project',
 		title: 'Macro full stack',
@@ -170,12 +170,12 @@ test('an undo document with a mutable descendant is revalidated even when its ro
 	assert.throws(() => runtime.executeCommand(history, { type: 'project/rename', title: 'Second edit' }), /track/iu);
 });
 
-function freezeTree<Document extends object>(document: Document): Readonly<Document> {
+function freezeTree<Document extends object>(document: Document) {
 	for (const child of Object.values(document) as unknown[]) if (child && typeof child === 'object') freezeTree(child);
 	return Object.freeze(document);
 }
 
-function addMacroSteps(opened: SoundscaperProjectHistory): SoundscaperProjectHistory {
+function addMacroSteps(opened: SoundscaperProjectHistory) {
 	let current = opened;
 	for (let index = 0; index < LIMIT + 2; index += 1) current = commit(current, `macro-${index}`);
 	return current;

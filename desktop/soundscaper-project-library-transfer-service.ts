@@ -105,7 +105,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 		let activeReads = 0;
 		const snapshots = new Map<string, TransferSnapshot>();
 		const latestReads = new Map<string, BundleRead>();
-		const loadBundle = async (projectId: string, read: BundleRead): Promise<TransferBundle | null> => {
+		const loadBundle = async (projectId: string, read: BundleRead) => {
 			const { signal } = read;
 			try {
 				const value = await host.readProjectBundle(projectId, signal);
@@ -130,7 +130,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 			projectIdValue: string,
 			signal?: AbortSignal,
 			requested?: TransferIdentity,
-		): Promise<TransferBundle | null> => {
+		) => {
 			throwIfAborted(signal);
 			const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
 			const active = latestReads.get(projectId);
@@ -233,7 +233,7 @@ function sameSnapshot(
 		&& snapshot.projectSha256 === request.projectSha256;
 }
 
-function validateHost(value: unknown): SoundscaperDesktopProjectLibraryTransferHost {
+function validateHost(value: unknown) {
 	if (!value || typeof value !== 'object') {
 		throw new TypeError('Soundscaper desktop baseline transfer service requires a main-owned host');
 	}
@@ -247,7 +247,7 @@ function validateHost(value: unknown): SoundscaperDesktopProjectLibraryTransferH
 	return value as SoundscaperDesktopProjectLibraryTransferHost;
 }
 
-function findPrototypeDescriptor(value: object, key: string): PropertyDescriptor | undefined {
+function findPrototypeDescriptor(value: object, key: string) {
 	let prototype = Object.getPrototypeOf(value) as object | null;
 	while (prototype) {
 		const descriptor = Object.getOwnPropertyDescriptor(prototype, key);

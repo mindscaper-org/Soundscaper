@@ -140,7 +140,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 	lifecycle: SoundscaperDesktopProjectStoreLocal['linkedOriginalStoreService'],
 ): ProxyHandler<Store> {
 	const pendingDeleteCleanup = new Map<string, Promise<void> | null>();
-	function resumeDeleteCleanup(projectId: string): Promise<void> | undefined {
+	function resumeDeleteCleanup(projectId: string) {
 		const pending = pendingDeleteCleanup.get(projectId);
 		if (pending !== null) return pending;
 		const cleanup = lifecycle.deleteProject(projectId, async () => {
@@ -166,7 +166,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		reportDesktopProjectLocalCleanupError();
 		return true;
 	}
-	async function deleteProjectSnapshot(projectValue: unknown): Promise<boolean> {
+	async function deleteProjectSnapshot(projectValue: unknown) {
 		const project = soundscaperProjectClone(profile, projectValue);
 		const projectId = String(project.id);
 		try {

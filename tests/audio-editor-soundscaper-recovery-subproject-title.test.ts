@@ -40,7 +40,7 @@ for (const damage of ['unrelated-track', 'missing-title', 'long-title', 'invalid
 		let parent = createSoundscaperProject({ id: 'recovery-parent', sampleRate: 48_000, masterChannels: 1 });
 		let serial = 0;
 		const createId = (prefix: string) => `${prefix}-${++serial}`;
-		const loadProject = async (id: string): Promise<SubprojectDocument | null> => {
+		const loadProject = async (id: string) => {
 			const value: unknown = await store.loadProject(id);
 			return value && validateSoundscaperProject(value) ? value as SubprojectDocument : null;
 		};

@@ -45,7 +45,7 @@ export function registerSoundscaperDesktopProjectLibraryIpc(value: unknown):
 	const refused = new WeakSet<object>();
 	let disposed = false;
 
-	const owner = (event: unknown): object => {
+	const owner = (event: unknown) => {
 		if (disposed) throw new Error('Soundscaper desktop baseline IPC is disposed');
 		const result = ownerFor(event);
 		if (!result || (typeof result !== 'object' && typeof result !== 'function')) {
@@ -53,7 +53,7 @@ export function registerSoundscaperDesktopProjectLibraryIpc(value: unknown):
 		}
 		return result;
 	};
-	const connection = (event: unknown): Connection => {
+	const connection = (event: unknown) => {
 		const renderer = owner(event);
 		const admitted = connections.get(renderer);
 		if (!admitted) {

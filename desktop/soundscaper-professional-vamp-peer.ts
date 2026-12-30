@@ -199,7 +199,7 @@ export function createSoundscaperProfessionalVampPeer(options: Readonly<{
 		},
 		processAnalyzerPcm: async (
 			value: ProfessionalVampPeerInstance, chunk: Readonly<VampAnalyzerPcmChunk>,
-		): Promise<readonly Readonly<VampAnalyzerFeature>[]> => {
+		) => {
 			const instance = liveInstance(value);
 			if (instance.configuration === null || instance.cancelled || instance.finished) {
 				throw new Error('The exact Vamp analyzer is not processing.');
@@ -330,7 +330,7 @@ async function openSession(
 	return Object.freeze({ libraryPath: snapshot.path, request, close });
 }
 
-async function temporary<T>(session: VampPeerSession, operation: () => Promise<T>): Promise<T> {
+async function temporary<T>(session: VampPeerSession, operation: () => Promise<T>) {
 	let result: T | undefined;
 	let operationError: unknown = null;
 	try { result = await operation(); } catch (error) { operationError = error; }
@@ -352,7 +352,7 @@ function vampPeerChildCrash(message: string, cause?: unknown): Error & { readonl
 	});
 }
 
-function vampPeerAggregateError(errors: readonly unknown[], message: string): AggregateError {
+function vampPeerAggregateError(errors: readonly unknown[], message: string) {
 	const aggregate = new AggregateError(errors, message, { cause: errors[0] });
 	if (errors.some((error) => (
 		isObjectValue(error)
@@ -361,13 +361,13 @@ function vampPeerAggregateError(errors: readonly unknown[], message: string): Ag
 	return aggregate;
 }
 
-async function listVampLibraries(root: string, suffix: string): Promise<readonly string[]> {
+async function listVampLibraries(root: string, suffix: string) {
 	if (!['.so', '.dylib', '.dll'].includes(suffix)) throw new TypeError('Invalid Vamp library suffix.');
 	if (await realpath(root) !== root) throw new Error('A Vamp library root must remain canonical.');
 	return collectProfessionalCandidates(root, (path, metadata) => metadata.isFile() && path.endsWith(suffix));
 }
 
-function loaderArguments(value: readonly string[]): readonly string[] {
+function loaderArguments(value: readonly string[]) {
 	if (!professionalPeerLoaderArgumentsValid(value)) {
 		throw new TypeError('The professional Vamp peer loader arguments are invalid.');
 	}
@@ -381,7 +381,7 @@ function sampleRateValue(value: number) {
 	return value;
 }
 
-function liveInstance(value: ProfessionalVampPeerInstance): MutableVampPeerInstance {
+function liveInstance(value: ProfessionalVampPeerInstance) {
 	if (!value || typeof value !== 'object' || !instances.has(value)) {
 		throw new TypeError('A live exact Vamp peer instance is required.');
 	}

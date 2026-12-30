@@ -182,7 +182,7 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		options.service.retry(id(request.jobId, 'job'));
 		return true;
 	});
-	const removeHandlers = (channels: readonly string[]): unknown[] => {
+	const removeHandlers = (channels: readonly string[]) => {
 		const failures: unknown[] = [];
 		for (const channel of channels) {
 			try { options.removeHandler(channel); } catch (error) { failures.push(error); }
@@ -243,7 +243,7 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 	});
 }
 
-async function selectDirectory(options: SoundscaperDeliveryMainIpcOptions): Promise<string | null> {
+async function selectDirectory(options: SoundscaperDeliveryMainIpcOptions) {
 	const result = await options.dialog.showOpenDialog(options.windowFor(), {
 		title: 'Select delivery destination', properties: ['openDirectory', 'createDirectory'],
 	});
@@ -328,7 +328,7 @@ function savedAdmission(value: unknown, items: readonly Readonly<{ description: 
 	return Object.freeze({ projectIdentity, planFingerprints: Object.freeze(fingerprints), saved: true, clean: true, named: true });
 }
 
-function batch(value: unknown): Readonly<{ batchId: string; member: Readonly<Record<string, unknown>> }> | null {
+function batch(value: unknown) {
 	if (value === null) return null;
 	const row = record(value, ['batchId', 'member'], 'batch authority');
 	const member = validateSoundscaperPersistentDeliveryBatchMemberV1(row.member);
@@ -353,7 +353,7 @@ function optionalRecord(value: unknown, fields: readonly string[], label: string
 
 function record(
 	value: unknown, fields: readonly string[], label: string, optional = false,
-): Record<string, unknown> {
+) {
 	if (!isNonArrayObject(value)) throw new TypeError(`Persistent delivery ${label} must be a record.`);
 	const keys = Reflect.ownKeys(value);
 	if (keys.some((key) => typeof key !== 'string' || !fields.includes(key))
@@ -400,7 +400,7 @@ function nonNegative(value: unknown, label: string) {
 	return Number(value);
 }
 
-function assertPathless(value: unknown, label: string, seen = new Set<object>()): void {
+function assertPathless(value: unknown, label: string, seen = new Set<object>()) {
 	if (typeof value === 'string' && isPathValue(value)) {
 		throw new TypeError(`Persistent delivery ${label} must be pathless.`);
 	}

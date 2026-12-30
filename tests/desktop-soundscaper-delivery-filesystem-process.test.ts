@@ -443,7 +443,7 @@ class FakeHelper {
 		};
 	}
 
-	#respond(opcode: number, requestId: number, value: unknown): void {
+	#respond(opcode: number, requestId: number, value: unknown) {
 		const payload = Buffer.from(JSON.stringify(value));
 		const header = Buffer.alloc(16);
 		header.write('SDF1');
@@ -454,7 +454,7 @@ class FakeHelper {
 		this.output.write(Buffer.concat([header, payload]));
 	}
 
-	#exit(): void {
+	#exit() {
 		if (this.exited) return;
 		this.exited = true;
 		this.child.exitCode = 0;

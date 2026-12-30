@@ -276,7 +276,7 @@ function bodyContentKey(body: Readonly<SoundscaperDesktopProjectLibraryTransferB
 function exactProject(
 	metadata: Readonly<SoundscaperDesktopLibraryMetadata>,
 	projectId: string,
-): Readonly<SoundscaperDesktopLibraryProject> {
+) {
 	const project = findSoundscaperDesktopLibraryProject(metadata, projectId);
 	if (!project) throw new Error('Soundscaper desktop baseline current catalog project is unavailable');
 	return project;

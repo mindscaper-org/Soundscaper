@@ -41,7 +41,7 @@ export function createSoundscaperEphemeralProjectStore(): AudioEditorProjectStor
 	return createSelectedStore({ indexedDB: null, preferOpfs: false, memoryFallback: true, ephemeralMemory: true })
 }
 
-function createSelectedStore(options: AudioEditorProjectStoreOptions): AudioEditorProjectStore {
+function createSelectedStore(options: AudioEditorProjectStoreOptions) {
 	let authority: SoundscaperProjectStoreAuthority | null = null
 	const store = createProjectStore({
 		...options,

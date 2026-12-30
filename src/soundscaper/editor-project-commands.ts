@@ -128,7 +128,7 @@ function applyAdmittedSoundscaperProjectRename(
 	project: SoundscaperProject,
 	command: Extract<AudioEditorCommand, { type: 'project/rename' }>,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	const title = normalizeProjectCommandTitle(command.title);
 	if (title === project.title) return project;
 	const draft = structuredClone(project) as Record<string, unknown>;
@@ -159,7 +159,7 @@ function applyNativePluginStateCommand(
 	project: SoundscaperProject,
 	command: SoundscaperNativePluginStateMutationCommand,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	const mutation = nextNativePluginStateMutation(project.nativePluginStates, command);
 	if (JSON.stringify(project.nativePluginStates) === JSON.stringify(mutation.states)) return project;
 	const draft = structuredClone(project) as Record<string, unknown>;
@@ -229,7 +229,7 @@ function applyNativePluginBindingCommand(
 	project: SoundscaperProject,
 	command: SoundscaperNativePluginBindingCommand,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	const effect = normalizeNativePluginEffect(command.effect);
 	const state = nativePluginState(command.state);
 	assertNativePluginBinding(effect, state);
@@ -340,7 +340,7 @@ function applyMasteringSequenceCommand(
 	project: SoundscaperProject,
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	// The mastering handlers replace the sequence collection and leave its input records intact.
 	const draft = { ...project } as Record<string, unknown>;
 	applyMasteringSequenceTree(draft, command);
@@ -364,7 +364,7 @@ function applyInheritedCommand(
 	project: SoundscaperProject,
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	const inherited = applyPreparedSoundscaperProjectFoundationCommand(project, command, options);
 	if (inherited === project) return project;
 	// Edits that can share a draft leave every clip's source edges intact.
@@ -467,7 +467,7 @@ function applyAssistanceCommand(
 	project: SoundscaperProject,
 	command: AssistanceAssetUpsertCommandV1,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	const assistanceAssets = applyAssistanceAssetUpsertCommandV1(project.assistanceAssets, command);
 	if (command.commands.length > 0) {
 		const childCommand: AudioEditorCommand = command.commands.length === 1
@@ -499,7 +499,7 @@ function finalize(
 	draft: Record<string, unknown>,
 	project: SoundscaperProject,
 	options: SoundscaperProjectCommandOptions,
-): SoundscaperProject {
+) {
 	const revision = Number(project.revision) + 1;
 	if (!Number.isSafeInteger(revision)) {
 		throw new RangeError('Soundscaper project revision overflowed.');

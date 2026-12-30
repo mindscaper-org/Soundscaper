@@ -101,7 +101,7 @@ export class FramedPeer {
 		return this.#requestFinished.promise;
 	}
 
-	#fail(error: Error): void {
+	#fail(error: Error) {
 		if (this.#failed) return;
 		this.#failed = true;
 		this.#reader.fail(error);
@@ -112,7 +112,7 @@ export class FramedPeer {
 		return this.#closing ??= Promise.resolve().then(() => this.#close());
 	}
 
-	async #close(): Promise<void> {
+	async #close() {
 		this.#child.stdin.end();
 		// A failed request already signaled the helper. A spawned process still owns its handles until exit.
 		if (this.#failed && this.#child.pid === undefined) return;
@@ -160,7 +160,7 @@ export function startPeer(
 
 async function writeFrame(
 	child: ChildProcessWithoutNullStreams, opcode: number, requestId: number, payload: Uint8Array,
-): Promise<void> {
+) {
 	const snapshot = isSoundscaperDeliveryFilesystemSnapshot(payload);
 	const value = Buffer.allocUnsafe(HEADER_BYTES + (snapshot ? 0 : payload.byteLength));
 	MAGIC.copy(value, 0);

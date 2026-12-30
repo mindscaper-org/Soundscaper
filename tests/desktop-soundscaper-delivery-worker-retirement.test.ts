@@ -90,7 +90,7 @@ function register(service: SoundscaperDeliveryService, owner: object, jobId: str
 	return { registration, open };
 }
 
-async function claim(worker: ReturnType<typeof register>, channel: MessageChannel): Promise<string> {
+async function claim(worker: ReturnType<typeof register>, channel: MessageChannel) {
 	const response = receive(channel.port2);
 	worker.open(channel.port1);
 	const claimed = await response;
@@ -100,7 +100,7 @@ async function claim(worker: ReturnType<typeof register>, channel: MessageChanne
 	return claimId;
 }
 
-async function request(port: MessagePort, sequence: number, operation: string, payload: unknown): Promise<unknown> {
+async function request(port: MessagePort, sequence: number, operation: string, payload: unknown) {
 	const response = receive(port);
 	port.postMessage({ protocolVersion: 1, type: 'request', sequence, operation, payload });
 	const received = await response;

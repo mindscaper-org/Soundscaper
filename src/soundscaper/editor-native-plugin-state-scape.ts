@@ -213,7 +213,7 @@ function validateImportAssets(project: unknown, manifest: ScapeManifest): Native
 	return Object.freeze({ descriptors: Object.freeze(descriptors) })
 }
 
-async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImportRequest>): Promise<void> {
+async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImportRequest>) {
 	const validation = request.validation as NativeStateValidation
 	if (!validation?.descriptors || !Array.isArray(validation.descriptors)) {
 		throw new TypeError('Native plug-in state import validation is required.')
@@ -258,7 +258,7 @@ async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImp
 	}
 }
 
-function uniqueProjectBodies(project: unknown): Map<string, Readonly<SoundscaperNativePluginStateBody>> {
+function uniqueProjectBodies(project: unknown) {
 	validateSoundscaperProject(project)
 	const exactProject = project as SoundscaperProject
 	const unique = new Map<string, Readonly<SoundscaperNativePluginStateBody>>()
@@ -278,7 +278,7 @@ function uniqueProjectBodies(project: unknown): Map<string, Readonly<Soundscaper
 	return unique
 }
 
-function blobFromBytes(value: unknown): Blob {
+function blobFromBytes(value: unknown) {
 	if (!(value instanceof Uint8Array) || !(value.buffer instanceof ArrayBuffer)) {
 		throw new TypeError('Native plug-in state storage returned non-ordinary bytes.')
 	}

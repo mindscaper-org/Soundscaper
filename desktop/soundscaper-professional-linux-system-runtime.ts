@@ -211,7 +211,7 @@ export function parseSoundscaperProfessionalLinuxLoaderList(
 async function authenticatePackagedArtifact<Result extends Pick<ArtifactDescriptor, 'byteLength' | 'sha256'>>(
 	value: ArtifactDescriptor, label: string,
 	read: (handle: FileHandle, byteLength: number, label: string) => Promise<Result>,
-): Promise<Result> {
+) {
 	if (value.byteLength > MAXIMUM_ARTIFACT_BYTES) {
 		throw new Error(`The ${label} exceeds the ELF authentication bound.`);
 	}
@@ -292,7 +292,7 @@ function loaderRows(value: string, target: SoundscaperProfessionalLinuxTarget) {
 	return parseSoundscaperProfessionalLinuxLoaderList(value, target);
 }
 
-function elfInterpreter(bytes: Buffer, target: SoundscaperProfessionalLinuxTarget): string {
+function elfInterpreter(bytes: Buffer, target: SoundscaperProfessionalLinuxTarget) {
 	if (!Buffer.isBuffer(bytes) || bytes.byteLength < 64 || bytes.subarray(0, 4).toString('hex') !== '7f454c46'
 		|| bytes[4] !== 2 || bytes[5] !== 1
 		|| bytes.readUInt16LE(18) !== (target === 'linux-x64' ? 62 : 183)) {
@@ -418,7 +418,7 @@ function rowBindings(
 	});
 }
 
-function uniqueArtifacts(values: readonly ArtifactDescriptor[]): ArtifactDescriptor[] {
+function uniqueArtifacts(values: readonly ArtifactDescriptor[]) {
 	const output = new Map<string, ArtifactDescriptor>();
 	for (const value of values) {
 		const key = `${value.identity.dev}:${value.identity.ino}`;
@@ -432,7 +432,7 @@ function uniqueArtifacts(values: readonly ArtifactDescriptor[]): ArtifactDescrip
 }
 
 function sha256(value: Uint8Array) { return createHash('sha256').update(value).digest('hex'); }
-function deepFreeze<T>(value: T): T {
+function deepFreeze<T>(value: T) {
 	if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
 	for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
 	return Object.freeze(value);

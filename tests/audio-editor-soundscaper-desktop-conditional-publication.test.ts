@@ -514,7 +514,7 @@ function isIndeterminateReply(
 async function authoritativeProject(
 	session: SoundscaperSession,
 	projectId: string,
-): Promise<unknown> {
+) {
 	const snapshot = await session.readProjectBundle(projectId);
 	assert.ok(snapshot);
 	return JSON.parse(snapshot.document) as unknown;

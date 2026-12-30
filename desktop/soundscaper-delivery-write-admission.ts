@@ -153,7 +153,7 @@ export class SoundscaperDeliveryWriteAdmission {
 		await Promise.allSettled(this.#retiring);
 	}
 
-	#assertAdmissible(claimId: string, grantId: string): void {
+	#assertAdmissible(claimId: string, grantId: string) {
 		this.#assertOpen();
 		if (this.#claim(claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
 		if (this.#runtime.roots.require(grantId).revokedAtMs !== null) throw new Error('The delivery root is revoked.');
@@ -165,11 +165,11 @@ export class SoundscaperDeliveryWriteAdmission {
 		return row;
 	}
 
-	#assertOpen(): void {
+	#assertOpen() {
 		if (this.#closed) throw new Error('The Soundscaper delivery service is closing.');
 	}
 
-	#clearPrepared(jobId: string, stagingName: string): void {
+	#clearPrepared(jobId: string, stagingName: string) {
 		try {
 			this.#runtime.assertWriter();
 			this.#runtime.repository.clearStaging(jobId, stagingName);

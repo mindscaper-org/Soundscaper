@@ -25,7 +25,7 @@ void test('recovery prepares equal saved replicas once and still reviews a diver
 	store.readProjectRecoveryCandidates = async () => [current, { ...retained, diagnostic: 'Review retained checksum.' }, different];
 	const clone = globalThis.structuredClone;
 	const prepared: unknown[] = [];
-	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === project.id && 'title' in value) prepared.push(value.title);
 		return clone(value, options);
 	});
@@ -56,7 +56,7 @@ void test('recovery shares exact damage reports for replicas and still distingui
 	];
 	const clone = globalThis.structuredClone;
 	const prepared: string[] = [];
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value === damaged) prepared.push('current');
 		if (value === replica) prepared.push('replica');
 		if (value === different) prepared.push('different');

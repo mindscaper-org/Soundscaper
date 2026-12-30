@@ -160,7 +160,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 		admitIndependentRange(middle, end);
 	}
 
-	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
+	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true) {
 		const accepted = attempt(`clips[${block[0].index}]`, draft => {
 			const additions = block.map(({ clip }) => detach ? { ...clip, avLinkId: null } : clip);
 			draft.clips = [...values(draft.clips), ...additions];
@@ -199,7 +199,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 }
 
-function restoreRecoveryLaneGroupAssignments(tracks: readonly DataRecord[], attempt: Admission): void {
+function restoreRecoveryLaneGroupAssignments(tracks: readonly DataRecord[], attempt: Admission) {
 	const groups = new Map<string, unknown[]>();
 	for (const track of tracks) {
 		if (typeof track.laneGroupId !== 'string' || !track.laneGroupId) continue;
@@ -325,7 +325,7 @@ function savedAudioClipAnchor(clip: DataRecord): 'sample' | 'musical' | null {
 	return null;
 }
 
-function recoverSourceStart(clip: DataRecord, source: DataRecord): number | null {
+function recoverSourceStart(clip: DataRecord, source: DataRecord) {
 	try {
 		const frames = projectSafeInteger(source.frameCount, 1, 'source.frameCount');
 		const duration = projectSafeInteger(clip.sourceDurationFrames, 1, 'clip.sourceDurationFrames');

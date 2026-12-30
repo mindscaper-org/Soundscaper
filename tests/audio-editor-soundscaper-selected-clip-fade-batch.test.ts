@@ -62,7 +62,7 @@ void test('reopened selected clip fades share one project draft across the compl
 	const beforeHistory = controller.getSnapshot().history.undoEntries.length;
 	const clone = structuredClone;
 	let drafts = 0;
-	const measured = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const measured = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, 'id')?.value === project.id
 			&& new Error().stack?.includes('at prepareInheritedCommandDraft')) drafts++;
 		return clone(value, options);

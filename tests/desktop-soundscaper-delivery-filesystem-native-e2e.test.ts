@@ -149,7 +149,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 	});
 });
 
-async function assertDirectoryPublicationConflict(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
+async function assertDirectoryPublicationConflict(executablePath: string, outputRoot: string, databasePath: string) {
 	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });
 	const service = await SoundscaperDeliveryService.start({ databasePath, filesystem, readProjectIdentity: () => PROJECT });
 	try {
@@ -189,7 +189,7 @@ async function assertDirectoryPublicationConflict(executablePath: string, output
 	} finally { await service.close(); }
 }
 
-async function assertStaleWriterCannotStartNativeRecovery(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
+async function assertStaleWriterCannotStartNativeRecovery(executablePath: string, outputRoot: string, databasePath: string) {
 	let recoveryStarts = 0;
 	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({
 		executablePath,
@@ -245,7 +245,7 @@ async function assertStaleWriterCannotStartNativeRecovery(executablePath: string
 	} finally { await current.close(); }
 }
 
-async function assertCancellationDuringNativeWrite(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
+async function assertCancellationDuringNativeWrite(executablePath: string, outputRoot: string, databasePath: string) {
 	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });
 	const service = await SoundscaperDeliveryService.start({ databasePath, filesystem, readProjectIdentity: () => PROJECT });
 	try {
@@ -292,7 +292,7 @@ async function assertCancellationDuringNativeWrite(executablePath: string, outpu
 async function descriptorForIdentity(
 	processId: number,
 	expected: Readonly<{ volumeIdentity: string; fileIdentity: string }>,
-): Promise<string> {
+) {
 	const root = `/proc/${processId}/fd`;
 	for (const name of await readdir(root)) {
 		const candidate = join(root, name);

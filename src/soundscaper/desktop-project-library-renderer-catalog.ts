@@ -331,7 +331,7 @@ export class SoundscaperDesktopRendererCatalog {
 		projectId: string,
 		witness: SoundscaperDesktopCurrentWitness,
 		primary: unknown,
-	): Promise<number | null> {
+	) {
 		try {
 			const raw = await this.#bridge.readProjectBundle(projectId);
 			if (raw !== null) {
@@ -363,7 +363,7 @@ export class SoundscaperDesktopRendererCatalog {
 		intended: SoundscaperProject,
 		expectedMetadataRevision: number,
 		primary: unknown,
-	): Promise<Readonly<SoundscaperDesktopBundleSnapshot> | null> {
+	) {
 		try {
 			const raw = await this.#bridge.readProjectBundle({ projectId, duplicateOperationId });
 			if (raw !== null) {
@@ -387,7 +387,7 @@ export class SoundscaperDesktopRendererCatalog {
 		}
 	}
 
-	async #deleteShadow(projectId: string): Promise<void> {
+	async #deleteShadow(projectId: string) {
 		const intent = this.#tombstones.get(projectId);
 		if (!intent) throw new Error('The desktop  delete intent is unavailable.');
 		const currentValue = await this.#store.loadProject(projectId);

@@ -328,7 +328,7 @@ test('desktop queue reads remain available after its native mutation authority c
 	context.after(() => environment.close());
 	const mutations: string[] = [];
 	let paused = false;
-	const unexpected = async (): Promise<never> => { throw new Error('No delivery was requested.'); };
+	const unexpected = async () => { throw new Error('No delivery was requested.'); };
 	const bridge: SoundscaperPersistentDeliveryRendererBridge = {
 		selectDestination: unexpected, reauthorizeDestination: unexpected, enqueueBatch: unexpected,
 		reorder: unexpected, cancel: unexpected, retry: unexpected,

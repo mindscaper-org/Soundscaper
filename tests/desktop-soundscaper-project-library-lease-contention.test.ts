@@ -91,7 +91,7 @@ test('Desktop library startup survives transient heartbeat contention during rec
 	assert.deepEqual(await main.openSession(handshake).listProjects(), { metadataRevision: 0, projects: [] });
 });
 
-async function holdThroughBlockedHeartbeat(context: TestContext, locker: DatabaseSync): Promise<void> {
+async function holdThroughBlockedHeartbeat(context: TestContext, locker: DatabaseSync) {
 	const renew = SoundscaperDesktopProjectLibraryCatalog.prototype.renewLease;
 	const failedAttempts: unknown[] = [];
 	const probe = context.mock.method(SoundscaperDesktopProjectLibraryCatalog.prototype, 'renewLease', function (

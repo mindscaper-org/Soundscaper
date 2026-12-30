@@ -178,7 +178,7 @@ function validate(value: unknown): SoundscaperDesktopDeleteIntent {
 
 function intentRows(
 	value: unknown,
-): readonly Readonly<{ readonly key: string; readonly value: unknown }>[] {
+) {
 	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype
 		|| value.length > MAXIMUM_INTENTS || Reflect.ownKeys(value).length !== value.length + 1) {
 		throw new TypeError('Desktop delete intent rows must be a bounded dense array.');

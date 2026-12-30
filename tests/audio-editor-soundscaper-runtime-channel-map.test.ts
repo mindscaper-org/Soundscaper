@@ -233,7 +233,7 @@ void test('individual clip export projects custom maps after the clip narrows it
 	assert.deepEqual(snapshot.mixer.edges.find(edge => edge.id === EDGE_ID)?.channelMap, AUTHORED_MAP);
 });
 
-function wideProject(): SoundscaperProject {
+function wideProject() {
 	const base = createSoundscaperProject({
 		id: 'runtime-custom-map', masterChannels: 6, sampleRate: SAMPLE_RATE,
 		sources: [createAudioSource({ id: 'surround', frameCount: FRAMES, channelCount: 6 })],
@@ -254,7 +254,7 @@ function idleSends() {
 	}));
 }
 
-async function renderVoice(project: SoundscaperProject, values: readonly number[], includeTrackPan = true, trackId = 'voice'): Promise<number[]> {
+async function renderVoice(project: SoundscaperProject, values: readonly number[], includeTrackPan = true, trackId = 'voice') {
 	const context = new OfflineAudioContext(project.masterChannels, FRAMES, SAMPLE_RATE);
 	const graph = buildProjectGraphV21(context as unknown as BaseAudioContext, context.destination as unknown as AudioNode,
 		project as unknown as EngineProject, { metering: false, includeTrackPan });

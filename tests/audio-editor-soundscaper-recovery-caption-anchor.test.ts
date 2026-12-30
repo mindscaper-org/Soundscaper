@@ -46,7 +46,7 @@ for (const damage of ['unrelated-metadata', 'sample-anchor', 'musical-anchor', '
 		const project = createSoundscaperProject({ id: 'recover-caption-anchor', primarySequenceId: sequence.id, sources: [video, audio], clips: [picture, sound],
 			tracks, sequences: [{ ...sequence, trackIds: tracks.map(({ id }) => id) }, { id: 'other-scene', rate, trackIds: [] }],
 			tempoMap: { mode: 'musical', events: [{ id: 'initial-tempo', beat: { num: 0, den: 1 }, bpm: { num: 100, den: 1 } }] } });
-		const staged = async (value: SoundscaperProject, trackId: string): Promise<string> => {
+		const staged = async (value: SoundscaperProject, trackId: string) => {
 			const plan = createVideoExportPlan(value, { format: 'mp4', captions: { trackId, mux: true, sidecar: 'srt' } });
 			const blob = stagedCaptionDocument(plan, value, 48_000);
 			assert.ok(blob);

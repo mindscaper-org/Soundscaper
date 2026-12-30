@@ -183,7 +183,7 @@ void test('browser Scape collision copies retain their full original title and s
 	assert.deepEqual(await store.loadProject(result.project.id), result.project);
 });
 
-async function archiveMissingAudio(title: string): Promise<Blob> {
+async function archiveMissingAudio(title: string) {
 	const store = createSoundscaperEphemeralProjectStore();
 	try {
 		const source = createAudioSource({ id: 'voice', frameCount: 2, sampleRate: 48_000, channelCount: 1 });

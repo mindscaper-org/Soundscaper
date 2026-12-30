@@ -57,7 +57,7 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 		});
 		const copy = globalThis.structuredClone;
 		let partialDrafts = 0;
-		const observer = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const observer = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 			const draft = value as { id?: unknown; metadata?: { sessionSnapshots?: unknown } } | null;
 			const items = draft?.metadata?.sessionSnapshots;
 			if (draft?.id === project.id && isNonEmptyArray(items) && items.length < snapshots.length

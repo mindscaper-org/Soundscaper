@@ -176,7 +176,7 @@ async function publishRecoveryCopy(authority: InspectionAuthority, inspection: S
 	return complete(inspection, created, row.revision, repaired.changes);
 }
 
-async function verifyPublication(store: SoundscaperProjectRecoveryStore, expected: ProjectDocument): Promise<ProjectDocument> {
+async function verifyPublication(store: SoundscaperProjectRecoveryStore, expected: ProjectDocument) {
 	let project: unknown;
 	if (store.readCurrentRecoveryProject) project = await store.readCurrentRecoveryProject(expected.id);
 	else {

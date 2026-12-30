@@ -70,7 +70,7 @@ test('Audacity interchange promotes exact V17 output into the baseline without w
 	assert.throws(() => importSoundscaperAudacityProject({ ...decoded, schemaVersion: 16 }), /V17|schema/iu)
 })
 
-function nestedOpaqueState(depth: number): Readonly<Record<string, unknown>> {
+function nestedOpaqueState(depth: number) {
 	let value: Readonly<Record<string, unknown>> = Object.freeze({ nativeTrackId: 42 })
 	for (let index = 0; index < depth; index += 1) value = Object.freeze({ child: value })
 	return value

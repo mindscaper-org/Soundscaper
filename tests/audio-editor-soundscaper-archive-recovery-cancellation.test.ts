@@ -108,7 +108,7 @@ void test('archive recovery cannot stage verified PCM after its caller loses own
 	assert.deepEqual(await recipient.listProjects(), []);
 });
 
-function archiveEntries(): ScapeArchiveEntry[] {
+function archiveEntries() {
 	const damaged = { ...createSoundscaperProject({ id: 'cancel-recovery-archive' }), metadata: { damaged: true } };
 	const encoder = new TextEncoder();
 	const project = encoder.encode(serializeScapeProjectDocument(damaged));

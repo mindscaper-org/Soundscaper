@@ -51,7 +51,7 @@ void test('removing a saved arrangement skips cloning its retired state after a 
 	assert.deepEqual(clipboardProject(f.controller.project), opening);
 	const clone = globalThis.structuredClone;
 	let copiedRetiredRecords = 0;
-	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (new Error().stack?.includes('at applySoundscaperProjectCommand')) {
 			const clips = readSessionSnapshots(value).find(({ id }) => id === RETIRED)?.state.clips;
 			if (Array.isArray(clips)) copiedRetiredRecords += clips.length;

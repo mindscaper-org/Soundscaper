@@ -55,7 +55,7 @@ function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresse
 	}
 	return lanes;
 
-	function add(strip: StripRef, owner: Readonly<{ gain: number; envelope?: readonly Readonly<{ frame: number; value: number }>[] }>): void {
+	function add(strip: StripRef, owner: Readonly<{ gain: number; envelope?: readonly Readonly<{ frame: number; value: number }>[] }>) {
 		if (!owner.envelope?.length) return;
 		envelopeCount += 1;
 		const address = { kind: 'strip', strip, parameterId: 'gain' } as const;

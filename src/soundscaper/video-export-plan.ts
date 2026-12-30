@@ -172,7 +172,7 @@ export function assertSoundscaperVideoKeyframeExportCanvasAuthority(
 	}
 }
 
-function canvasRequest(value: unknown): Readonly<Record<string, unknown>> {
+function canvasRequest(value: unknown) {
 	if (value === undefined) return {};
 	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper keyed video canvas must be a record.');

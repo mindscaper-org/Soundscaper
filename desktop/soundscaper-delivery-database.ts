@@ -115,7 +115,7 @@ export function assertSoundscaperDeliveryWriterLease(
 	}
 }
 
-function readWriterLease(database: DatabaseSync): Record<string, unknown> {
+function readWriterLease(database: DatabaseSync) {
 	let statement = writerLeaseStatements.get(database);
 	let row: ReturnType<StatementSync['get']>;
 	try { row = statement?.get(); }
@@ -182,7 +182,7 @@ function applyVersionThree(database: DatabaseSync) {
 	`);
 }
 
-function applyVersionFour(database: DatabaseSync): void {
+function applyVersionFour(database: DatabaseSync) {
 	database.exec(`
 		CREATE TABLE delivery_attempt_reports (
 			job_id TEXT NOT NULL REFERENCES delivery_queue(job_id),

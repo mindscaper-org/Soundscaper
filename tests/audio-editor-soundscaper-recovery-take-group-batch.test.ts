@@ -53,7 +53,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		let partialDrafts = 0;
 		let takeCopies = 0;
 		const clone = globalThis.structuredClone;
-		const measured = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const measured = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 			if (value && typeof value === 'object' && 'id' in value && value.id === project.id
 				&& 'takeGroups' in value && Array.isArray(value.takeGroups)
 				&& value.takeGroups.length > 0 && value.takeGroups.length < count) ++partialDrafts;

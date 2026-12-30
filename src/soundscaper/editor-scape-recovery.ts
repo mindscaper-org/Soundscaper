@@ -219,7 +219,7 @@ export async function recoverSoundscaperScape<Result>(
 				if (repaired) repairedSources.set(id, repaired);
 			}
 		}
-		const verifiedAudioDigest = (id: string): string | null => {
+		const verifiedAudioDigest = (id: string) => {
 			const descriptor = verifiedAssets.get(id);
 			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
@@ -345,7 +345,7 @@ function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>
 }
 
 /** Propose the only frame count the managed PCM layout can encode at this byte length. */
-function inferMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, asset: ScapeAssetDescriptor): number | null {
+function inferMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, asset: ScapeAssetDescriptor) {
 	if (source.kind !== 'audio' || Object.hasOwn(source, 'frameCount') || source.contentSha256 !== asset.sha256
 		|| typeof source.chunkFrames !== 'number' || typeof source.channelCount !== 'number') return null;
 	const { chunkFrames, channelCount } = source;
@@ -361,7 +361,7 @@ function inferMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, 
 }
 
 function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
-	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>): boolean {
+	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>) {
 	if (!Object.hasOwn(source, 'frameRate')) return false;
 	const decision = record(source.timingDecision);
 	if (original.encoding === 'original' && decision?.mode === 'exact' && !Object.hasOwn(decision, 'rate')) return false;
@@ -468,7 +468,7 @@ function isValidRecoveryProject(project: unknown): project is SoundscaperProject
 }
 
 
-function videoTimingKey(value: unknown): string | null {
+function videoTimingKey(value: unknown) {
 	if (!value || typeof value !== 'object' || !('kind' in value) || value.kind !== 'video' || !('timingAsset' in value)) return null;
 	const reference = value.timingAsset;
 	return reference && typeof reference === 'object' && 'storageKey' in reference && typeof reference.storageKey === 'string'

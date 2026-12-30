@@ -21,7 +21,7 @@ export function soundscaperBridge(
 	faults: ReplyFaults,
 	hooks: DesktopLibraryBridgeHooks = {},
 ): Readonly<Record<string, unknown>> {
-	async function withReplyFault<T>(operation: keyof ReplyFaults, perform: () => Promise<T>): Promise<T> {
+	async function withReplyFault<T>(operation: keyof ReplyFaults, perform: () => Promise<T>) {
 		const fault = faults[operation];
 		delete faults[operation];
 		const when = typeof fault === 'object' ? fault.when : fault;

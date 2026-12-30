@@ -505,7 +505,7 @@ void test('retained revisions reuse a verified clock shared by distinct managed 
 	assert.deepEqual(afterChange.candidates.map(({ status }) => status), ['usable', 'usable', 'repairable']);
 });
 
-async function cameraWithFrames(frames: number): Promise<Blob> {
+async function cameraWithFrames(frames: number) {
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
 	try {
 		const track = await input.getPrimaryVideoTrack();

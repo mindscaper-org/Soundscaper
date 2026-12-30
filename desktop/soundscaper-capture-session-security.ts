@@ -273,7 +273,7 @@ function respondDisplay(
 
 function validateOptions(
 	value: SoundscaperCaptureSessionSecurityOptions,
-): SoundscaperCaptureSessionSecurityOptions {
+) {
 	if (!value || typeof value !== 'object' || typeof value.productId !== 'string'
 		|| typeof value.trustedOrigin !== 'string' || typeof value.platform !== 'string'
 		|| !value.desktopCapturer || typeof value.desktopCapturer.getSources !== 'function'

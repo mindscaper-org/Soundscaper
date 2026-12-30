@@ -175,7 +175,7 @@ test('delivery progress only prunes the journal beyond its retention limit', asy
 	assert.deepEqual(boundaries, [1, 2]);
 });
 
-async function request(port: MessagePort, sequence: number, operation: string, payload: unknown, ok = true): Promise<unknown> {
+async function request(port: MessagePort, sequence: number, operation: string, payload: unknown, ok = true) {
 	const reply = receive(port);
 	port.postMessage({ protocolVersion: 1, type: 'request', sequence, operation, payload });
 	const response = await reply;

@@ -97,7 +97,7 @@ function fakeBridge(overrides: Readonly<Record<string, unknown>> = {}) {
 	return { bridge, calls };
 }
 
-function withBridge(bridge: unknown): () => void {
+function withBridge(bridge: unknown) {
 	const scope = globalThis as Record<string, unknown>;
 	const previous = scope.soundscaperDesktop;
 	scope.soundscaperDesktop = { v1: bridge };
@@ -113,7 +113,7 @@ function nativeEntries(productId: string): MenuItem[] {
 	return flatten(menus).filter((item) => (item.id ?? '').startsWith('native-'));
 }
 
-async function settledNativeEntries(productId: string): Promise<MenuItem[]> {
+async function settledNativeEntries(productId: string) {
 	let entries = nativeEntries(productId);
 	for (let attempt = 0; attempt < 50 && entries.some((item) => item.disabled === true); attempt += 1) {
 		await delay(1);

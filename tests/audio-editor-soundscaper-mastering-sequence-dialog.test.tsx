@@ -86,7 +86,7 @@ function masteringProject() {
 	});
 }
 
-function buttonWithText(root: ReactTestElement, text: string): ReactTestElement {
+function buttonWithText(root: ReactTestElement, text: string) {
 	const button = root.querySelectorAll('button').find((candidate) => candidate.textContent === text);
 	assert.ok(button, `Missing button ${text}.`);
 	return button;

@@ -50,7 +50,7 @@ export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks
 		restoreRange(middle, end);
 	}
 
-	function admit(start: number, end: number, reportFailure: boolean): boolean {
+	function admit(start: number, end: number, reportFailure: boolean) {
 		const selected = freezes.slice(start, end);
 		const byTrack = new Map(selected.map(freeze => [freeze.id, freeze]));
 		const admitted = attempt(`tracks[${selected[0].index}].audioFreeze`, draft => {

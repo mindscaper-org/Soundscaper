@@ -179,7 +179,7 @@ export function assertSoundscaperDesktopProjectLibraryDatabaseIdentity(
 	}
 }
 
-function pragmaNumber(database: DatabaseSync, name: keyof typeof identityStatements): number {
+function pragmaNumber(database: DatabaseSync, name: keyof typeof identityStatements) {
 	const statements = identityStatements[name];
 	let statement = statements.get(database);
 	let row: ReturnType<StatementSync['get']>;

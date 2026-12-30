@@ -115,7 +115,7 @@ function recoveryCandidate(
 	}
 }
 
-function recoveryDocumentDigest(database: DatabaseSync, document: string): string {
+function recoveryDocumentDigest(database: DatabaseSync, document: string) {
 	const existing = recoveryDigests.get(database);
 	const previous = existing?.byDocument.get(document);
 	if (existing && previous !== undefined) {
@@ -155,7 +155,7 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 	});
 }
 
-function recoverySummaryVersion(database: DatabaseSync, statements: RecoveryStatements): string | null {
+function recoverySummaryVersion(database: DatabaseSync, statements: RecoveryStatements) {
 	if (!statements.summaryVersion) {
 		const version = database.prepare(`SELECT total_changes() AS localChanges, data_version AS externalVersion,
 			(SELECT schema_version FROM pragma_schema_version) AS schemaVersion FROM pragma_data_version`);
@@ -201,7 +201,7 @@ function readRecoverySummaries(database: DatabaseSync, statements: RecoveryState
 	return summaries;
 }
 
-function readWithRecoveryStatements<Result>(database: DatabaseSync, read: (statements: RecoveryStatements) => Result): Result {
+function readWithRecoveryStatements<Result>(database: DatabaseSync, read: (statements: RecoveryStatements) => Result) {
 	const existing = recoveryStatements.get(database);
 	if (existing) {
 		try { return read(existing); }
@@ -219,7 +219,7 @@ function readWithRecoveryStatements<Result>(database: DatabaseSync, read: (state
 	return read(statements);
 }
 
-function addressableRecoveryProjectId(value: unknown): string | null {
+function addressableRecoveryProjectId(value: unknown) {
 	try { return validateSoundscaperDesktopProjectLibraryProjectId(value); }
 	catch (error) {
 		if (!(error instanceof TypeError)) throw error;
@@ -227,7 +227,7 @@ function addressableRecoveryProjectId(value: unknown): string | null {
 	}
 }
 
-function readRecoveryTitle(document: unknown, projectId: string, revision: number): string | null {
+function readRecoveryTitle(document: unknown, projectId: string, revision: number) {
 	try {
 		const project = readRecoveryDocument(document, projectId, revision).project as Record<string, unknown> | null;
 		return typeof project?.title === 'string' && project.title.trim() ? project.title : null;

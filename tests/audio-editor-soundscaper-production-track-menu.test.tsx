@@ -72,7 +72,7 @@ test('the track overflow opts a track into inline automation and preserves the f
 	assert.deepEqual(runtimeFreezeCalls, [['freeze', 'voice']]);
 });
 
-function requiredItem(items: readonly MenuItem[] | undefined, id: string): MenuItem {
+function requiredItem(items: readonly MenuItem[] | undefined, id: string) {
 	const item = items?.find((candidate) => candidate.id === id);
 	assert.ok(item, `Expected menu item ${id}`);
 	return item;

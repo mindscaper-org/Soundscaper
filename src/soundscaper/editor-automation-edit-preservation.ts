@@ -363,7 +363,7 @@ function renderedClipReplacementPlan(
 
 function commonEditSeries(
 	byTrackId: ReadonlyMap<string, readonly AutomationLaneTimelineReplacementV21[]>,
-): readonly AutomationLaneTimelineReplacementV21[] | null {
+) {
 	const series = byTrackId.values();
 	const first = series.next().value ?? [];
 	for (const candidate of series) {
@@ -454,12 +454,12 @@ function clipEnd(clip: DataRecord) {
 	));
 }
 
-function recordArray(value: unknown, name: string): DataRecord[] {
+function recordArray(value: unknown, name: string) {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
 	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
-function dataRecord(value: unknown, name: string): DataRecord {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object.`);
 	return value as DataRecord;
 }

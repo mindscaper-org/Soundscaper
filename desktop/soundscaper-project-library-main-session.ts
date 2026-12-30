@@ -248,12 +248,12 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		this.#lifecycleActive = true;
 	}
 
-	#assertSession(session: MainSession): void {
+	#assertSession(session: MainSession) {
 		this.#assertAccepting();
 		if (!this.#sessions.has(session)) throw new Error('Soundscaper desktop baseline main session is closed');
 	}
 
-	#assertAccepting(): void {
+	#assertAccepting() {
 		if (this.#closed) throw new Error('Soundscaper desktop baseline main service is closed');
 		if (this.#fenced !== null) {
 			throw new Error('Soundscaper desktop baseline main service lost its writer fence', { cause: this.#fenced });

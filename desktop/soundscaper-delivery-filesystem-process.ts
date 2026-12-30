@@ -299,7 +299,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 		return 'removed';
 	}
 
-	async #abort(): Promise<void> {
+	async #abort() {
 		try {
 			await this.#peer.waitForCurrentRequest();
 			this.#fence('native-stage-abort-ready');
@@ -323,7 +323,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 		await closing;
 	}
 
-	#assertRootIdentity(value: unknown): void {
+	#assertRootIdentity(value: unknown) {
 		const identity = decodeRootIdentity(value);
 		if (identity.volumeIdentity !== this.#root.volumeIdentity
 			|| identity.directoryIdentity !== this.#root.directoryIdentity) {
@@ -374,7 +374,7 @@ function decodeFinalInspection(value: unknown): SoundscaperDeliveryFileInspectio
 	});
 }
 
-function decodeRootIdentity(value: unknown): Readonly<{ volumeIdentity: string; directoryIdentity: string }> {
+function decodeRootIdentity(value: unknown) {
 	const row = record(value, 'root identity');
 	return Object.freeze({
 		volumeIdentity: identityText(row.volumeIdentity, 'volume identity'),
@@ -401,14 +401,14 @@ function json(value: unknown): Buffer {
 	return encoded;
 }
 
-function record(value: unknown, label: string): Record<string, unknown> {
+function record(value: unknown, label: string) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`Soundscaper delivery helper ${label} must be a record.`);
 	}
 	return value as Record<string, unknown>;
 }
 
-function exactRecord(value: unknown, fields: readonly string[], label: string): Record<string, unknown> {
+function exactRecord(value: unknown, fields: readonly string[], label: string) {
 	const row = record(value, label);
 	if (Object.keys(row).length !== fields.length || !fields.every(field => Object.hasOwn(row, field))) {
 		throw new TypeError(`Soundscaper delivery helper ${label} has unsupported fields.`);

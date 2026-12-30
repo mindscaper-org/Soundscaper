@@ -128,7 +128,7 @@ test('native Save plans the detached Begin document without serializing and clon
 	const values = Object.values;
 	let copiedArrays = 0;
 	let copiedElements = 0;
-	const observed = context.mock.method(Object, 'values', (value: object): unknown[] => {
+	const observed = context.mock.method(Object, 'values', (value: object) => {
 		if (Array.isArray(value) && new Error().stack?.includes('at freezePublicationProject')) {
 			copiedArrays++;
 			copiedElements += value.length;

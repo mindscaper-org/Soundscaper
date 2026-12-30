@@ -131,7 +131,7 @@ export function createSoundscaperAutomationControllerBinding(
 		coordinator.synchronize();
 	};
 	let activatingFrom: EditorProjectToken | null | undefined;
-	const synchronizeDocument = (): void => {
+	const synchronizeDocument = () => {
 		if (disposed) return;
 		if (host.captureProjectGeneration && host.assertProjectGeneration) {
 			const { projectActivationPending } = host.getSnapshot();
@@ -159,7 +159,7 @@ export function createSoundscaperAutomationControllerBinding(
 		playhead: null,
 	};
 	let coordinatorOwned = true;
-	const releaseOwnership = (): unknown[] => {
+	const releaseOwnership = () => {
 		const failures: unknown[] = [];
 		for (const name of subscriptions) {
 			const release = subscriptionReleases[name];
@@ -240,7 +240,7 @@ export function createSoundscaperAutomationControllerBinding(
 	});
 }
 
-function subscriptionRelease(value: unknown, name: string): SubscriptionRelease {
+function subscriptionRelease(value: unknown, name: string) {
 	if (typeof value !== 'function') {
 		throw new TypeError(`Soundscaper automation ${name} subscription must return a release function.`);
 	}
@@ -252,7 +252,7 @@ function restoreAutomationReadbackV21(
 	projectId: string,
 	capturedLane: AutomationLaneV21,
 	resolveTarget: (laneId: string) => SoundscaperAutomationTarget | null,
-): void {
+) {
 	if (!host.engine.previewScheduledParameter && !host.engine.restoreScheduledAutomationLane) return;
 	if (text(own(record(host.project), 'id')) !== projectId) return;
 	const target = resolveTarget(capturedLane.id);
@@ -324,7 +324,7 @@ function parameterDescriptor(
 	project: SoundscaperProject,
 	address: ParameterAddress,
 	effect: DataRecord | null,
-): ParameterDescriptor {
+) {
 	if (address.kind !== 'effect') return stripParameterDescriptor(address);
 	if (!effect) throw new ReferenceError('Automation effect target is unavailable.');
 	const key = canonicalParameterAddressKey(address);

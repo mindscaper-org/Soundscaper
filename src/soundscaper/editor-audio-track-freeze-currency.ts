@@ -70,7 +70,7 @@ export function assertCurrentSoundscaperFreezeProject(
 function currentFingerprint(
 	project: SoundscaperProject,
 	ticket: SoundscaperFreezeTicket,
-): string | null {
+) {
 	try {
 		return soundscaperFreezeRenderFingerprint(project, ticket.trackId);
 	} catch {

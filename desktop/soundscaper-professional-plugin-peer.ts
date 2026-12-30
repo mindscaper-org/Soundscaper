@@ -398,14 +398,14 @@ async function failAfterPeerCleanup(error: unknown, cleanup: () => Promise<void>
 	throw error;
 }
 
-function loaderArguments(value: readonly string[]): readonly string[] {
+function loaderArguments(value: readonly string[]) {
 	if (!professionalPeerLoaderArgumentsValid(value)) {
 		throw new TypeError('The professional peer loader arguments are invalid.');
 	}
 	return Object.freeze([...value]);
 }
 
-async function listPluginCandidates(root: string, suffix: string): Promise<readonly string[]> {
+async function listPluginCandidates(root: string, suffix: string) {
 	if (!suffix.startsWith('.') || suffix.includes('/') || suffix.includes('\\')) throw new TypeError('Invalid plug-in suffix.');
 	if (await realpath(root) !== root) throw new Error('A plug-in root must remain canonical.');
 	return collectProfessionalCandidates(root, (path, metadata) => path.endsWith(suffix) && (metadata.isFile() || metadata.isDirectory()));
@@ -427,7 +427,7 @@ function readParameter(reader: BinaryReader, index: number): ProfessionalPluginP
 	});
 }
 
-function liveInstance(value: PeerInstance): PeerInstance {
+function liveInstance(value: PeerInstance) {
 	if (!value || typeof value !== 'object' || !instances.has(value)) throw new TypeError('A live isolated peer instance is required.');
 	return value;
 }

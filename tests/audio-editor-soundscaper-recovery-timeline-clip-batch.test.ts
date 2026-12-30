@@ -29,7 +29,7 @@ for (const damage of ['duration', 'duplicate-id'] as const) {
 		}) };
 		const clipCounts: number[] = [];
 		const clone = globalThis.structuredClone;
-		const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 			if (value && typeof value === 'object' && 'id' in value && value.id === original.id
 				&& 'clips' in value && Array.isArray(value.clips)) clipCounts.push(value.clips.length);
 			return clone(value, options);

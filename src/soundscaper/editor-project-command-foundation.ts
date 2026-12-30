@@ -102,7 +102,7 @@ function applyCommandTree(
 	options: SoundscaperProjectCommandOptions,
 	transaction: SoundscaperInheritedCommandTransaction,
 	validateResult: boolean,
-): SoundscaperProject {
+) {
 	if (command.type === 'batch') {
 		if (shareableInheritedCommand(command)) return applyInheritedCommand(project, command, transaction, validateResult);
 		let result = project;
@@ -166,7 +166,7 @@ function applyCommandTree(
 }
 
 function applyInheritedCommand(project: SoundscaperProject, command: AudioEditorCommand,
-	transaction: SoundscaperInheritedCommandTransaction, validateResult: boolean): SoundscaperProject {
+	transaction: SoundscaperInheritedCommandTransaction, validateResult: boolean) {
 	const commanded = prepareInheritedCommandDraft(project, command, transaction);
 	const elevated = elevateInheritedCommandResult(project, commanded, command, validateResult);
 	const result = command.type === 'track/add' && command.productionDuplicate
@@ -190,7 +190,7 @@ function elevateInheritedCommandResult(
 	commanded: Record<string, unknown>,
 	command: AudioEditorCommand,
 	validateResult: boolean,
-): SoundscaperProject {
+) {
 	commanded.schemaFamily = SOUNDSCAPER_PROJECT_SCHEMA_FAMILY;
 	commanded.schemaVersion = PROJECT_SCHEMA_VERSION;
 	const previousTrackById = new Map(recordArray(previous.tracks, 'previous project.tracks')
@@ -253,7 +253,7 @@ function reconcileGraphAfterInheritedCommand(
 			...recordArray(commandMixer.sends, 'command mixer.sends')]
 			.map((strip) => [String(strip.id), strip]),
 	);
-	const updateStrip = (strip: MixerStripV21): MixerStripV21 => {
+	const updateStrip = (strip: MixerStripV21) => {
 		const commanded = commandedStripById.get(strip.id);
 		if (!commanded) return strip;
 		return {
@@ -353,7 +353,7 @@ function reconcileLanesAfterInheritedCommand(
 	lanes: readonly AutomationLaneV21[],
 	project: Record<string, unknown>,
 	changedEffect?: Extract<AudioEditorCommand, { readonly type: 'effect/update' }> | true,
-): readonly AutomationLaneV21[] {
+) {
 	if (lanes.length === 0) return lanes;
 	let graph: MixerGraphV21 | undefined;
 	let edgeIds: ReadonlySet<string> | undefined;
@@ -504,7 +504,7 @@ function duplicateIdentity(kind: 'lane' | 'point', sourceId: string, targetTrack
 function finalizeIntermediate(
 	value: Record<string, unknown>,
 	validateResult = true,
-): SoundscaperProject {
+) {
 	stripAudioFreezeRequirements(value);
 	value.featureRequirements = reconcileProjectOwnedFeatureRequirements(
 		value,
@@ -527,12 +527,12 @@ export function stampSoundscaperProjectEdit(draft: Record<string, unknown>, prev
 	draft.updatedAt = date.toISOString();
 }
 
-function recordArray(value: unknown, name: string): Record<string, unknown>[] {
+function recordArray(value: unknown, name: string) {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
 	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`));
 }
 
-function dataRecord(value: unknown, name: string): Record<string, unknown> {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be an object.`);
 	}

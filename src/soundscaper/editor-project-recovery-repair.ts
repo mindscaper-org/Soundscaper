@@ -182,7 +182,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 				: 'Restored the missing picture sequence from its saved track ownership.');
 		}
 	};
-	const admitRepairedVideo = (candidate: RecordValue): SoundscaperProject | null => {
+	const admitRepairedVideo = (candidate: RecordValue) => {
 		try {
 			reconcileRequirements(candidate);
 			return validateSoundscaperProject(candidate) ? candidate : null;
@@ -363,7 +363,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 }
 
 /** Restore an absent width only when both the exact project and its authored delivery routing admit. */
-function repairAuthoredAdmWidth(raw: RecordValue): SoundscaperProject | null {
+function repairAuthoredAdmWidth(raw: RecordValue) {
 	if (Object.hasOwn(raw, 'masterChannels')) return null;
 	try {
 		const masterChannels = authoredAdmChannelCount(record(raw.metadata)?.adm);
@@ -465,7 +465,7 @@ function repairView(value: unknown, tracks: ReadonlySet<string>): unknown {
 	return view ? { ...view, selectedTrackIds: references(view.selectedTrackIds, tracks) } : value;
 }
 
-function rebuildRelations(draft: RecordValue): void {
+function rebuildRelations(draft: RecordValue) {
 	const tracks = values(draft.tracks).map(record).filter((track): track is RecordValue => track !== null);
 	const primaryId = String(draft.primarySequenceId);
 	const allTrackIds = new Set(tracks.map((track) => String(track.id)));
@@ -491,7 +491,7 @@ function reconcileRequirements(draft: RecordValue) {
 	draft.featureRequirements = reconcileSoundscaperProjectFeatureRequirements(draft,
 		reconcileProjectOwnedFeatureRequirements(draft, normalizeProjectFeatureRequirements(draft.featureRequirements ?? empty, { ...draft, sources: values(draft.sources) as RecordValue[], clips: values(draft.clips) as RecordValue[], tracks: values(draft.tracks) as RecordValue[] })));
 }
-function repairEffects(value: unknown, path: string, note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
+function repairEffects(value: unknown, path: string, note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void) {
 	const result: unknown[] = [];
 	const ids = new Set<string>();
 	for (const [index, effect] of values(value).entries()) {

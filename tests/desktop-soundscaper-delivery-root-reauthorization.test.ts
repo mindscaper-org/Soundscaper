@@ -52,7 +52,7 @@ test('a late native root reauthorization leaves the newest revocation in force',
 	const reauthorize = () => service.reauthorizeRoot(grantId, output);
 	const revoke = async () => { assert.equal(await service.revokeRoot(grantId), true); };
 
-	async function refuseLateReauthorization(interleave: () => Promise<void>): Promise<void> {
+	async function refuseLateReauthorization(interleave: () => Promise<void>) {
 		let reportObserved!: () => void;
 		let release!: () => void;
 		const observed = new Promise<void>(resolve => { reportObserved = resolve; });

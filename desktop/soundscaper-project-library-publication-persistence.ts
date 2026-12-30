@@ -428,7 +428,7 @@ function publishBodies(
 	database: DatabaseSync,
 	{ bodies, bundle }: Readonly<SoundscaperDesktopProjectLibraryPersistedPublication>,
 	now: number,
-): void {
+) {
 	if (bodies.length === 0) return;
 	const { projectId, projectRevision } = bundle.project;
 	const selectBody = database.prepare('SELECT * FROM managed_bodies WHERE body_id = ?');

@@ -210,7 +210,7 @@ async function settle(
 	state: SoundscaperNativeServicesDialogState,
 	bridge: SoundscaperNativeServicesBridge,
 	action: SoundscaperNativeServicesDialogAction,
-): Promise<SoundscaperNativeServicesDialogState> {
+) {
 	const begun = reduceSoundscaperNativeServicesDialog(state, { type: 'begin', action });
 	assert.equal(begun.pending, soundscaperNativeServicesActionKey(action), 'the surface must announce work in flight');
 	return reduceSoundscaperNativeServicesDialog(begun, await runSoundscaperNativeServicesAction(bridge, action));

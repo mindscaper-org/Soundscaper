@@ -183,7 +183,7 @@ function replaceNativeStateExtension(extensions: Record<string, unknown>, node?:
 	return { ...result, aup4RootTemplate: { ...template, node: { ...template.node, content } } }
 }
 
-function normalizeAup4CarrierProject(value: unknown): SoundscaperProject {
+function normalizeAup4CarrierProject(value: unknown) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError('AUP4 native state requires a project carrier.')
 	}
@@ -377,7 +377,7 @@ function ordinaryBytes(value: unknown): Uint8Array {
 	return Uint8Array.from(value)
 }
 
-function dataRecord(value: unknown, label: string): Record<string, unknown> {
+function dataRecord(value: unknown, label: string) {
 	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${label} must be a record.`)
 	}

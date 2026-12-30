@@ -23,7 +23,6 @@ import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project
 import { SOUNDSCAPER_PROJECT_STORAGE_PROFILE } from '../src/soundscaper/editor-project-storage-profile.ts';
 import {
 	createSoundscaperProject,
-	type SoundscaperProject,
 } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
@@ -107,13 +106,13 @@ test('selected V21 startup reconciliation prunes only unreachable exact-project 
 	assert.equal(await store.getLinkedOriginalBinding(project.id, stale.id), null);
 });
 
-function createStore(context: TestContext, indexedDB: IDBFactory | null): AudioEditorProjectStore {
+function createStore(context: TestContext, indexedDB: IDBFactory | null) {
 	const store = createSoundscaperProjectStore({ indexedDB, preferOpfs: false });
 	context.after(async () => { await store.close(); });
 	return store;
 }
 
-function rootedProject(id: string, source: TestAudioSource): SoundscaperProject {
+function rootedProject(id: string, source: TestAudioSource) {
 	const clip = createAudioClip({
 		id: `${id}-clip`, sourceId: source.id, durationFrames: 4, sourceDurationFrames: 4,
 	});
@@ -150,7 +149,7 @@ async function seedBinding(
 	projectId: string,
 	source: TestAudioSource,
 	locatorId: string,
-): Promise<void> {
+) {
 	const input: LinkedOriginalBindingInput = {
 		schemaVersion: LINKED_ORIGINAL_BINDING_SCHEMA_VERSION,
 		kind: 'audio',

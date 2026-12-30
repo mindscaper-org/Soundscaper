@@ -93,7 +93,7 @@ export class SoundscaperDeliveryPublication {
 		row: Row,
 		phase: 'preparing' | 'settling',
 		run: (operation: PublicationOperation<Row>) => Promise<Result>,
-	): Promise<Result> {
+	) {
 		if (this.#closing || this.#operations.has(row.job_id)) {
 			throw new Error('The Soundscaper delivery publication is already running or closing.');
 		}
@@ -138,7 +138,7 @@ export class SoundscaperDeliveryPublication {
 		report: DeliveryReport,
 		authority: SoundscaperDeliveryCurrentAuthorityV1,
 		revalidateAuthority: () => PromiseLike<SoundscaperDeliveryCurrentAuthorityV1> | SoundscaperDeliveryCurrentAuthorityV1,
-	): Promise<SoundscaperDeliverySummary> {
+	) {
 		const row = operation.row;
 		sealedRow(row);
 		const description = soundscaperDeliveryDescription(row, this.#repository);
@@ -225,7 +225,7 @@ export class SoundscaperDeliveryPublication {
 		);
 	}
 
-	#assertActiveClaim({ row: expected, phase }: PublicationOperation): void {
+	#assertActiveClaim({ row: expected, phase }: PublicationOperation) {
 		if (phase === 'retired') throw new Error('The Soundscaper delivery claim changed before publication.');
 		this.#assertWriter();
 		if (!this.#repository.matchesActivePublicationClaim(expected)) {
@@ -261,7 +261,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	/** A retained publication journal needs exact recovery before this job can render again. */
-	async #recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot, retireUnlinked = false): Promise<boolean> {
+	async #recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot, retireUnlinked = false) {
 		if (!this.#repository.journal(row.job_id, 'exists')) return false;
 		const previous = this.#operations.get(row.job_id);
 		if (previous) await previous.settled;
@@ -317,12 +317,12 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	#isCurrentRootAuthorization(root: SoundscaperDeliveryRoot, matchRevocation = false): boolean {
+	#isCurrentRootAuthorization(root: SoundscaperDeliveryRoot, matchRevocation = false) {
 		const live = this.#roots.require(root.grantId);
 		return live.revokedAtMs === (matchRevocation ? root.revokedAtMs : null) && live.authorizedAtMs === root.authorizedAtMs;
 	}
 
-	#requeueAuthorized(row: SoundscaperDeliveryQueueAttempt, root: SoundscaperDeliveryRoot): void {
+	#requeueAuthorized(row: SoundscaperDeliveryQueueAttempt, root: SoundscaperDeliveryRoot) {
 		if (this.#isCurrentRootAuthorization(root) && this.#repository.matchesCurrentAttempt(row)) {
 			this.#repository.setState(row.job_id, 'queued', null, true);
 		}
@@ -363,7 +363,7 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	#recordStageCleanupFailure(jobId: string, error: unknown): void {
+	#recordStageCleanupFailure(jobId: string, error: unknown) {
 		if (error instanceof SoundscaperDeliveryStageOwnershipError) this.#repository.setState(jobId, 'failed', 'staging-ownership-lost');
 		else this.#repository.setState(jobId, 'needs-authorization', 'staging-cleanup-unavailable');
 	}
@@ -421,7 +421,7 @@ export class SoundscaperDeliveryPublication {
 		return true;
 	}
 
-	async #revalidateRecoveryRoot({ row, root, assertCurrent }: Omit<PublicationRecovery, 'fileFence'>): Promise<boolean> {
+	async #revalidateRecoveryRoot({ row, root, assertCurrent }: Omit<PublicationRecovery, 'fileFence'>) {
 		assertCurrent();
 		const valid = await this.#roots.revalidate(root);
 		assertCurrent();
@@ -453,7 +453,7 @@ export class SoundscaperDeliveryPublication {
 		operation: PublicationOperation,
 		root: SoundscaperDeliveryRoot,
 		write: SoundscaperDeliveryWrite,
-	): Promise<SoundscaperDeliveryCommittedReceipt | undefined> {
+	) {
 		const jobId = operation.row.job_id;
 		const target = this.#repository.journal(jobId, 'final_name');
 		if (!target) return;
@@ -487,7 +487,7 @@ export class SoundscaperDeliveryPublication {
 		return undefined;
 	}
 
-	#publicationReceipt(jobId: string, finalName: unknown): Record<string, unknown> {
+	#publicationReceipt(jobId: string, finalName: unknown) {
 		const journal = this.#repository.journal(jobId);
 		if (!journal || journal.final_name !== finalName) {
 			throw new Error('The saved Soundscaper delivery publication changed during recovery.');

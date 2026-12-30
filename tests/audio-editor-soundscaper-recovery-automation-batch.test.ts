@@ -42,7 +42,7 @@ void test('recovery batches valid automation lanes around damaged slots', contex
 function observeLaneDrafts(context: TestContext, projectId: string) {
 	const counts: number[] = [];
 	const clone = globalThis.structuredClone;
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === projectId
 			&& 'automationLanes' in value && Array.isArray(value.automationLanes)) counts.push(value.automationLanes.length);
 		return clone(value, options);

@@ -47,7 +47,7 @@ test('ordinary delivery port packets need only their native stage copy', async c
 			},
 		});
 		const slice = ArrayBuffer.prototype.slice;
-		const bufferCopies = context.mock.method(ArrayBuffer.prototype, 'slice', function (this: ArrayBuffer, start?: number, end?: number): ArrayBuffer {
+		const bufferCopies = context.mock.method(ArrayBuffer.prototype, 'slice', function (this: ArrayBuffer, start?: number, end?: number) {
 			if (this.byteLength === packetBytes) copies[phase]++;
 			return slice.call(this, start, end);
 		});
@@ -98,7 +98,7 @@ test('ordinary delivery port packets need only their native stage copy', async c
 	}
 });
 
-async function request(port: MessagePort, sequence: number, operation: string, payload: unknown): Promise<unknown> {
+async function request(port: MessagePort, sequence: number, operation: string, payload: unknown) {
 	const reply = receive(port);
 	port.postMessage({ protocolVersion: 1, type: 'request', sequence, operation, payload });
 	const response = await reply;

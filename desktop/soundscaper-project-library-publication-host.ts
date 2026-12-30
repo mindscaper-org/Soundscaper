@@ -421,7 +421,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		transactionId: string,
 		lease: SoundscaperDesktopProjectLibraryLease,
 		stages: readonly Readonly<SoundscaperDesktopProjectLibraryPublicationStage>[],
-	): Promise<void> {
+	) {
 		let abandoned = false;
 		try {
 			abandoned = abandonSoundscaperDesktopProjectLibraryPublication(
@@ -433,7 +433,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			.catch(() => undefined);
 	}
 
-	#assertOperational(): void {
+	#assertOperational() {
 		this.#gate.assertOperational();
 	}
 
@@ -446,13 +446,13 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		return result.finally(() => { this.#operationActive = false; });
 	}
 
-	#newId(): string {
+	#newId() {
 		const value = this.#randomId();
 		if (!ID.test(value)) throw new TypeError('Soundscaper desktop baseline publication id generator is invalid');
 		return value;
 	}
 
-	#timestamp(): number {
+	#timestamp() {
 		return nonNegativeInteger(this.#now(), 'publication timestamp');
 	}
 }

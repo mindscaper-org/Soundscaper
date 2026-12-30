@@ -120,7 +120,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 	} finally { write.run(row.json, row.digest); }
 });
 
-async function countInventoryVisits<T>(length: number, firstId: string, operation: (visited: () => number) => Promise<T>): Promise<T> {
+async function countInventoryVisits<T>(length: number, firstId: string, operation: (visited: () => number) => Promise<T>) {
 	let visits = 0;
 	const property = Object.getOwnPropertyDescriptor(Array.prototype, 'map')!;
 	const map = Array.prototype.map;

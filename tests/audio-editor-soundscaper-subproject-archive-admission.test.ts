@@ -75,7 +75,7 @@ void test('Insert Scape Subproject admits private decoded documents without dupl
 	const clone = structuredClone;
 	let admissionCopyBytes = 0;
 	let returnedCopyBytes = 0;
-	const observed = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observed = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (isObjectValue(value) && 'id' in value && value.id === child.id
 			&& 'opaqueExtensions' in value && value.opaqueExtensions && typeof value.opaqueExtensions === 'object'
 			&& 'media' in value.opaqueExtensions && value.opaqueExtensions.media instanceof Uint8Array) {

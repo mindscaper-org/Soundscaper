@@ -43,7 +43,7 @@ test('installed ARA canary refuses false success evidence and symbolic fixture b
 	}), /symbolic/iu);
 });
 
-async function fixture(context: test.TestContext): Promise<string> {
+async function fixture(context: test.TestContext) {
 	const root = await createTestTempDirectory(context, 'soundscaper-ara-canary-');
 	await mkdir(join(root, 'self-test/SoundscaperARAFixture.vst3/Contents/x86_64-linux'), { recursive: true });
 	await writeFile(join(root, 'self-test/soundscaper_ara_host_self_test'), 'native host canary');

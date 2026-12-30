@@ -109,7 +109,7 @@ function orderedTempoMap(map: DataRecord, events: readonly DataRecord[], ordered
 		orderRepairReason: `Restored the original order of tempo events from their saved ${clock} positions.` };
 }
 
-function recoveryTempoRate(bpm: DataRecord | null): Rational | null {
+function recoveryTempoRate(bpm: DataRecord | null) {
 	if (typeof bpm?.num !== 'number' || typeof bpm.den !== 'number' || bpm.num <= 0 || bpm.den <= 0) return null;
 	try {
 		const rate = normalizeRational({ num: bpm.num, den: bpm.den });

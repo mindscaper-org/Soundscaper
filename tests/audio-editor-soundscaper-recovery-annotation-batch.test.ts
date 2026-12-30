@@ -27,7 +27,7 @@ void test('recovery reuses its private full marker array for admission', context
 	let privateMarkers: unknown;
 	let reused = false;
 	const clone = globalThis.structuredClone;
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		const copy = clone(value, options);
 		if (value === damaged) privateMarkers = (copy as typeof damaged).timelineAnnotations;
 		else if (value && typeof value === 'object' && 'timelineAnnotations' in value && privateMarkers
@@ -81,7 +81,7 @@ void test('recovery reports a rejected marker without readmitting the same draft
 function observeAnnotationDrafts(context: TestContext, projectId: string) {
 	const sizes: number[] = [];
 	const clone = globalThis.structuredClone;
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === projectId
 			&& 'timelineAnnotations' in value && Array.isArray(value.timelineAnnotations)) sizes.push(value.timelineAnnotations.length);
 		return clone(value, options);

@@ -5,7 +5,6 @@ import {
 } from '../common/editor/assistance/assistance-asset-reference-v1.ts'
 import {
 	normalizeAutomationLaneV21,
-	type AutomationLaneV21,
 } from '../common/editor/automation-lane-v21.ts'
 import { normalizeAudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21.ts'
 import {
@@ -13,7 +12,6 @@ import {
 	defaultMixerChannelMapV21,
 	normalizeMixerGraphV21,
 	type MixerEdgeV21,
-	type MixerGraphV21,
 	type MixerStripV21,
 } from '../common/editor/mixer-graph-v21.ts'
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts'
@@ -139,13 +137,13 @@ export function admitOwnedSoundscaperProjectDocument(project: unknown): Soundsca
 	return validateNormalizedSoundscaperProjectDraft(project as Record<string, unknown>)
 }
 
-function validateNormalizedSoundscaperProjectDraft(draft: Record<string, unknown>): SoundscaperProject {
+function validateNormalizedSoundscaperProjectDraft(draft: Record<string, unknown>) {
 	normalizeSoundscaperProjectDraft(draft)
 	validateSoundscaperProject(draft)
 	return draft as SoundscaperProject
 }
 
-function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>): Record<string, unknown> {
+function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>) {
 	draft.automationLanes = normalizeLaneCollection(draft.automationLanes)
 	draft.mixer = normalizeMixerGraphV21(draft.mixer)
 	draft.masteringSequences = normalizeSoundscaperMasteringSequences(draft.masteringSequences)
@@ -182,14 +180,14 @@ export function loadSoundscaperProject(value: unknown): LoadedSoundscaperProject
 	})
 }
 
-function normalizeLaneCollection(value: unknown): readonly AutomationLaneV21[] {
+function normalizeLaneCollection(value: unknown) {
 	if (!Array.isArray(value) || value.length > 4_096) {
 		throw new RangeError('project.automationLanes must contain at most 4096 lanes')
 	}
 	return Object.freeze(value.map((lane) => normalizeAutomationLaneV21(lane)))
 }
 
-function createFolderAwareDefaultMixerGraph(project: Record<string, unknown>): MixerGraphV21 {
+function createFolderAwareDefaultMixerGraph(project: Record<string, unknown>) {
 	const tracks = recordArray(project.tracks, 'project.tracks')
 		.filter((track) => track.type === 'audio')
 	const masterChannels = Number(project.masterChannels)
@@ -277,12 +275,12 @@ function assignmentEdge(
 	})
 }
 
-function recordArray(value: unknown, name: string): Record<string, unknown>[] {
+function recordArray(value: unknown, name: string) {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array`)
 	return value.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`))
 }
 
-function dataRecord(value: unknown, name: string): Record<string, unknown> {
+function dataRecord(value: unknown, name: string) {
 	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object`)
 	return value as Record<string, unknown>
 }

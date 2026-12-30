@@ -362,7 +362,7 @@ function insertRevision(
 	database: DatabaseSync,
 	project: Readonly<SoundscaperDesktopLibraryProject>,
 	media: Readonly<SoundscaperDesktopLibraryMedia>,
-): void {
+) {
 	database.prepare(`
 		INSERT INTO project_revisions (
 			project_id, project_revision, project_sha256, entry_id, relative_file,
@@ -400,7 +400,7 @@ function insertCompletedJournal(
 	next: ReturnType<typeof metadata>,
 	project: Readonly<SoundscaperDesktopLibraryProject>,
 	media: Readonly<SoundscaperDesktopLibraryMedia>,
-): void {
+) {
 	const previousJson = JSON.stringify(previous);
 	const nextJson = JSON.stringify(next);
 	database.prepare(`

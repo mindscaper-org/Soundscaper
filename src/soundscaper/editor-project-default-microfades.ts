@@ -68,7 +68,7 @@ export function withSoundscaperDefaultMicrofades(
 }
 
 /** Editing the first period boundary can retain the complete audible lead-in of a phased repeat. */
-function preservesLoopPeriodOpening(before: AudioClip, after: AudioClip): boolean {
+function preservesLoopPeriodOpening(before: AudioClip, after: AudioClip) {
 	if (!comparableLoopEdges(before, after)) return false;
 	const oldLoop = readClipLoop(before);
 	const newLoop = readClipLoop(after);
@@ -80,7 +80,7 @@ function preservesLoopPeriodOpening(before: AudioClip, after: AudioClip): boolea
 		: before.sourceStartFrame + before.sourceDurationFrames === after.sourceStartFrame + after.sourceDurationFrames;
 }
 
-function preservesLoopClosingWindow(before: AudioClip, after: AudioClip, frames: number): boolean {
+function preservesLoopClosingWindow(before: AudioClip, after: AudioClip, frames: number) {
 	if (!comparableLoopEdges(before, after) || after.durationFrames === undefined) return false;
 	const oldLoop = readClipLoop(before);
 	const newLoop = readClipLoop(after);
@@ -105,7 +105,7 @@ function comparableLoopEdges(before: AudioClip, after: AudioClip) {
 		&& !before.stretchToTempo && !after.stretchToTempo;
 }
 
-function retainedLoopSegmentOffset(before: AudioClip, after: AudioClip): number | null {
+function retainedLoopSegmentOffset(before: AudioClip, after: AudioClip) {
 	if (before.durationFrames === undefined || after.durationFrames === undefined || before.durationFrames <= after.durationFrames
 		|| before.sourceId !== after.sourceId || before.reversed !== after.reversed || before.anchor !== 'sample' || after.anchor !== 'sample') return null;
 	if (before.timelineStartFrame === undefined || after.timelineStartFrame === undefined || !readClipLoop(before)) return null;

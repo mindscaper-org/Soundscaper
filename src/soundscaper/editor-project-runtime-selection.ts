@@ -227,7 +227,7 @@ function createHistory(
 	});
 }
 
-function writableHistory(history: unknown): SoundscaperProjectHistory {
+function writableHistory(history: unknown) {
 	const descriptor = history && typeof history === 'object'
 		? Object.getOwnPropertyDescriptor(history, 'present') : undefined;
 	if (!descriptor || !Object.hasOwn(descriptor, 'value') || !descriptor.enumerable) {

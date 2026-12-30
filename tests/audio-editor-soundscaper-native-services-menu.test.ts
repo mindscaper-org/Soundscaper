@@ -41,7 +41,7 @@ function flatten(items: readonly SoundscaperNativeServicesMenuItem[]): Soundscap
 	return items.flatMap((item) => [item, ...flatten(item.items ?? [])]);
 }
 
-function find(items: readonly SoundscaperNativeServicesMenuItem[], id: string): SoundscaperNativeServicesMenuItem {
+function find(items: readonly SoundscaperNativeServicesMenuItem[], id: string) {
 	const found = flatten(items).find((item) => item.id === id);
 	assert.ok(found, `expected a ${id} entry`);
 	return found;

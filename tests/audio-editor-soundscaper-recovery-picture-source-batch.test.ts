@@ -86,7 +86,7 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 	const expectedSources = project.sources.filter(({ id }) => !omitted.has(id));
 	const clone = globalThis.structuredClone;
 	let partialDrafts = 0;
-	const observer = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observer = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (isObjectValue(value) && 'id' in value && value.id === project.id
 			&& 'sources' in value && Array.isArray(value.sources) && value.sources.length > 0 && value.sources.length < expectedSources.length
 			&& 'tracks' in value && Array.isArray(value.tracks) && value.tracks.length === 0) partialDrafts += 1;

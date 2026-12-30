@@ -173,7 +173,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		assert.ok(plan);
 		assertVideoKeyframeExportPlanV7(plan);
 		const reads: string[] = [];
-		const load = async (storageKey: string): Promise<Blob | null> => {
+		const load = async (storageKey: string) => {
 			reads.push(storageKey);
 			const body = await receiver.loadMediaAsset(storageKey);
 			return body == null ? null : canonicalMediaContentBlob(body);

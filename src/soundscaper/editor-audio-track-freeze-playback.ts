@@ -116,7 +116,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		return await prepareNativeFreezes(project, options.signal, true) || baseChanged === true;
 	}
 
-	async function prepareNativeFreezes(project: object, signal: AbortSignal | undefined, keepVerified: boolean): Promise<boolean> {
+	async function prepareNativeFreezes(project: object, signal: AbortSignal | undefined, keepVerified: boolean) {
 		const candidate = dataRecord(project, 'Soundscaper freeze activation project');
 		if (!isCurrentProjectSchemaIdentity(candidate, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return false;
 		const projectId = stableId(candidate.id, 'Soundscaper freeze activation project');
@@ -527,7 +527,7 @@ function arrayValue(value: unknown, name: string): readonly unknown[] {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
 	return value;
 }
-function dataRecord(value: unknown, name: string): DataRecord {
+function dataRecord(value: unknown, name: string) {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be an object.`);
 	return value as DataRecord;
 }

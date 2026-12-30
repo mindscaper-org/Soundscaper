@@ -435,7 +435,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		selectedLaneId: string | null,
 		current: SoundscaperAutomationAuthority,
 		allowReadOnly = false,
-	): SoundscaperAutomationTarget {
+	) {
 		const id = requiredLaneId(selectedLaneId);
 		if (!allowReadOnly && (current.readOnly || current.lockReadOnly)) {
 			throw new Error('Automation capture requires writable project authority.');
@@ -464,7 +464,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		return target?.lane.id === activeSession.laneId && !target.locked;
 	}
 
-	function assertGesture(gestureToken: SoundscaperAutomationGestureToken): CaptureSession {
+	function assertGesture(gestureToken: SoundscaperAutomationGestureToken) {
 		if (!session) throw new Error('An active automation gesture is required.');
 		if (!matchesAutomationGestureToken(gestureToken, session)) throw new Error('The automation gesture generation is stale.');
 		if (!session.gestureActive) throw new Error('The automation gesture is no longer active.');

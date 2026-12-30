@@ -46,11 +46,11 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 	const registered: string[] = [];
 	let disposal: Promise<void> | null = null;
 
-	const owner = (event: unknown): object => {
+	const owner = (event: unknown) => {
 		if (disposal) throw new Error('Soundscaper desktop baseline main IPC is disposed');
 		return objectReference(ownerFor(event));
 	};
-	const connection = (event: unknown): SoundscaperDesktopProjectLibraryMainSession => {
+	const connection = (event: unknown) => {
 		const renderer = owner(event);
 		const session = connections.get(renderer);
 		if (session) return session;
@@ -62,14 +62,14 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 		handle(channel, handler);
 		registered.push(channel);
 	};
-	function removeHandlers(): unknown[] {
+	function removeHandlers() {
 		const failures: unknown[] = [];
 		for (const channel of registered.splice(0).reverse()) {
 			try { removeHandler(channel); } catch (error) { failures.push(error); }
 		}
 		return failures;
 	}
-	function revokeOwner(renderer: object): Promise<void> {
+	function revokeOwner(renderer: object) {
 		const target = objectReference(renderer);
 		refused.add(target);
 		const closing = retiring.get(target);
@@ -178,7 +178,7 @@ function startTrackedCleanup(retain: (completion: Promise<void>) => void, close:
 	return completion;
 }
 
-function objectReference(value: unknown): object {
+function objectReference(value: unknown) {
 	if ((!isObjectValue(value)) && typeof value !== 'function') {
 		throw new TypeError('Soundscaper desktop baseline renderer owner must be an object reference');
 	}

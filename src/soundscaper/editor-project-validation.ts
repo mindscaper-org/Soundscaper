@@ -102,7 +102,7 @@ export function normalizeSoundscaperMasteringSequences(value: unknown): readonly
 	return sequences;
 }
 
-function validateAdditions(project: Record<string, unknown>): void {
+function validateAdditions(project: Record<string, unknown>) {
 	const masteringSequences = normalizeSoundscaperMasteringSequences(
 		readClosedDomainField(project, 'masteringSequences', 'Soundscaper project'),
 	);

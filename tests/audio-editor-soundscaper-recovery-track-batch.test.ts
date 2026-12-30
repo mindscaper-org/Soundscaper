@@ -24,7 +24,7 @@ void test('repair admits intact tracks in both sequences without cloning progres
 	const damaged = { ...original, metadata: { damaged: true } };
 	const clone = globalThis.structuredClone;
 	const observedTrackCounts: number[] = [];
-	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === original.id
 			&& 'tracks' in value && Array.isArray(value.tracks)) observedTrackCounts.push(value.tracks.length);
 		return clone(value, options);
@@ -92,7 +92,7 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 		});
 		const clone = globalThis.structuredClone;
 		const observedTrackCounts: number[] = [];
-		const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions) => {
 			if (value && typeof value === 'object' && 'id' in value && value.id === saved.id
 				&& 'tracks' in value && Array.isArray(value.tracks) && 'clips' in value && Array.isArray(value.clips)
 				&& value.clips.length === 0) observedTrackCounts.push(value.tracks.length);

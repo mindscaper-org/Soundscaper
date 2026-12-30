@@ -103,7 +103,7 @@ export class SoundscaperDeliveryStageOwnershipError extends Error {}
 export function createUnavailableSoundscaperDeliveryFilesystemAuthority(
 	detail: string,
 ): SoundscaperDeliveryFilesystemAuthority {
-	const refuse = async (): Promise<never> => {
+	const refuse = async () => {
 		throw new SoundscaperDeliveryFilesystemUnavailableError(detail);
 	};
 	return Object.freeze({

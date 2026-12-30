@@ -63,7 +63,7 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 		}
 		return descriptor(value, key);
 	});
-	Array.prototype[Symbol.iterator] = function (this: unknown[]): ArrayIterator<unknown> {
+	Array.prototype[Symbol.iterator] = function (this: unknown[]) {
 		if (this === trackInventory && new Error().stack?.includes('at prepareValidatedTrackDuplicateCarrier')) trackTraversals++;
 		return iterate.call(this) as ArrayIterator<unknown>;
 	};

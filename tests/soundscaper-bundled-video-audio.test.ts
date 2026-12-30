@@ -512,7 +512,7 @@ async function audioPacketBytes(bytes: Uint8Array, codec: string): Promise<Uint8
 	} finally { input.dispose(); }
 }
 
-async function firstPicturePacket(bytes: Uint8Array): Promise<EncodedPacket> {
+async function firstPicturePacket(bytes: Uint8Array) {
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([Uint8Array.from(bytes)])) });
 	try {
 		const track = await input.getPrimaryVideoTrack();

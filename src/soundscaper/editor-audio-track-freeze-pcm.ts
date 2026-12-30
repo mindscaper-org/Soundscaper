@@ -164,7 +164,7 @@ async function linkedInputsAreCurrent(
 	expected: readonly Readonly<{ readonly sourceId: string; readonly contentSha256: string }>[],
 	sources: ReadonlyMap<unknown, DataRecord | null>,
 	verifyInput: (source: DataRecord) => Promise<VerifiedFreezePcm>,
-): Promise<boolean> {
+) {
 	if (!authorities.some(({ storage }) => storage === LINKED_AUDIO_ORIGINAL_SOURCE_STORAGE_TYPE)) return true;
 	const linkedStorageKeys = new Set(authorities.filter(({ storage }) => storage === LINKED_AUDIO_ORIGINAL_SOURCE_STORAGE_TYPE)
 		.map(({ id }) => id));

@@ -182,7 +182,7 @@ function closedRecord<const Field extends string>(
 	value: unknown,
 	fields: readonly Field[],
 	label: string,
-): Readonly<Record<Field, unknown>> {
+) {
 	const record = plainRecord(value, label);
 	const keys = Reflect.ownKeys(record);
 	if (keys.length !== fields.length || keys.some(
@@ -197,7 +197,7 @@ function closedRecord<const Field extends string>(
 	return record as Readonly<Record<Field, unknown>>;
 }
 
-function plainRecord(value: unknown, label: string): Record<string, unknown> {
+function plainRecord(value: unknown, label: string) {
 	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${label} must be a plain record.`);

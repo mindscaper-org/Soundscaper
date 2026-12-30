@@ -208,7 +208,7 @@ function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledV
 	const view = dataViewOf(metadata);
 	const readBoxes = createFinalizedMovieBoxReader(view);
 	const children = ({ start, end }: IsoBox) => readBoxes(start, end);
-	const child = (boxes: readonly IsoBox[], type: string): IsoBox => {
+	const child = (boxes: readonly IsoBox[], type: string) => {
 		const box = boxes.find(candidate => candidate.type === type);
 		if (!box) throw new Error(`Video output is missing ${type}.`);
 		return box;
@@ -256,7 +256,7 @@ function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledV
 /** Inspect the completed mux buffer in place, within each parent box. */
 function createFinalizedMovieBoxReader(view: DataView) {
 	let headers = 0;
-	return (start: number, end: number): IsoBox[] => {
+	return (start: number, end: number) => {
 		const boxes: IsoBox[] = [];
 		for (let offset = start; offset < end;) {
 			if (++headers > MAXIMUM_MOVIE_HEADERS || end - offset < 8) invalidMovieBox();
@@ -280,7 +280,7 @@ function invalidMovieBox(): never {
 }
 
 /** Locate movie metadata in the muxer's already validated top-level box layout. */
-function finalizedMovieBytes(bytes: Uint8Array<ArrayBuffer>, signal: AbortSignal | undefined): Uint8Array<ArrayBuffer> {
+function finalizedMovieBytes(bytes: Uint8Array<ArrayBuffer>, signal: AbortSignal | undefined) {
 	const view = dataViewOf(bytes);
 	for (let offset = 0; offset < bytes.byteLength;) {
 		signal?.throwIfAborted();

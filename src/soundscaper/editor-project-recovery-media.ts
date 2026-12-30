@@ -85,7 +85,7 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 		restoreRange(middle, end);
 	}
 
-	function restoreSource(index: number): void {
+	function restoreSource(index: number) {
 		const source = sources[index];
 		const path = `sources[${slots[index]}]`;
 		const candidate = record(source);
@@ -219,7 +219,7 @@ export function restoreVerifiedRecoveryAudioSourceFields(source: Record<string, 
 
 async function isConfirmedPcmDependencyDamage(store: Pick<MediaReadStore, 'getSourceMetadata'>,
 	storageKey: string, error: unknown,
-): Promise<boolean> {
+) {
 	const diagnostic = 'Copy-on-write source dependency ';
 	if (!(error instanceof Error)) return false;
 	const missing = error.message.startsWith(diagnostic) && error.message.endsWith(' is missing.');
@@ -310,7 +310,7 @@ function isConfirmedMediaDamage(error: unknown) {
 		|| /^(?:The requested (?:local )?audio source (?:could not be found|is missing)\.|Source storage chunk \d+ (?:is missing|does not exist)\.|The local audio source (?:is truncated|contains an invalid chunk)\.|The immutable source dependency graph contains a cycle\.|A derived source replacement points beyond its base source\.|The OPFS PCM packet is truncated\.)$/u.test(error.message);
 }
 
-function unavailableReadFailure(error: unknown): Error | null {
+function unavailableReadFailure(error: unknown) {
 	const seen = new Set<unknown>();
 	let current = error;
 	while (current instanceof Error && !seen.has(current)) {
