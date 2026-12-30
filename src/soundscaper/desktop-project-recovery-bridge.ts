@@ -12,7 +12,7 @@ export interface SoundscaperDesktopProjectRecoveryBridge {
 	readProjectRecoveryCandidate?(projectId: string, revision: number): Promise<ProjectRecoveryCandidate | null>;
 }
 
-export function soundscaperDesktopRecoveryCandidateKey(projectId: string, revision: number): string {
+export function soundscaperDesktopRecoveryCandidateKey(projectId: string, revision: number) {
 	return `desktop:${projectId}:${revision}`;
 }
 

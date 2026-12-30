@@ -15,7 +15,7 @@ export class SoundscaperDesktopFreezeSizeAdmission {
 	#confirmation?: FileSizeWarningConfirmation;
 	#generation = 0;
 
-	setConfirmation(confirmation?: FileSizeWarningConfirmation): void {
+	setConfirmation(confirmation?: FileSizeWarningConfirmation) {
 		if (confirmation !== undefined && typeof confirmation !== 'function') {
 			throw new TypeError('Soundscaper desktop media confirmation must be a function.');
 		}
@@ -26,7 +26,7 @@ export class SoundscaperDesktopFreezeSizeAdmission {
 		}
 	}
 
-	forget(projectId: string): void { this.#accepted.delete(projectId); }
+	forget(projectId: string) { this.#accepted.delete(projectId); }
 
 	options(projectId: string, nativeEntryId: string | undefined, options: FileSizeWarningOptions = {},
 		usePresentation = false): DesktopFreezeSizeOptions {
@@ -75,7 +75,7 @@ export class SoundscaperDesktopFreezeSizeAdmission {
 	}
 }
 
-export function assertSoundscaperDesktopMediaPublicationCurrent(options: FileSizeWarningOptions): void {
+export function assertSoundscaperDesktopMediaPublicationCurrent(options: FileSizeWarningOptions) {
 	options.signal?.throwIfAborted();
 	options.assertCurrent?.();
 }

@@ -20,6 +20,6 @@ export function workspacePanelAvailable(
 	return !DEFERRED_PANEL_IDS.has(panelId);
 }
 
-export function workspacePanelRestoresCaptureFocus(_panelId: string): boolean {
+export function workspacePanelRestoresCaptureFocus(_panelId: string) {
 	return false;
 }

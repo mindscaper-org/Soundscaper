@@ -2,7 +2,7 @@
 
 export function useProductNativeServicesMenuRefresh(
 	_input: Readonly<{ readonly productId: string }>,
-): void {}
+) {}
 
 export function createProductWorkspaceApplicationMenuRuntime(): Readonly<Record<string, null>> {
 	return Object.freeze({

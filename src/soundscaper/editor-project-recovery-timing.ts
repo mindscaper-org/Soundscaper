@@ -34,8 +34,7 @@ export function repairSoundscaperRecoverySequenceNames(saved: DataRecord, availa
 
 export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 	const map = record(value);
-	if (map?.mode !== 'musical' && map?.mode !== 'sampleLocked') return null;
-	if (!Array.isArray(map.events) || map.events.length > AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS) return null;
+	if (map?.mode !== 'musical' && map?.mode !== 'sampleLocked' || !Array.isArray(map.events) || map.events.length > AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS) return null;
 	const events: readonly unknown[] = map.events;
 	const checked: DataRecord[] = [];
 	const retained: DataRecord[] = [];

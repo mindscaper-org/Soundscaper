@@ -171,8 +171,7 @@ export function restoreSoundscaperRecoveryTracks(
 				}
 			}
 		}
-		if (addTrack(candidate)) return;
-		if (!isNonBlankString(trackId) || !['audio', 'label', 'video'].includes(String(track.type))) return;
+		if (addTrack(candidate) || !isNonBlankString(trackId) || !['audio', 'label', 'video'].includes(String(track.type))) return;
 		const defaultTrack = createSoundscaperProject({
 			id: project.id, sampleRate: project.sampleRate, masterChannels: project.masterChannels,
 			tracks: [{ id: trackId, type: track.type }],

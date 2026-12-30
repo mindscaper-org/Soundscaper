@@ -96,8 +96,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		if (typeof control !== 'string' || !audioTrackIds.has(control)) continue;
 		const changedControl = previousControls.has(key) && previousControl !== control;
 		// An unchanged selector cannot rewrite advanced routing authored elsewhere.
-		if (assigned.length > 0 && !changedControl) continue;
-		if (assigned.length === 1 && assigned[0].source.kind === 'track' && assigned[0].source.id === control) continue;
+		if (assigned.length > 0 && !changedControl || assigned.length === 1 && assigned[0].source.kind === 'track' && assigned[0].source.id === control) continue;
 		const existing = assigned[0];
 		const width = strip.kind === 'track' ? widths.get(strip.id) ?? declaredWidth : declaredWidth;
 		const sourceWidth = widths.get(control) ?? project.masterChannels;

@@ -301,8 +301,7 @@ function reconcileGraphAfterInheritedCommand(
 			}
 			return false;
 		}
-		if (edge.source.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.source.id)) return false;
-		if (edge.destination.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.destination.id)) return false;
+		if (edge.source.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.source.id) || edge.destination.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.destination.id)) return false;
 		if (edge.destination.kind !== 'effect-sidechain') return true;
 		const { strip, effectId } = edge.destination;
 		if (strip.kind === 'track') {

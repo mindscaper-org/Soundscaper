@@ -33,7 +33,7 @@ const BEXT_LOUDNESS_FIELDS = ['loudnessValue', 'loudnessRange', 'maxTruePeakLeve
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
 export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', value: unknown, attempt: RecoverySectionAdmission,
 	note: (path: string, reason: string) => void,
-): void {
+) {
 	const saved = record(value);
 	const base = saved && { ...saved };
 	if (section === 'metadata' && base) for (const key of ALTERNATIVES) delete base[key];
@@ -111,7 +111,7 @@ function repairCartPostTimers(value: unknown): Readonly<{ value: DataRecord; omi
 }
 
 /** Use the disabled default only when the saved loop bounds admit unchanged. */
-export function restoreRecoveryLoop(value: unknown, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
+export function restoreRecoveryLoop(value: unknown, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void) {
 	const loop = record(value);
 	if (loop && typeof loop.enabled !== 'boolean' && attempt('loop', draft => {
 		draft.loop = { ...loop, enabled: false };
@@ -123,7 +123,7 @@ export function restoreRecoveryLoop(value: unknown, attempt: RecoverySectionAdmi
 }
 
 /** Restore each authoritative clock with a matching legacy projection. */
-export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
+export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void) {
 	const fields = ['tempoMap', 'signatureMap'] as const;
 	const timingPath = 'tempo, tempoMap, signatureMap';
 	const restoreMaps = (draft: DataRecord) => { for (const field of fields) draft[field] = raw[field]; };
@@ -182,7 +182,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionA
 export function restoreRecoveryCollection(
 	field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences' | 'metadata.sessionSnapshots', value: unknown, attempt: RecoverySectionAdmission,
 	note: RecoveryNote, repairItem?: RepairCollectionItem,
-): void {
+) {
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
 	const append = (draft: DataRecord, additions: readonly unknown[]) => {
@@ -312,7 +312,7 @@ function recoverableBinItems(saved: readonly unknown[], availableSlots: Readonly
 }
 
 /** Repair annotations only when their saved identity and batch owner agree. */
-export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
+export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void) {
 	if (!Array.isArray(value)) return;
 	const annotations: readonly unknown[] = value;
 	let authority: ReturnType<typeof recoveryAnnotationAuthority> | undefined;
@@ -344,7 +344,7 @@ function recoveryAnnotationAuthority(items: readonly unknown[]) {
 /** Recover malformed gaps and cue titles while retaining the authored order and region references. */
 export function restoreSoundscaperRecoveryMastering(value: unknown, project: SoundscaperProject, attempt: RecoverySectionAdmission,
 	note: (path: string, reason: string) => void,
-): void {
+) {
 	if (!Array.isArray(value) || !value.length) return;
 	const sequences: readonly unknown[] = value;
 	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
@@ -514,7 +514,7 @@ function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unk
 }
 
 /** Restore surviving sequence clocks before any track is admitted. */
-export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
+export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void) {
 	const rows: readonly unknown[] = Array.isArray(raw.sequences) ? raw.sequences : [];
 	const empty = rows.map(value => {
 		const sequence = record(value);

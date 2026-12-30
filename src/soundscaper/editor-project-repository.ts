@@ -74,7 +74,7 @@ export class SoundscaperProjectRepository implements ProjectRepositoryPort {
 		}
 	}
 
-	claimWriteFence(projectId: string): Promise<string> {
+	claimWriteFence(projectId: string) {
 		return this.#delegate.claimWriteFence!(projectId)
 	}
 
@@ -120,7 +120,7 @@ export class SoundscaperProjectRepository implements ProjectRepositoryPort {
 	async maintainCurrentProject(
 		projectId: string,
 		maintenance: ProjectPostCommitMaintenance,
-	): Promise<void> {
+	) {
 		if (typeof this.#delegate.maintainCurrentProject === 'function') {
 			await this.#delegate.maintainCurrentProject(projectId, maintenance)
 			return
@@ -168,7 +168,7 @@ export class SoundscaperProjectRepository implements ProjectRepositoryPort {
 		return this.#delegate.deleteSnapshot?.(this.#snapshot(project)) ?? Promise.resolve(false)
 	}
 
-	async delete(projectId: string): Promise<void> {
+	async delete(projectId: string) {
 		await this.#delegate.delete(projectId)
 	}
 

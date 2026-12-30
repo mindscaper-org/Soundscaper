@@ -3,7 +3,7 @@ import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-featu
 import type { ProjectFeatureRequirementsManifest } from '../common/editor/project-feature-requirements.ts';
 
 /** The current track's frozen render does not describe an inactive arrangement. */
-export function prepareSoundscaperPlaylistValidation(project: Record<string, unknown>, trackId: string): void {
+export function prepareSoundscaperPlaylistValidation(project: Record<string, unknown>, trackId: string) {
 	const tracks = project.tracks as Record<string, unknown>[];
 	const track = tracks.find(track => track.id === trackId);
 	if (!track || !Object.hasOwn(track, 'audioFreeze')) return;

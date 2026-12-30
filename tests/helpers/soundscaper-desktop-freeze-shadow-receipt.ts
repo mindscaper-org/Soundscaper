@@ -16,7 +16,7 @@ export async function assertColdFreezeShadowReceiptRefused(context: TestContext,
 	session: SoundscaperDesktopProjectLibraryMainSession;
 	project: SoundscaperProject;
 	visible: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>;
-}>): Promise<void> {
+}>) {
 	const repository = reopenedStore.projectRepository;
 	assert.ok(repository.createForScapeImportIfAbsent);
 	await repository.createForScapeImportIfAbsent(project);

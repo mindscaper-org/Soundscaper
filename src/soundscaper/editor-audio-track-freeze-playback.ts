@@ -464,8 +464,7 @@ function verifiedAdmissionStatus(
 	nativeStateMatches?: ReturnType<typeof createFreezeNativeStateMatcher>,
 ): 'fresh' | 'stale' {
 	try {
-		if (sidechainBlocked?.(track) ?? soundscaperFreezeSidechainProblem(project, track)) return 'stale';
-		if (!identitiesMatchDescriptors(sources, admission, bitDepthFor)) return 'stale';
+		if ((sidechainBlocked?.(track) ?? soundscaperFreezeSidechainProblem(project, track)) || !identitiesMatchDescriptors(sources, admission, bitDepthFor)) return 'stale';
 		const clips = clipsForTrack(track);
 		if (!(nativeStateMatches?.(track, clips) ?? soundscaperFreezeNativeStateMatches(project, track, clips))) return 'stale';
 		const digests = computeAudioTrackFreezeDigestsV1({

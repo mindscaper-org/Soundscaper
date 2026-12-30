@@ -106,8 +106,7 @@ export function applyAdmittedSoundscaperProjectCommand(
 		const metadataOnly = renaming || command.type === 'project/snapshot-remove';
 		const draft = metadataOnly ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 		applySessionSnapshotCommand(draft, command as SessionSnapshotCommand);
-		if (command.type === 'project/snapshot-restore' && sameProjectSnapshot(draft, project)) return project;
-		if (renaming && sameProjectSnapshot(draft.metadata, project.metadata)) return project;
+		if (command.type === 'project/snapshot-restore' && sameProjectSnapshot(draft, project) || renaming && sameProjectSnapshot(draft.metadata, project.metadata)) return project;
 		return finalize(metadataOnly ? structuredClone(draft) : draft, project, options);
 	}
 	if (hasAssistanceAssetUpsertCommandTypeV1(command)) {

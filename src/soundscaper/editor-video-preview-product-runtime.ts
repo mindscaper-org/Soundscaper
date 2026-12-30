@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-export function useFramescaperVideoProxyPreviewPressure(_options: unknown): void {}
+export function useFramescaperVideoProxyPreviewPressure(_options: unknown) {}
 
-export function publishEvaluatedVideoPreviewFrame(_request: unknown): boolean {
+export function publishEvaluatedVideoPreviewFrame(_request: unknown) {
 	return false;
 }
 

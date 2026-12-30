@@ -303,8 +303,7 @@ function createRecoveryPcmDigest() {
 
 function isConfirmedMediaDamage(error: unknown) {
 	if (isSoundscaperRecoveryBlockedFailure(error)) return false;
-	if (error instanceof PcmStorageCorruptionError) return true;
-	if (error instanceof LinkedOriginalContentUnavailableError) return true;
+	if (error instanceof PcmStorageCorruptionError || error instanceof LinkedOriginalContentUnavailableError) return true;
 	if (!(error instanceof Error)) return false;
 	return error.name === 'NotFoundError' || ('code' in error && error.code === 'ENOENT')
 		|| /^(?:The requested (?:local )?audio source (?:could not be found|is missing)\.|Source storage chunk \d+ (?:is missing|does not exist)\.|The local audio source (?:is truncated|contains an invalid chunk)\.|The immutable source dependency graph contains a cycle\.|A derived source replacement points beyond its base source\.|The OPFS PCM packet is truncated\.)$/u.test(error.message);

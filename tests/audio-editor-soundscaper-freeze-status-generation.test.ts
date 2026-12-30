@@ -61,7 +61,7 @@ void test('a pending Freeze does not own the same track in a replacement documen
 		await stale;
 		await binding.dispose();
 	}
-	assert.equal((await store.getSourceMetadata('retired-freeze')), null);
+	assert.equal(await store.getSourceMetadata('retired-freeze'), null);
 });
 
 void test('a Freeze started during preparation owns the render and retires the older request', async context => {

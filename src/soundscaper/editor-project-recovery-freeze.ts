@@ -28,7 +28,7 @@ type FreezeMetadataEdit = Readonly<{ index: number; field: FreezeMetadataField; 
 /** Admit independent saved Freeze descriptors together while keeping the original order of refusals. */
 export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks: ReadonlySet<string>, attempt: Admission,
 	repairs: ReadonlyMap<number, FreezeMetadataRepair>, note: (path: string, reason: string) => void,
-): void {
+) {
 	const tracks: readonly unknown[] = arrayOrEmpty(saved);
 	const freezes = tracks.flatMap((value, index) => {
 		const track = record(value);

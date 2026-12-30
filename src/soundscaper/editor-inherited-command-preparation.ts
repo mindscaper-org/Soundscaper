@@ -14,7 +14,7 @@ const TRACK_CONTROLS = new Set(['name', 'color', 'height', 'mute', 'solo', 'arme
 const CLIP_FADE_FIELDS = new Set(['fadeInFrames', 'fadeOutFrames', 'fadeInShape', 'fadeOutShape']);
 
 /** Controls and annotation appends share a draft; clock, topology and product edits remain barriers. */
-export function shareableInheritedCommand(command: AudioEditorCommand): boolean {
+export function shareableInheritedCommand(command: AudioEditorCommand) {
 	if (command.type === 'batch') return command.commands.length > 0 && command.commands.every(shareableInheritedCommand);
 	if (command.type === 'project/rename' || command.type === 'selection/set' || command.type === 'timeline-annotation/add') return true;
 	if (command.type === 'clip/update') return Object.keys(command.changes).every(key => CLIP_FADE_FIELDS.has(key));
@@ -58,7 +58,7 @@ export function prepareInheritedCommandDraft(project: SoundscaperProject, comman
 	return commanded;
 }
 
-export function stripAudioFreezeRequirements(project: Data): void {
+export function stripAudioFreezeRequirements(project: Data) {
 	const manifest = dataRecord(project.featureRequirements, 'project.featureRequirements');
 	if (!Array.isArray(manifest.requirements)) throw new TypeError('project.featureRequirements.requirements must be an array.');
 	const requirements: readonly unknown[] = manifest.requirements;

@@ -24,14 +24,14 @@ type DataRecord = Readonly<Record<string, unknown>>
 const TEXT_ENCODER = new TextEncoder()
 const instanceDigests = new Map<string, string>()
 
-export function soundscaperNativePluginRequirementId(instanceId: string): string {
+export function soundscaperNativePluginRequirementId(instanceId: string) {
 	return `${SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX}${instanceDigest(instanceId)}`
 }
 
 export function soundscaperNativePluginFeatureId(
 	instanceId: string,
 	format: SoundscaperNativePluginFormat,
-): string {
+) {
 	return `${SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX}${format}.${instanceDigest(instanceId)}`
 }
 
@@ -39,7 +39,7 @@ export function soundscaperNativePluginFeatureId(
 export function reconcileSoundscaperNativePluginRequirements(
 	project: DataRecord,
 	manifest: ProjectFeatureRequirementsManifest,
-): ProjectFeatureRequirementsManifest {
+) {
 	return createSoundscaperNativePluginRequirementReconciler(project)(manifest)
 }
 

@@ -356,9 +356,9 @@ function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1, canonical 
 		metadataReads: 0,
 		hasDerivedSource: true,
 		generation: 1,
-		afterLiveRead(): void { /* Most reads finish without intervention. */ },
-		afterDerivedRead(): void { /* Most reads finish without intervention. */ },
-		onMetadata(): void { /* Most reads finish without intervention. */ },
+		afterLiveRead() { /* Most reads finish without intervention. */ },
+		afterDerivedRead() { /* Most reads finish without intervention. */ },
+		onMetadata() { /* Most reads finish without intervention. */ },
 		getSourceMetadata(id: string) {
 			store.metadataReads += 1;
 			store.onMetadata();

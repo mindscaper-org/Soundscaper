@@ -309,7 +309,7 @@ export async function stageFreezeSource(
 	}
 }
 
-export function hashFreezeBody(body: FreezeBody, signal?: AbortSignal): string {
+export function hashFreezeBody(body: FreezeBody, signal?: AbortSignal) {
 	const digestWriter = sha256.create();
 	const header = new Uint8Array(4);
 	const headerView = new DataView(header.buffer);

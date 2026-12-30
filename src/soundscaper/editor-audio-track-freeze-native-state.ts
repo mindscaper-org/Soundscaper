@@ -13,7 +13,7 @@ const encoder = new TextEncoder();
 /** Product-owned custody for vendor state outside the shared V1 insert digest. */
 export function soundscaperFreezeNativeStateDigest(
 	project: DataRecord, track: DataRecord, clips = ownedClipRecords(project, track),
-): string | null {
+) {
 	return nativeStateDigest(project, track, activeClipNativeInstanceIds(clips));
 }
 
@@ -35,7 +35,7 @@ function nativeStateDigest(
 
 export function soundscaperFreezeNativeStateMatches(
 	project: DataRecord, track: DataRecord, clips = ownedClipRecords(project, track),
-): boolean {
+) {
 	return nativeStateMatches(project, track, clips);
 }
 
@@ -74,7 +74,7 @@ function nativeStateMatches(
 	});
 }
 
-export function assertSoundscaperFreezeNativeStateCurrent(project: DataRecord, trackId: string): void {
+export function assertSoundscaperFreezeNativeStateCurrent(project: DataRecord, trackId: string) {
 	const track = tracks(project).find(candidate => candidate.id === trackId);
 	if (track && !soundscaperFreezeNativeStateMatches(project, track)) {
 		throw new RangeError('The audio freeze native plug-in state changed since the render.');
@@ -83,7 +83,7 @@ export function assertSoundscaperFreezeNativeStateCurrent(project: DataRecord, t
 
 export function updateSoundscaperFreezeNativeState(
 	draft: Record<string, unknown>, trackId: string, operation: 'install' | 'clear',
-): void {
+) {
 	mapTracks(draft, (track) => track.id === trackId
 		? withBoundDigest(track, operation === 'install' ? soundscaperFreezeNativeStateDigest(draft, track) : null)
 		: track);
@@ -92,7 +92,7 @@ export function updateSoundscaperFreezeNativeState(
 /** Keep the first known body of each insert that may become active again in the saved V1 rack. */
 export function preserveLegacySoundscaperFreezeNativeState(
 	draft: Record<string, unknown>, previous: DataRecord, instanceId: string,
-): void {
+) {
 	const previousState = nativeStates(previous).find(state => state.instanceId === instanceId);
 	if (JSON.stringify(nativeStateIdentity(previousState))
 		=== JSON.stringify(nativeStateIdentity(nativeStates(draft).find(state => state.instanceId === instanceId)))) return;

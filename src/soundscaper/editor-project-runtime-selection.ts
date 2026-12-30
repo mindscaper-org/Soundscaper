@@ -111,7 +111,7 @@ export interface SoundscaperProjectRuntimeSelection {
 const ownedRuntimeSelections = new WeakSet<object>();
 
 /** Identify the immutable product runtime whose detached projections stay in caller custody. */
-export function isSoundscaperProjectRuntimeSelection(value: object): boolean {
+export function isSoundscaperProjectRuntimeSelection(value: object) {
 	return ownedRuntimeSelections.has(value);
 }
 

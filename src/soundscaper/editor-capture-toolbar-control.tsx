@@ -13,16 +13,16 @@ interface CaptureSnapshot {
 	readonly capture?: Readonly<{ readonly phase?: string }> | null;
 }
 
-export function useFramescaperCaptureRecordVisibility(_snapshot: CaptureSnapshot): boolean {
+export function useFramescaperCaptureRecordVisibility(_snapshot: CaptureSnapshot) {
 	return false;
 }
 
 export function framescaperCaptureRecordRequired(
 	_capture: CaptureSnapshot['capture'],
-): boolean {
+) {
 	return false;
 }
 
-export default function SoundscaperCaptureRecordControl(): null {
+export default function SoundscaperCaptureRecordControl() {
 	return null;
 }

@@ -31,7 +31,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	path: string;
 	admit(path: string, playlists: readonly unknown[], reportFailure: boolean, takeGraphs: readonly unknown[]): boolean;
 	note(path: string, reason: string, reasonCode: ProjectRecoveryReasonCode): void;
-}>): void {
+}>) {
 	const { playlists, active, recoveredActive, availableSources, ownsCollection, path, admit, note } = options;
 	const byId = ownsCollection ? exactRecordIdIndex(playlists.map(record).filter(playlist => playlist !== null)) : null;
 	const accepted = new Map<number, unknown>([[active, recoveredActive]]);

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 function sha256(value: Uint8Array) { return fixtureSha256(value); }
 
-export async function packagedAppFixture(root: string, sourceRevision: string): Promise<void> {
+export async function packagedAppFixture(root: string, sourceRevision: string) {
 	const resources = join(root, 'linux-unpacked/resources');
 	await mkdir(resources, { recursive: true });
 	await writeFile(join(root, 'linux-unpacked/soundscaper'), 'executable');

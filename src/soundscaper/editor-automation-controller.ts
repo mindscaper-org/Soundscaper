@@ -253,11 +253,9 @@ function restoreAutomationReadbackV21(
 	capturedLane: AutomationLaneV21,
 	resolveTarget: (laneId: string) => SoundscaperAutomationTarget | null,
 ) {
-	if (!host.engine.previewScheduledParameter && !host.engine.restoreScheduledAutomationLane) return;
-	if (text(own(record(host.project), 'id')) !== projectId) return;
+	if (!host.engine.previewScheduledParameter && !host.engine.restoreScheduledAutomationLane || text(own(record(host.project), 'id')) !== projectId) return;
 	const target = resolveTarget(capturedLane.id);
-	if (!target || target.descriptor.id !== canonicalParameterAddressKey(capturedLane.address)) return;
-	if (host.engine.restoreScheduledAutomationLane?.(target.lane) === true || !host.engine.previewScheduledParameter) return;
+	if (!target || target.descriptor.id !== canonicalParameterAddressKey(capturedLane.address) || host.engine.restoreScheduledAutomationLane?.(target.lane) === true || !host.engine.previewScheduledParameter) return;
 	const current = controllerAuthority(host);
 	const value = evaluateAutomationLaneAtFrameV21(target.lane, current.positionFrame, {
 		sampleRate: current.sampleRate,

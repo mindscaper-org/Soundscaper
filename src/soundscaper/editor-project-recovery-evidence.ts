@@ -31,7 +31,7 @@ export function readSoundscaperProjectRecoveryEvidence(
 	return null;
 }
 
-export function hasSoundscaperProjectRecoveryEvidence(rows: readonly ProjectRecoveryCandidate[], error: unknown): boolean {
+export function hasSoundscaperProjectRecoveryEvidence(rows: readonly ProjectRecoveryCandidate[], error: unknown) {
 	return readSoundscaperProjectRecoveryEvidence(rows, error) === true;
 }
 

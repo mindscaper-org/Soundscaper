@@ -219,10 +219,10 @@ void test('individual clip export projects custom maps after the clip narrows it
 	mono.getChannelData(0).fill(0.5);
 	const engine = createSoundscaperRenderEngine({
 		audioContextFactory: null,
-		offlineAudioContextFactory: settings => new OfflineAudioContext(settings) as unknown as globalThis.OfflineAudioContext,
+		offlineAudioContextFactory: settings => new OfflineAudioContext(settings) as globalThis.OfflineAudioContext,
 	});
 	try {
-		engine.loadProject(snapshot as unknown as EngineProject, new Map([['mono', mono as unknown as AudioBuffer]]));
+		engine.loadProject(snapshot as EngineProject, new Map([['mono', mono as AudioBuffer]]));
 		const audio = await engine.renderMix({
 			startFrame: output.range.startFrame, endFrame: output.range.endFrame, includeTail: false,
 			includeMaster: false, includeTrackPan: false,
@@ -256,15 +256,15 @@ function idleSends() {
 
 async function renderVoice(project: SoundscaperProject, values: readonly number[], includeTrackPan = true, trackId = 'voice') {
 	const context = new OfflineAudioContext(project.masterChannels, FRAMES, SAMPLE_RATE);
-	const graph = buildProjectGraphV21(context as unknown as BaseAudioContext, context.destination as unknown as AudioNode,
-		project as unknown as EngineProject, { metering: false, includeTrackPan });
+	const graph = buildProjectGraphV21(context as BaseAudioContext, context.destination as AudioNode,
+		project as EngineProject, { metering: false, includeTrackPan });
 	const input = graph.trackInputs.get(trackId);
 	assert.ok(input);
 	const source = context.createBufferSource();
 	const buffer = context.createBuffer(values.length, FRAMES, SAMPLE_RATE);
 	for (const [channel, value] of values.entries()) buffer.getChannelData(channel).fill(value);
 	source.buffer = buffer;
-	(source as unknown as AudioBufferSourceNode).connect(input);
+	(source as AudioBufferSourceNode).connect(input);
 	source.start();
 	const rendered = await context.startRendering();
 	return createFixtureArray(project.masterChannels, (index) => rendered.getChannelData(index)[FRAMES - 1]);

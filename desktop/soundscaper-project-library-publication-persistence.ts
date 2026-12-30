@@ -111,7 +111,7 @@ export function prepareSoundscaperDesktopProjectLibraryPublication(
 	plan: Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>,
 	stages: readonly Readonly<SoundscaperDesktopProjectLibraryPublicationStage>[],
 	now: number,
-): void {
+) {
 	if (!TRANSACTION_ID.test(transactionId)) {
 		throw new TypeError('Soundscaper desktop baseline publication transaction id is invalid');
 	}
@@ -206,7 +206,7 @@ export function commitSoundscaperDesktopProjectLibraryPublication(
 	publication: Readonly<SoundscaperDesktopProjectLibraryPersistedPublication>,
 	lease: SoundscaperDesktopProjectLibraryLease,
 	now: number, assertFencedCurrent: (() => void) | null = null,
-): void {
+) {
 	transaction(database, () => {
 		const currentLease = assertSoundscaperDesktopProjectLibraryPublicationLease(database, lease, now);
 		const current = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);

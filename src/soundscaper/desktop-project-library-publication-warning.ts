@@ -119,12 +119,12 @@ export function createSoundscaperDesktopDocumentApproval(
 }
 
 /** Media admission uses the caller's presentation port, never document-only consent. */
-export function soundscaperDesktopMediaWarningOptions(options: FileSizeWarningOptions): FileSizeWarningOptions {
+export function soundscaperDesktopMediaWarningOptions(options: FileSizeWarningOptions) {
 	return options.confirmFileSizeWarning && DOCUMENT_APPROVALS.get(options.confirmFileSizeWarning)?.options || options;
 }
 
 /** Await the exact document decision before bridge admission or media reads. */
-export async function admitSoundscaperDesktopPublication(request: SoundscaperDesktopRendererPublication): Promise<void> {
+export async function admitSoundscaperDesktopPublication(request: SoundscaperDesktopRendererPublication) {
 	await confirmFileSizeWarning(request.documentByteLength, MAXIMUM_PROJECT_PUBLICATION_DOCUMENT_BYTES,
 		'Project document', request);
 }

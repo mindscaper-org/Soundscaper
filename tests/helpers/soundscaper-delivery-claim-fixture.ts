@@ -16,7 +16,7 @@ import { description, result } from './soundscaper-delivery-adapter-fixtures.ts'
 import { createSoundscaperDeliveryFilesystemFixture } from './soundscaper-delivery-filesystem-fixture.ts';
 import { deferred as createTestDeferred } from './async-test-control.ts';
 
-export async function sealDelivery(service: SoundscaperDeliveryService, claimId: string): Promise<void> {
+export async function sealDelivery(service: SoundscaperDeliveryService, claimId: string) {
 	const { writeId } = await service.beginWrite({ claimId, fileName: 'preflight.wav', size: 4 });
 	await service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writeId);

@@ -203,10 +203,10 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		const options = readOptions(optionsValue)
 		return this.#exclusive(() => this.#catalog.listProjects(options))
 	}
-	setFileSizeWarningConfirmation(confirmation?: FileSizeWarningConfirmation): void {
+	setFileSizeWarningConfirmation(confirmation?: FileSizeWarningConfirmation) {
 		this.#mediaAdmission.setConfirmation(confirmation)
 	}
-	claimProjectWriteFence(projectId: string): Promise<string> {
+	claimProjectWriteFence(projectId: string) {
 		return this.#exclusive(async () => {
 			const token = await this.#bridge.claimProjectWriteFence(validateSoundscaperDesktopProjectId(projectId))
 			if (typeof token !== 'string' || !/^[a-f0-9]{48}$/u.test(token)) throw new TypeError('Invalid desktop write fence')
@@ -278,7 +278,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		})
 	}
 
-	deleteProject(projectIdValue: string): Promise<void> {
+	deleteProject(projectIdValue: string) {
 		return this.#exclusive(() => this.#catalog.deleteProject(projectIdValue))
 	}
 
@@ -292,11 +292,11 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		})
 	}
 
-	cleanupDeletedProject(projectIdValue: string): Promise<boolean> {
+	cleanupDeletedProject(projectIdValue: string) {
 		return this.#exclusive(() => this.#catalog.cleanupDeletedProject(projectIdValue))
 	}
 
-	settleDeletedProject(projectIdValue: string): Promise<boolean> {
+	settleDeletedProject(projectIdValue: string) {
 		return this.#exclusive(() => this.#catalog.settleDeletedProject(projectIdValue))
 	}
 

@@ -15,18 +15,18 @@ export function normalizeControlValue(value: unknown, descriptor: ParameterDescr
 	return value === 0 ? 0 : value;
 }
 
-export function nonNegativeFrame(value: unknown): number {
+export function nonNegativeFrame(value: unknown) {
 	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError('Automation frame authority must be a non-negative safe integer.');
 	}
 	return Number(value);
 }
 
-export function positiveSafeInteger(value: unknown, name: string): number {
+export function positiveSafeInteger(value: unknown, name: string) {
 	return requirePositiveSafeInteger(value, name);
 }
 
-export function safeIncrement(value: number, name: string): number {
+export function safeIncrement(value: number, name: string) {
 	const next = value + 1;
 	if (!Number.isSafeInteger(next)) throw new RangeError(`${name} overflowed.`);
 	return next;

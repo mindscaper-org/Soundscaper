@@ -126,7 +126,7 @@ function nativePluginPlaybackProjection<Project extends object>(
 function opaque<Project extends object>(project: Project): PlaybackProjectProjection<Project> {
 	const shell = createSoundscaperOpaqueCustodyConsumerProject(project)
 	return Object.freeze({
-		project: shell as unknown as Project,
+		project: shell as Project,
 		featureRequirementsReport: null,
 		audioEffectPlaybackBypass: null,
 		audioRenderedFallback: null,

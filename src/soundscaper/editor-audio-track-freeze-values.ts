@@ -17,7 +17,7 @@ export function dataArray(value: unknown, name: string): readonly DataRecord[] {
 		.map((candidate, index) => dataRecord(candidate, `${name}[${index}]`)));
 }
 
-export function arrayValue(value: unknown, name: string): readonly unknown[] {
+export function arrayValue(value: unknown, name: string) {
 	return denseArraySnapshot(value, name);
 }
 
@@ -38,19 +38,19 @@ export function stableId(value: unknown, name: string): string {
 	return value;
 }
 
-export function nonNegativeInteger(value: unknown, name: string): number {
+export function nonNegativeInteger(value: unknown, name: string) {
 	if (!Number.isSafeInteger(value) || Number(value) < 0 || Object.is(value, -0)) {
 		throw new RangeError(`${name} must be nonnegative.`);
 	}
 	return Number(value);
 }
 
-export function positiveInteger(value: unknown, name: string): number {
+export function positiveInteger(value: unknown, name: string) {
 	if (!Number.isSafeInteger(value) || Number(value) < 1) throw new RangeError(`${name} must be positive.`);
 	return Number(value);
 }
 
-export function safeAdd(left: number, right: number, name: string): number {
+export function safeAdd(left: number, right: number, name: string) {
 	if (!Number.isSafeInteger(left) || left < 0 || Object.is(left, -0)
 		|| !Number.isSafeInteger(right) || right < 0 || Object.is(right, -0)) {
 		throw new RangeError(`${name} requires nonnegative safe frame operands.`);
@@ -60,7 +60,7 @@ export function safeAdd(left: number, right: number, name: string): number {
 	return result;
 }
 
-export function throwIfAborted(signal?: AbortSignal): void {
+export function throwIfAborted(signal?: AbortSignal) {
 	if (signal?.aborted) throw signal.reason ?? new DOMException('Audio freeze operation aborted.', 'AbortError');
 }
 

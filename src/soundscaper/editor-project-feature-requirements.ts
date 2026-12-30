@@ -42,7 +42,7 @@ const TEXT_ENCODER = new TextEncoder();
 const freezeRequirementIds = new Map<string, string>();
 
 /** Derive a bounded manifest identity without narrowing the inherited track-ID domain. */
-export function soundscaperAudioTrackFreezeRequirementId(trackIdValue: unknown): string {
+export function soundscaperAudioTrackFreezeRequirementId(trackIdValue: unknown) {
 	const trackId = stableId(trackIdValue, 'audio track');
 	const retained = freezeRequirementIds.get(trackId);
 	if (retained !== undefined) return retained;
@@ -64,7 +64,7 @@ export function reconcileSoundscaperFreezeRequirements(
 	projectValue: DataRecord,
 	manifestValue: ProjectFeatureRequirementsManifest,
 	label = 'Soundscaper project',
-): ProjectFeatureRequirementsManifest {
+) {
 	return reconcileFreezeRequirements(projectValue, manifestValue, label, expectedFreezeRequirements);
 }
 
@@ -154,7 +154,7 @@ function validateFreezeRequirements(
 export function rebindSoundscaperFreezeSourceIdentities(
 	projectValue: Record<string, unknown>,
 	sourceIdMap: ReadonlyMap<string, string>,
-): void {
+) {
 	let sourcesChanged = false;
 	for (const [sourceId, replacement] of sourceIdMap) {
 		if (sourceId !== replacement) {
@@ -185,7 +185,7 @@ export function rebindSoundscaperFreezeSourceIdentities(
 export function reconcileSoundscaperProjectFeatureRequirements(
 	project: DataRecord,
 	manifest: ProjectFeatureRequirementsManifest,
-): ProjectFeatureRequirementsManifest {
+) {
 	return reconcileSoundscaperNativePluginRequirements(
 		project,
 		reconcileSoundscaperFreezeRequirements(project, manifest),
@@ -212,7 +212,7 @@ export function validateSoundscaperProjectFeatureRequirements(project: DataRecor
 export function rebindSoundscaperProjectSourceIdentities(
 	project: Record<string, unknown>,
 	sourceIdMap: ReadonlyMap<string, string>,
-): void {
+) {
 	rebindSessionSnapshotSourceIdentities(project, sourceIdMap, rebindSoundscaperProjectSourceIdentities);
 	rebindSoundscaperFreezeSourceIdentities(project, sourceIdMap);
 	const assets = normalizeAssistanceAssetReferencesV1(project.assistanceAssets);

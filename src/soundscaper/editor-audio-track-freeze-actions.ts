@@ -226,7 +226,7 @@ export function createSoundscaperAudioFreezeActions(
 	});
 	return Object.freeze({
 		actions,
-		dispose(): Promise<void> {
+		dispose() {
 			if (disposal) return disposal;
 			const pending = active;
 			disposal = pending?.promise.then(() => undefined, (error: unknown) => {

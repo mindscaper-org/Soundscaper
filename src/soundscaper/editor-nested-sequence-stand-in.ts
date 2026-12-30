@@ -21,6 +21,6 @@ export const nestedSequenceFrameAtPlayhead: typeof Menu.nestedSequenceFrameAtPla
 	throw new Error('Nested sequences require Framescaper.');
 };
 
-export default function SoundscaperNestedSequenceLane(_props: Parameters<typeof Lane.default>[0]): null {
+export default function SoundscaperNestedSequenceLane(_props: Parameters<typeof Lane.default>[0]) {
 	return null;
 }

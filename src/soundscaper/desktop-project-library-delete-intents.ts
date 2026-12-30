@@ -54,7 +54,7 @@ export async function reconcileSoundscaperDesktopDeleteIntents(options: Readonly
 	bridge: SoundscaperDesktopRendererBridge;
 	shadow: SoundscaperDesktopDeleteIntentShadowStore;
 	intents: SoundscaperDesktopDeleteIntents;
-}>): Promise<void> {
+}>) {
 	for (const intent of await options.intents.list()) {
 		const bundle = await readDeleteIntentBundle(options.profile, options.bridge, intent.projectId);
 		if (bundle === undefined) continue;
@@ -128,7 +128,7 @@ export class SoundscaperDesktopDeleteIntents {
 		return intent;
 	}
 
-	async remove(intent: SoundscaperDesktopDeleteIntent): Promise<void> {
+	async remove(intent: SoundscaperDesktopDeleteIntent) {
 		if (!await this.#store.deleteIfCurrent(key(intent.projectId), intent)) {
 			throw new Error('The desktop  delete intent changed before cleanup.');
 		}

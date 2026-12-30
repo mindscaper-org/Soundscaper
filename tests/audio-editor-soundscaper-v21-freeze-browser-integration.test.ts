@@ -417,12 +417,12 @@ class MemoryFreezeStore {
 	#discardFailure: Error | null = null;
 	#metadataGate: Readonly<{ started: ReturnType<typeof deferred>; continuation: ReturnType<typeof deferred> }> | null = null;
 
-	seed(id: string, channels: readonly Float32Array[]): void {
+	seed(id: string, channels: readonly Float32Array[]) {
 		this.#sources.set(id, this.#stored(id, channels, `seed-${++this.#token}`, {}));
 	}
 
 	has(id: string) { return this.#sources.has(id); }
-	failNextDiscard(error: Error): void { this.#discardFailure = error; }
+	failNextDiscard(error: Error) { this.#discardFailure = error; }
 	deferNextMetadata(): Readonly<{ started: Promise<void>; resolve(): void }> {
 		const started = deferred();
 		const continuation = deferred();

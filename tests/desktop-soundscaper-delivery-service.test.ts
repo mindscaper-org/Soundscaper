@@ -242,7 +242,7 @@ test('publication revalidates project authority at the authenticated link bounda
 	const original = description().projectIdentity;
 	const changed = Object.freeze({ ...original, projectRevision: 18, projectSha256: 'b'.repeat(64) });
 	const service = await fixture.start({
-		readProjectIdentity: async () => (++authorityReads < 4 ? original : changed),
+		readProjectIdentity: async () => ++authorityReads < 4 ? original : changed,
 	});
 	const grant = await service.authorizeRoot(fixture.outputRoot);
 	const queuedDescription = descriptionFor(grant.grantId);

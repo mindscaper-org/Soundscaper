@@ -187,7 +187,7 @@ function exactDenseTuple<const Expected extends readonly unknown[]>(
 		}
 		result.push(descriptor.value);
 	}
-	return Object.freeze(result) as unknown as Expected;
+	return Object.freeze(result) as Expected;
 }
 
 function snapshotClosedRecord<const Field extends string>(

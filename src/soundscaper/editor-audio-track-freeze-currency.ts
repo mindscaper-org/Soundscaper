@@ -136,5 +136,5 @@ function persistedContentDigest(source: DataRecord | undefined) {
 }
 
 function records(value: unknown) {
-	return (arrayOrEmpty(value) as readonly DataRecord[]);
+	return arrayOrEmpty(value) as readonly DataRecord[];
 }

@@ -102,7 +102,7 @@ function hasActiveTrackInserts(track: EngineTrack) {
 	return activeRackEffects(track).some(effect => effect.enabled !== false && effect.bypassed !== true);
 }
 
-export function assertSoundscaperFreezeSidechainBoundary(project: DataRecord, track: DataRecord): void {
+export function assertSoundscaperFreezeSidechainBoundary(project: DataRecord, track: DataRecord) {
 	const problem = soundscaperFreezeSidechainProblem(project, track);
 	if (problem) throw new Error(problem);
 }

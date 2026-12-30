@@ -37,7 +37,7 @@ export function createSoundscaperProjectStore(
 }
 
 /** Explicit temporary authority retains the exact product profile without shared library state. */
-export function createSoundscaperEphemeralProjectStore(): AudioEditorProjectStore {
+export function createSoundscaperEphemeralProjectStore() {
 	return createSelectedStore({ indexedDB: null, preferOpfs: false, memoryFallback: true, ephemeralMemory: true })
 }
 

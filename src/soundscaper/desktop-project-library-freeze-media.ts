@@ -130,7 +130,7 @@ export async function streamSoundscaperDesktopFreezeBody(
 	store: Pick<SoundscaperDesktopFreezeStore, 'readSourceChunks'>,
 	onChunk: (offset: number, bytes: Uint8Array, final: boolean) => PromiseLike<void> | void,
 	signal?: AbortSignal,
-): Promise<void> {
+) {
 	return streamFreezeBody(createDesktopFreezeSourceReader(project), body, store, onChunk, signal)
 }
 

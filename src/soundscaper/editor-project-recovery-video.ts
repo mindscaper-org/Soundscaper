@@ -292,7 +292,7 @@ function completeTimingReference(timing: DataRecord, summary: TimingSummary) {
 /** Restore redundant source fields supported by the verified original and its timing asset. */
 export function restoreVerifiedRecoveryVideoSourceFields(source: Record<string, unknown>, repair: SoundscaperRecoveryVideoSourceRepair,
 	note: (field: string, reason: string) => void,
-): void {
+) {
 	const { timing: reference, codecs, rate } = repair;
 	if (codecs?.videoCodec && !Object.hasOwn(source, 'videoCodec')) {
 		source.videoCodec = codecs.videoCodec;

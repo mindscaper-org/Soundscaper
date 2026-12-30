@@ -41,8 +41,7 @@ export function repairRecoveryIxml(value: unknown): Readonly<{
 	if (points && !repairs.length && !restoredTracks && !trackRepairs.length) return null;
 	try {
 		const parsed = parseIxmlPayload(new TextEncoder().encode(saved.rawXml));
-		if (points && parsed.syncPoints.length !== points.length) return null;
-		if (trackRows && parsed.tracks.length !== trackRows.length) return null;
+		if (points && parsed.syncPoints.length !== points.length || trackRows && parsed.tracks.length !== trackRows.length) return null;
 		const syncPoints = points?.slice() ?? [...parsed.syncPoints];
 		for (const { index, missing } of repairs) {
 			const original = parsed.syncPoints[index];

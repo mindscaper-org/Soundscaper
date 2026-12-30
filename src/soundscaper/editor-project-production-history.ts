@@ -98,7 +98,7 @@ export function createSoundscaperProductionHistory(
 	project: unknown,
 	revision: SoundscaperProductionHistoryRevision,
 	options: Readonly<{ limit?: number }> = {},
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(createEditorProjectHistory(
 		project, mechanics(revision), AUDIO_EDITOR_HISTORY_LIMIT, options,
 	));
@@ -115,7 +115,7 @@ export function validateSoundscaperProductionHistory(
 export function cloneSoundscaperProductionHistory(
 	history: SoundscaperProductionHistoryState | unknown,
 	revision: SoundscaperProductionHistoryRevision,
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(cloneEditorProjectHistory(history, mechanics(revision)));
 }
 
@@ -124,7 +124,7 @@ export function executeSoundscaperProductionCommand(
 	command: unknown,
 	revision: SoundscaperProductionHistoryRevision,
 	options: SoundscaperProductionCommandOptions = {},
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(executeEditorProjectCommand(history, command, mechanics(revision), options));
 }
 
@@ -132,7 +132,7 @@ export function undoSoundscaperProductionCommand(
 	history: SoundscaperProductionHistoryState | unknown,
 	revision: SoundscaperProductionHistoryRevision,
 	options: SoundscaperProductionCommandOptions = {},
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(undoEditorProjectCommand(history, mechanics(revision), options));
 }
 
@@ -140,7 +140,7 @@ export function redoSoundscaperProductionCommand(
 	history: SoundscaperProductionHistoryState | unknown,
 	revision: SoundscaperProductionHistoryRevision,
 	options: SoundscaperProductionCommandOptions = {},
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(redoEditorProjectCommand(history, mechanics(revision), options));
 }
 
@@ -150,7 +150,7 @@ export function collapseSoundscaperProductionHistory(
 	command: unknown,
 	revision: SoundscaperProductionHistoryRevision,
 	checkpoint?: SoundscaperProductionHistoryState,
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(collapseEditorProjectHistory(history, depth, command, mechanics(revision), checkpoint));
 }
 
@@ -160,6 +160,6 @@ export function rollbackSoundscaperProductionHistory(
 	revision: SoundscaperProductionHistoryRevision,
 	options: SoundscaperProductionCommandOptions = {},
 	checkpoint?: SoundscaperProductionHistoryState,
-): SoundscaperProductionHistoryState {
+) {
 	return asProduction(rollbackEditorProjectHistory(history, depth, mechanics(revision), options, checkpoint));
 }

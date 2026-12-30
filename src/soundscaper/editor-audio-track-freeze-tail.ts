@@ -5,7 +5,7 @@ import { dataArray, nonNegativeInteger, positiveInteger, safeAdd, stableId } fro
 
 /** Capture clip and track inserts in series, within the existing ten-second freeze tail budget. */
 export function soundscaperFreezeTailFrames(track: Readonly<Record<string, unknown>>, clips: readonly Readonly<Record<string, unknown>>[],
-	sampleRate: number, automationLanes: unknown, laneEndFrame: number): number {
+	sampleRate: number, automationLanes: unknown, laneEndFrame: number) {
 	const maximumTailSeconds = 10;
 	const maximumTailFrames = sampleRate * maximumTailSeconds;
 	const lanes = dataArray(automationLanes, 'freeze automation lanes');

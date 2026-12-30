@@ -41,11 +41,11 @@ export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: n
 		requiredBodyIndexes: Object.freeze(requiredBodyIndexes) });
 }
 
-export function isSoundscaperDesktopWriteFenceRefusal(error: unknown): boolean {
+export function isSoundscaperDesktopWriteFenceRefusal(error: unknown) {
 	return hasPublicationRefusalCode(error, 'write-fence');
 }
 
-export function isSoundscaperDesktopCreateRefusal(error: unknown): boolean {
+export function isSoundscaperDesktopCreateRefusal(error: unknown) {
 	return hasPublicationRefusalCode(error, 'compare-and-swap') || hasPublicationRefusalCode(error, 'destination-presence');
 }
 
@@ -108,7 +108,7 @@ export function inheritedData(value: object, field: string): unknown {
 	return undefined;
 }
 
-export function assertSoundscaperDesktopShadowStore(value: unknown): void {
+export function assertSoundscaperDesktopShadowStore(value: unknown) {
 	if (!value || typeof value !== 'object') throw new TypeError('The exact Soundscaper baseline shadow store is required.');
 	const repository = ownData(value, 'projectRepository', 'Soundscaper baseline shadow store');
 	const settings = ownData(value, 'settingsRepository', 'Soundscaper baseline shadow store');

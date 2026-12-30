@@ -4,7 +4,7 @@ export const MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES = 1_024;
 const encoder = new TextEncoder();
 
 /** Fit a generated title without splitting a Unicode code point or changing its suffix. */
-export function soundscaperProjectTitleWithSuffix(title: string, suffix: string): string {
+export function soundscaperProjectTitleWithSuffix(title: string, suffix: string) {
 	const prefixBudget = MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES - encoder.encode(suffix).byteLength;
 	if (prefixBudget < 0) throw new RangeError('The project copy suffix exceeds the desktop title limit.');
 	// Each UTF-16 code unit accounts for at most three UTF-8 bytes, including replacement characters.
@@ -13,6 +13,6 @@ export function soundscaperProjectTitleWithSuffix(title: string, suffix: string)
 	return `${title.slice(0, read)}${suffix}`;
 }
 
-export function soundscaperRecoveryTitle(title: string): string {
+export function soundscaperRecoveryTitle(title: string) {
 	return soundscaperProjectTitleWithSuffix(title, ' (recovered)');
 }

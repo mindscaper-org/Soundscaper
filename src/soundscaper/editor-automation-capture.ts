@@ -23,7 +23,7 @@ export function createAutomationGestureToken(identity: GestureIdentity): Soundsc
 	});
 }
 
-export function matchesAutomationGestureToken(value: SoundscaperAutomationGestureToken, identity: GestureIdentity): boolean {
+export function matchesAutomationGestureToken(value: SoundscaperAutomationGestureToken, identity: GestureIdentity) {
 	return value?.type === 'soundscaper-automation-gesture-v21'
 		&& value.laneId === identity.laneId && value.generation === identity.generation;
 }
@@ -67,7 +67,7 @@ export function compareAutomationCapturePositions(left: AutomationLanePositionV2
 export function appendAutomationCaptureSample(
 	samples: AutomationWriteCaptureSampleV21[],
 	sample: CaptureSampleInput,
-): void {
+) {
 	const previous = samples.at(-1);
 	if (previous) {
 		const order = compareAutomationCapturePositions(previous.position, sample.position);

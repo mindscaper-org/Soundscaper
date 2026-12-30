@@ -52,11 +52,11 @@ export function createTtsSourceDigestRecovery(original: DataRecord) {
 	const extension = createAssistanceTtsScriptScapeProjectAssetExtensionV1();
 	const verifiedScripts = new Map<string, string>();
 	return {
-		requiresBody(asset: ScapeAssetDescriptor): boolean {
+		requiresBody(asset: ScapeAssetDescriptor) {
 			return asset.kind === ASSISTANCE_TTS_SCRIPT_SCAPE_KIND_V1
 				&& candidatesByBody.get(asset.sourceId)?.reference.body.byteLength === asset.size;
 		},
-		async authenticateBody(asset: ScapeAssetDescriptor, bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<void> {
+		async authenticateBody(asset: ScapeAssetDescriptor, bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal) {
 			const candidate = candidatesByBody.get(asset.sourceId);
 			if (!candidate) return;
 			const { source, reference } = candidate;

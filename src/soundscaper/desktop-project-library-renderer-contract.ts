@@ -215,7 +215,7 @@ export function resolveSoundscaperDesktopRendererBridge(): SoundscaperDesktopRen
 export function validateSoundscaperDesktopRendererHandshake(
 	value: unknown,
 	profile: EditorProjectRuntimeProfile | unknown,
-): void {
+) {
 	assertSoundscaperProjectProfile(profile);
 	const prerequisite = editorProjectRuntimeProfilePrerequisiteDefinition(
 		editorProjectRuntimeProfileDefinition(profile).prerequisite,
@@ -375,18 +375,18 @@ export function validateSoundscaperDesktopBodyChunk(value: unknown, length: numb
 
 export function validateSoundscaperDesktopAcknowledgement(
 	value: unknown, bodyIndex: number, nextOffset: number, complete: boolean,
-): void {
+) {
 	const result = exactRecord(value, ['bodyIndex', 'nextOffset', 'complete'], 'Soundscaper desktop  acknowledgement');
 	if (result.bodyIndex !== bodyIndex || result.nextOffset !== nextOffset || result.complete !== complete) {
 		throw new Error('The Soundscaper desktop  acknowledgement changed its sequential write.');
 	}
 }
 
-export function validateSoundscaperDesktopAbort(value: unknown): void {
+export function validateSoundscaperDesktopAbort(value: unknown) {
 	if (typeof value !== 'boolean') throw new TypeError('The Soundscaper desktop  abort result is invalid.');
 }
 
-export function validateSoundscaperDesktopProjectId(value: unknown): string {
+export function validateSoundscaperDesktopProjectId(value: unknown) {
 	if (typeof value !== 'string' || !/^[\x21-\x7e]{1,256}$/u.test(value)) {
 		throw new TypeError('A bounded printable Soundscaper desktop project id is required.');
 	}

@@ -109,7 +109,7 @@ class FixtureSession implements SoundscaperDeliveryFilesystemSession {
 		return inspection;
 	}
 
-	inspect(): Promise<SoundscaperDeliveryFileInspection> {
+	inspect() {
 		return inspectHandle(this.#handle, this.#fence);
 	}
 
@@ -153,7 +153,7 @@ class FixtureSession implements SoundscaperDeliveryFilesystemSession {
 		return 'removed';
 	}
 
-	async abandon(): Promise<void> {
+	async abandon() {
 		if (this.#settled) return;
 		await this.#handle.close().catch(() => undefined);
 		this.#settled = true;

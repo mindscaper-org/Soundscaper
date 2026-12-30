@@ -76,7 +76,7 @@ const BASELINE: SoundscaperProductionHistoryRevision = {
 export function createSoundscaperProjectHistory(
 	project: unknown,
 	options: Readonly<{ limit?: number }> = {},
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(createSoundscaperProductionHistory(project, BASELINE, options));
 }
 
@@ -89,7 +89,7 @@ export function validateSoundscaperProjectHistory(
 
 export function cloneSoundscaperProjectHistory(
 	history: SoundscaperProjectHistory | unknown,
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(cloneSoundscaperProductionHistory(history, BASELINE));
 }
 
@@ -97,21 +97,21 @@ export function executeSoundscaperProjectCommand(
 	history: SoundscaperProjectHistory | unknown,
 	command: unknown,
 	options: SoundscaperProjectCommandOptions = {},
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(executeSoundscaperProductionCommand(history, command, BASELINE, options));
 }
 
 export function undoSoundscaperProjectCommand(
 	history: SoundscaperProjectHistory | unknown,
 	options: SoundscaperProjectCommandOptions = {},
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(undoSoundscaperProductionCommand(history, BASELINE, options));
 }
 
 export function redoSoundscaperProjectCommand(
 	history: SoundscaperProjectHistory | unknown,
 	options: SoundscaperProjectCommandOptions = {},
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(redoSoundscaperProductionCommand(history, BASELINE, options));
 }
 
@@ -120,7 +120,7 @@ export function collapseSoundscaperProjectHistory(
 	depth: number,
 	command: Parameters<typeof collapseSoundscaperProductionHistory>[2],
 	checkpoint?: SoundscaperProjectHistory,
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(collapseSoundscaperProductionHistory(history, depth, command, BASELINE,
 		checkpoint as SoundscaperProductionHistoryState | undefined));
 }
@@ -130,7 +130,7 @@ export function rollbackSoundscaperProjectHistory(
 	depth: number,
 	options: SoundscaperProjectCommandOptions = {},
 	checkpoint?: SoundscaperProjectHistory,
-): SoundscaperProjectHistory {
+) {
 	return asBaseline(rollbackSoundscaperProductionHistory(history, depth, BASELINE, options,
 		checkpoint as SoundscaperProductionHistoryState | undefined));
 }

@@ -105,7 +105,7 @@ export function boundDestination(
 export function validateExactResult(request: Readonly<{
 	readonly plan: unknown;
 	readonly result: SoundscaperDeliveryResultV1;
-}>): void {
+}>) {
 	const plan = request.plan as Readonly<{ sampleRate?: unknown }>;
 	if (request.result.report.subject.sampleRate !== plan.sampleRate) {
 		throw new Error('The delivery report semantics do not match the exact plan.');

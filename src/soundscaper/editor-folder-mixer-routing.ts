@@ -140,8 +140,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const currentProgramme = visitRoutes([key], assignments);
 		for (const sourceKey of sourceOrder) {
 			const source = cutSources.get(sourceKey);
-			if (!source || !formerSources.has(sourceKey)) continue;
-			if (currentSources.has(sourceKey) && (!formerProgramme.has(sourceKey) || currentProgramme.has(sourceKey))) continue;
+			if (!source || !formerSources.has(sourceKey) || currentSources.has(sourceKey) && (!formerProgramme.has(sourceKey) || currentProgramme.has(sourceKey))) continue;
 			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount, 'audible');
 			rememberAssignment(key, sourceKey);
 			visitRoutes([sourceKey], predecessors, currentSources);

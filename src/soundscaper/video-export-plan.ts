@@ -78,7 +78,7 @@ function buildSoundscaperVideoKeyframeExportPlan(
 		runtimeProject = selected !== runtimeProject && isRuntimeProjectProjection(runtimeProject)
 			? brandRuntimeProjectProjection(selected as RuntimeClipProject) : selected;
 	}
-	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project'));
+	const range = resolveVideoExportRange(runtimeProject, request.range ?? 'project');
 	const inventory = createVideoKeyframeExportInventory({
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,
 	}, { allowEmptyPicture: true });

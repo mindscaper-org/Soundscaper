@@ -19,14 +19,14 @@ import { isEnumerableDataPropertyDescriptor } from '../common/foundation/data-pr
 const DUPLICATE_FIELDS = ['id', 'title', 'timestamp'] as const;
 const MAXIMUM_TITLE_BYTES = 1_024;
 
-export function createSoundscaperDesktopRendererOperationId(): string {
+export function createSoundscaperDesktopRendererOperationId() {
 	if (typeof globalThis.crypto?.randomUUID !== 'function') {
 		throw new Error('A cryptographic renderer operation identity is required for document reconciliation.');
 	}
 	return `desktop-v1:${globalThis.crypto.randomUUID()}`;
 }
 
-export function createSoundscaperDesktopPublicationId(): string {
+export function createSoundscaperDesktopPublicationId() {
 	if (typeof globalThis.crypto?.getRandomValues !== 'function') {
 		throw new Error('A cryptographic renderer publication identity is required.');
 	}
@@ -63,11 +63,11 @@ export class SoundscaperDesktopWitnessLedger {
 
 	constructor(profile: EditorProjectRuntimeProfile) { this.#profile = profile; }
 
-	rememberAbsent(projectId: string, metadataRevision: number): void {
+	rememberAbsent(projectId: string, metadataRevision: number) {
 		this.#witnesses.set(projectId, Object.freeze({ kind: 'absent', expectedMetadataRevision: metadataRevision }));
 	}
 
-	rememberCurrent(snapshot: Readonly<SoundscaperDesktopBundleSnapshot>): void {
+	rememberCurrent(snapshot: Readonly<SoundscaperDesktopBundleSnapshot>) {
 		this.#witnesses.set(snapshot.bundle.project.projectId, currentWitness(this.#profile, snapshot));
 	}
 
@@ -87,24 +87,24 @@ export class SoundscaperDesktopWitnessLedger {
 	commitSnapshot(
 		priorMetadataRevision: number,
 		snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
-	): void {
+	) {
 		this.#rebase(priorMetadataRevision, snapshot.bundle.metadataRevision, snapshot.bundle.project.projectId);
 		this.rememberCurrent(snapshot);
 	}
 
-	commitDelete(projectId: string, priorMetadataRevision: number, metadataRevision: number): void {
+	commitDelete(projectId: string, priorMetadataRevision: number, metadataRevision: number) {
 		this.#rebase(priorMetadataRevision, metadataRevision, projectId);
 		this.#witnesses.delete(projectId);
 	}
 
-	restoreCurrent(witness: SoundscaperDesktopCurrentWitness, metadataRevision: number): void {
+	restoreCurrent(witness: SoundscaperDesktopCurrentWitness, metadataRevision: number) {
 		this.#witnesses.set(String(witness.project.id), Object.freeze({
 			...witness,
 			expectedMetadataRevision: metadataRevision,
 		}));
 	}
 
-	observeCatalog(snapshot: Readonly<SoundscaperDesktopCatalogSnapshot>): void {
+	observeCatalog(snapshot: Readonly<SoundscaperDesktopCatalogSnapshot>) {
 		const witnessCount = this.#witnesses.size;
 		if (witnessCount === 0) return;
 		const revisions = new Map<string, number>();
@@ -128,7 +128,7 @@ export class SoundscaperDesktopWitnessLedger {
 		}
 	}
 
-	clear(): void { this.#witnesses.clear(); }
+	clear() { this.#witnesses.clear(); }
 
 	#rebase(from: number, to: number, excludedProjectId: string) {
 		if (to !== from + 1) {
@@ -172,21 +172,21 @@ export function createSoundscaperDesktopDuplicateProject(
 	profile: EditorProjectRuntimeProfile,
 	source: SoundscaperProject,
 	options: Readonly<SoundscaperDesktopDuplicateOptions>,
-): SoundscaperProject {
+) {
 	return soundscaperProjectClone(profile, createProjectCopyDocument(source, options));
 }
 
 export function sameSoundscaperDesktopProject(
 	left: SoundscaperProject,
 	right: SoundscaperProject,
-): boolean {
+) {
 	return left.id === right.id && left.revision === right.revision
 		&& sameSerializedScapeProjectDocument(left, right);
 }
 
 export function assertSoundscaperDesktopWitnessRevision(
 	witness: SoundscaperDesktopWitness, revision: number, allowImportedRevision: boolean,
-): void {
+) {
 	if (witness.kind === 'absent' && !allowImportedRevision && revision !== 0) {
 		throw new Error('The desktop  absence witness can publish only fresh revision zero.');
 	}
@@ -199,7 +199,7 @@ export function assertSoundscaperDesktopPublicationResult(
 	request: Readonly<{ expectedMetadataRevision: number; document: string; documentSha256: string }>,
 	result: Readonly<SoundscaperDesktopBundleSnapshot>,
 	projectEntryId: string,
-): void {
+) {
 	if (result.bundle.metadataRevision !== request.expectedMetadataRevision + 1
 		|| result.bundle.project.id !== projectEntryId
 		|| result.bundle.document !== request.document
@@ -208,7 +208,7 @@ export function assertSoundscaperDesktopPublicationResult(
 	}
 }
 
-export function soundscaperDesktopShadowProject(project: SoundscaperProject): SoundscaperProject {
+export function soundscaperDesktopShadowProject(project: SoundscaperProject) {
 	return compactProjectSourceMetadata(project);
 }
 
@@ -234,7 +234,7 @@ export function assertSoundscaperDesktopLocalPublicationCas(
 		project: SoundscaperProject;
 	}>,
 	witness: SoundscaperDesktopWitness,
-): void {
+) {
 	if (witness.kind === 'absent') {
 		if (current !== null || (!request.allowImportedRevision && Number(request.project.revision) !== 0)) {
 			throw new Error('Desktop create requires an absent V21 shadow and fresh revision zero.');

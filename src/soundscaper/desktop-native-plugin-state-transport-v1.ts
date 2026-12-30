@@ -38,7 +38,7 @@ export function validateSoundscaperNativePluginStateBytesV1(value: unknown): Uin
 	return snapshot
 }
 
-export function validateSoundscaperNativePluginStateBodyIdV1(value: unknown): string {
+export function validateSoundscaperNativePluginStateBodyIdV1(value: unknown) {
 	if (typeof value !== 'string' || !value.startsWith('native-plugin-state:')) {
 		throw new TypeError('A content-addressed native plug-in state body ID is required.')
 	}

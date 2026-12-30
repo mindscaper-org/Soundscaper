@@ -5,7 +5,7 @@ import { serializeScapeProjectDocument } from '../common/editor/scape-project-do
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 /** Use Scape encoding for binary and escaped-key fields in a validated, detached project. */
-export function serializeSoundscaperDesktopProject(project: SoundscaperProject): string {
+export function serializeSoundscaperDesktopProject(project: SoundscaperProject) {
 	return projectDeclaresScapeLiteralKeys(project) || hasOpaqueBinary(project)
 		? serializeScapeProjectDocument(project) : JSON.stringify(project);
 }
