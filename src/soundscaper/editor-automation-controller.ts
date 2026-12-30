@@ -371,8 +371,7 @@ function effectForStrip(
 	effectId: string,
 ): DataRecord | null {
 	const effects = own(owner, 'effects');
-	if (!Array.isArray(effects)) return null;
-	return record(effects.find((effect) => own(record(effect), 'id') === effectId));
+	return !Array.isArray(effects) ? null : record(effects.find((effect) => own(record(effect), 'id') === effectId));
 }
 
 function effectElement(params: DataRecord | null, elementId: string): DataRecord | null {

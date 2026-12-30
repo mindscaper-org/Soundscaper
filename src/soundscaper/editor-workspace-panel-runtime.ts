@@ -16,8 +16,7 @@ export function workspacePanelAvailable(
 	_productId: string,
 	panelId: string,
 ): boolean {
-	if (panelId === 'freesound') return true;
-	return !DEFERRED_PANEL_IDS.has(panelId);
+	return panelId === 'freesound' ? true : !DEFERRED_PANEL_IDS.has(panelId);
 }
 
 export function workspacePanelRestoresCaptureFocus(_panelId: string) {

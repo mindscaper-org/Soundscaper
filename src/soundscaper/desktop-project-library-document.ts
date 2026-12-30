@@ -12,6 +12,5 @@ export function serializeSoundscaperDesktopProject(project: SoundscaperProject) 
 
 function hasOpaqueBinary(value: unknown) {
 	if (value instanceof Uint8Array || value instanceof ArrayBuffer) return true;
-	if (!value || typeof value !== 'object') return false;
-	return (Array.isArray(value) ? value : Object.values(value)).some(hasOpaqueBinary);
+	return !value || typeof value !== 'object' ? false : (Array.isArray(value) ? value : Object.values(value)).some(hasOpaqueBinary);
 }

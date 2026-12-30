@@ -321,8 +321,7 @@ function canRetitleRetainedPicture(source: DataRecord) {
 function savedAudioClipAnchor(clip: DataRecord): 'sample' | 'musical' | null {
 	if (typeof clip.timelineStartFrame === 'number' && typeof clip.durationFrames === 'number'
 		&& clip.musicalStartBeat === null && clip.musicalDurationBeats === null && clip.musicalExtent === 'fixedSamples') return 'sample';
-	if (!Object.hasOwn(clip, 'timelineStartFrame') && record(clip.musicalStartBeat)) return 'musical';
-	return null;
+	return !Object.hasOwn(clip, 'timelineStartFrame') && record(clip.musicalStartBeat) ? 'musical' : null;
 }
 
 function recoverSourceStart(clip: DataRecord, source: DataRecord) {

@@ -141,8 +141,7 @@ export function repairSoundscaperRecoveryVideoPreviewKeys(source: DataRecord): R
 		const value = source[key];
 		return value !== null && (!isNonBlankString(value));
 	});
-	if (!cleared.length) return null;
-	return { source: { ...source, ...Object.fromEntries(cleared.map(key => [key, null])) }, cleared };
+	return !cleared.length ? null : { source: { ...source, ...Object.fromEntries(cleared.map(key => [key, null])) }, cleared };
 }
 
 /** Preserve only readable original bytes and the timing authority those bytes require. */

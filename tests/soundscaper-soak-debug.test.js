@@ -573,6 +573,5 @@ function inertSession() {
 }
 
 async function temporaryDirectory(context) {
-	const directory = await createTestTempDirectory(context, 'soundscaper-soak-debug-test-');
-	return directory;
+	return await createTestTempDirectory(context, 'soundscaper-soak-debug-test-');
 }

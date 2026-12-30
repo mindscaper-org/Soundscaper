@@ -392,8 +392,7 @@ function operationName(value: unknown) {
 function portsFrom(event: unknown) {
 	const ports = event && typeof event === 'object'
 		? (event as Readonly<{ ports?: unknown }>).ports : null;
-	if (!Array.isArray(ports)) return [];
-	return ports.filter(isMainPort);
+	return !Array.isArray(ports) ? [] : ports.filter(isMainPort);
 }
 
 function isMainPort(value: unknown): value is MainPort {

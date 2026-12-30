@@ -58,8 +58,7 @@ async function fixture(context: TestContext) {
 		clips: entries.map(entry => entry.clip), tracks: entries.map(entry => entry.track) });
 	const edges = base.mixer.edges.map(edge => {
 		if (edge.id === DIALOGUE) return { ...edge, level: 0.375, channelMap: [1, 0] };
-		if (edge.id === MUSIC) return { ...edge, level: 0.625, channelMap: [0, -1] };
-		return edge;
+		return edge.id === MUSIC ? { ...edge, level: 0.625, channelMap: [0, -1] } : edge;
 	});
 	const original = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges } });
 	const dialogue = original.mixer.edges.find(edge => edge.id === DIALOGUE);

@@ -166,8 +166,7 @@ function planAutomationEdits(
 		return removedClipPlan(previous, commanded);
 	}
 	if (command.type === 'clip/render-replace-many') {
-		if (command.rippleMode === 'none') return emptyPlan();
-		return renderedClipReplacementPlan(previous, command);
+		return command.rippleMode === 'none' ? emptyPlan() : renderedClipReplacementPlan(previous, command);
 	}
 	if (command.type === 'project-bin/replace-media' && command.shortfallMode === 'contract-gaps') {
 		return binReplacementPlan(previous, commanded, command);

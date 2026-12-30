@@ -170,8 +170,7 @@ test('a synchronous claim-offer failure removes pending listeners and closes bot
 function responseValue(operation: string): unknown {
 	if (operation === 'write-begin') return { writeId: WRITE, chunkSize: 4 * 1024 * 1024 };
 	if (operation === 'write-chunk') return { nextOffset: 4 };
-	if (operation === 'write-finish') return { byteLength: 4 };
-	return true;
+	return operation === 'write-finish' ? { byteLength: 4 } : true;
 }
 
 function deliveryReport() {

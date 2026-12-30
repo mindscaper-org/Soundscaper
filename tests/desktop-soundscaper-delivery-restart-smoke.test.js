@@ -231,8 +231,7 @@ function recoveryEvidence() {
 }
 
 async function fixtureRoot(context, prefix = 'delivery-restart-test-') {
-	const root = await createTestTempDirectory(context, prefix);
-	return root;
+	return await createTestTempDirectory(context, prefix);
 }
 
 function runRealServiceChild({ request, userDataPath }) {

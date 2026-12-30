@@ -47,8 +47,7 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 	if (previous.groups.length === graph.groups.length && previous.groups.every(({ id }, index) => id === graph.groups[index]?.id)) return graph;
 	const retained = new Set(graph.groups.map(({ id }) => id));
 	const retired = new Set(previous.groups.map(({ id }) => id).filter(id => !retained.has(id)));
-	if (retired.size === 0) return graph;
-	return restoreRemovedMixerRoutes(previous, graph, trackWidths, masterChannels, retired, 'group');
+	return retired.size === 0 ? graph : restoreRemovedMixerRoutes(previous, graph, trackWidths, masterChannels, retired, 'group');
 }
 
 /** Restore programme access for tracks that lost their last route when a Send was removed. */

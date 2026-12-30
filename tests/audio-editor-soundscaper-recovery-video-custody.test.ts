@@ -497,8 +497,7 @@ void test('retained revisions reuse a verified clock shared by distinct managed 
 	let timingReads = 0;
 	const changed = new Blob([new Uint8Array(earlier.timing.bytes.byteLength)]);
 	context.mock.method(store, 'loadMediaAsset', async (...args: Parameters<typeof load>) => {
-		if (args[0] === earlier.timing.reference.storageKey && ++timingReads === earlierIndex + 1) return changed;
-		return await load(...args);
+		return args[0] === earlier.timing.reference.storageKey && ++timingReads === earlierIndex + 1 ? changed : await load(...args);
 	});
 	const afterChange = await inspectSoundscaperProjectRecovery(store, earlier.project.id);
 	assert.deepEqual(afterChange.candidates.map(({ status }) => status), ['usable', 'usable', 'repairable']);

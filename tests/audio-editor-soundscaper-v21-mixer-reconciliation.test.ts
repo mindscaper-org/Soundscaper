@@ -474,10 +474,7 @@ test('compact mixer commands refuse canonical-ID edges with advanced routing sem
 				if (edge.id === 'assignment:track:voice:mixer-node:dialogue') {
 					return { ...edge, position: 'pre-fader' };
 				}
-				if (edge.id === 'send:track:voice:mixer-node:reverb') {
-					return { ...edge, enabled: false };
-				}
-				return edge;
+				return edge.id === 'send:track:voice:mixer-node:reverb' ? { ...edge, enabled: false } : edge;
 			}),
 		},
 	} as unknown as AudioEditorCommand);

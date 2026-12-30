@@ -150,8 +150,7 @@ function containsSnapshotCommand(command: AudioEditorCommand) {
 function commandTouchesNativePluginStates(
 	command: AudioEditorCommand | SoundscaperNativePluginStateCommand,
 ): command is SoundscaperNativePluginStateMutationCommand {
-	if (command.type.startsWith('native-plugin-state/')) return true;
-	return false;
+	return !!(command.type.startsWith('native-plugin-state/'));
 }
 
 function applyNativePluginStateCommand(
@@ -490,8 +489,7 @@ function applyAssistanceCommand(
 	}
 	const draft = structuredClone(project) as Record<string, unknown>;
 	draft.assistanceAssets = assistanceAssets;
-	if (sameJsonRepresentation(draft, project)) return project;
-	return finalize(draft, project, options);
+	return sameJsonRepresentation(draft, project) ? project : finalize(draft, project, options);
 }
 
 function finalize(
@@ -530,6 +528,5 @@ function stripNativePluginRequirements(draft: Record<string, unknown>) {
 }
 
 function timestamp(now: Date | string | undefined) {
-	if (typeof now === 'string') return new Date(now).toISOString();
-	return (now ?? new Date()).toISOString();
+	return typeof now === 'string' ? new Date(now).toISOString() : (now ?? new Date()).toISOString();
 }

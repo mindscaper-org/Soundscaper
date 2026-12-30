@@ -77,6 +77,5 @@ export function createApplicationMenuProductItems({
 }
 
 export function extendApplicationMenuProductPanelItems(panelId, item, productItems) {
-	if (panelId !== 'mixer' || !productItems.mixer.length) return [item];
-	return [item, ...productItems.mixer];
+	return panelId !== 'mixer' || !productItems.mixer.length ? [item] : [item, ...productItems.mixer];
 }

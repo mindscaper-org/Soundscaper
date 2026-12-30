@@ -76,8 +76,7 @@ function repairBextLoudness(value: unknown): Readonly<{ bext: DataRecord; cleare
 	const bext = record(value);
 	if (bext?.version !== 2) return null;
 	const cleared = BEXT_LOUDNESS_FIELDS.filter(field => !canonicalBextLoudness(bext[field], field));
-	if (!cleared.length) return null;
-	return { bext: { ...bext, ...Object.fromEntries(cleared.map(field => [field, null])) }, cleared };
+	return !cleared.length ? null : { bext: { ...bext, ...Object.fromEntries(cleared.map(field => [field, null])) }, cleared };
 }
 
 function canonicalBextLoudness(value: unknown, field: BextLoudnessField) {

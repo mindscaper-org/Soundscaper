@@ -114,8 +114,7 @@ export class SoundscaperDeliveryPublication {
 		if (!operation) {
 			if (!ownsWriter || !this.#repository.journal(row.job_id, 'exists')) return;
 			const stage = this.#repository.currentStagingAttempt(row);
-			if (!stage) return Promise.resolve(true);
-			return this.#recoverAuthorized(stage, this.#roots.require(stage.destination_grant_id), true);
+			return !stage ? Promise.resolve(true) : this.#recoverAuthorized(stage, this.#roots.require(stage.destination_grant_id), true);
 		}
 		if (operation.row.claim_id !== row.claim_id) return;
 		if (operation.phase === 'settling') return operation.settled.then(() => this.retire(row, ownsWriter) ?? true);

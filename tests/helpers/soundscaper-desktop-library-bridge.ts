@@ -31,8 +31,7 @@ export function soundscaperBridge(
 		};
 		if (when === 'before') return await loseReply();
 		const result = await perform();
-		if (when === 'after') return await loseReply();
-		return result;
+		return when === 'after' ? await loseReply() : result;
 	}
 
 	return Object.freeze({

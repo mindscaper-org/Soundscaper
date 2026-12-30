@@ -46,8 +46,7 @@ void test('recovery batches valid markers around damage and reports the original
 	const original = markerProject(96);
 	const damaged = { ...original, timelineAnnotations: original.timelineAnnotations.map((marker, index) => {
 		if (index === 2) return { ...marker, positionFrame: -1 };
-		if (index === 72) return { ...marker, id: 'marker-0' };
-		return marker;
+		return index === 72 ? { ...marker, id: 'marker-0' } : marker;
 	}) };
 	const { sizes, restore } = observeAnnotationDrafts(context, original.id);
 	try {

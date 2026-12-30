@@ -160,8 +160,7 @@ export class SoundscaperProjectRepository implements ProjectRepositoryPort {
 	}
 
 	async deleteExact(projectValue: ProjectDocument): Promise<boolean> {
-		if (typeof this.#delegate.deleteExact !== 'function') return false
-		return this.#delegate.deleteExact(this.#snapshot(projectValue))
+		return typeof this.#delegate.deleteExact !== 'function' ? false : this.#delegate.deleteExact(this.#snapshot(projectValue));
 	}
 
 	deleteSnapshot(project: ProjectDocument): Promise<boolean> {

@@ -25,8 +25,7 @@ void test('recovery batches valid automation lanes around damaged slots', contex
 	const original = automatedProject(96);
 	const damaged = { ...original, automationLanes: original.automationLanes.map((lane, index) => {
 		if (index === 5) return { ...lane, timebase: 'invalid' };
-		if (index === 72) return { ...lane, id: original.automationLanes[0].id };
-		return lane;
+		return index === 72 ? { ...lane, id: original.automationLanes[0].id } : lane;
 	}) };
 	const { counts, restore } = observeLaneDrafts(context, original.id);
 	try {

@@ -81,8 +81,7 @@ function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): 
 			timed.push({ event, sample });
 		}
 		timed.sort((left, right) => left.sample - right.sample);
-		if (timed[0]?.sample !== 0) return null;
-		return orderedTempoMap(map, events, timed.map(({ event }) => event), 'sample');
+		return timed[0]?.sample !== 0 ? null : orderedTempoMap(map, events, timed.map(({ event }) => event), 'sample');
 	}
 	const timed: { event: DataRecord; beat: Rational }[] = [];
 	try {
@@ -97,8 +96,7 @@ function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): 
 		}
 	} catch { return null; }
 	timed.sort((left, right) => compareRationals(left.beat, right.beat));
-	if (timed[0]?.beat.num !== 0) return null;
-	return orderedTempoMap(map, events, timed.map(({ event }) => event), 'beat');
+	return timed[0]?.beat.num !== 0 ? null : orderedTempoMap(map, events, timed.map(({ event }) => event), 'beat');
 }
 
 function orderedTempoMap(map: DataRecord, events: readonly DataRecord[], ordered: readonly DataRecord[], clock: 'beat' | 'sample'): TimingMapRepair | null {

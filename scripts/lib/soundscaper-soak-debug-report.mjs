@@ -251,8 +251,7 @@ function slopeMetric(samples, warmupMs) {
 }
 
 function deltaMetric(samples, key, unit, reason) {
-	if (samples.length < 2) return unavailable(reason);
-	return measured(Math.max(0, samples.at(-1)[key] - samples[0][key]), unit);
+	return samples.length < 2 ? unavailable(reason) : measured(Math.max(0, samples.at(-1)[key] - samples[0][key]), unit);
 }
 
 function evaluateThreshold(threshold, metric) {

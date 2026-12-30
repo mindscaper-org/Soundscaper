@@ -248,8 +248,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		}
 		return this.#exclusive(async () => {
 			const current = await this.#readProject(projectId, { signal: request.signal, assertCurrent: request.assertCurrent })
-			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
-			return this.#publishFromWitness(request)
+			return current === null || !sameSoundscaperDesktopProject(current, expected) ? null : this.#publishFromWitness(request);
 		})
 	}
 	publishProjectIfCurrentWithWriteFence(

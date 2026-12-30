@@ -414,8 +414,7 @@ export class SoundscaperDeliveryService {
 	}
 
 	close() {
-		if (this.#closed) return Promise.resolve();
-		return this.#closing ??= Promise.resolve().then(() => this.#close());
+		return this.#closed ? Promise.resolve() : this.#closing ??= Promise.resolve().then(() => this.#close());
 	}
 
 	async #close() {
