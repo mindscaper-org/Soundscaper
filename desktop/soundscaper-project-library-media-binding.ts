@@ -97,14 +97,14 @@ export function isSoundscaperDesktopLibraryFreezeMediaBindingId(
 
 export function freezeRelativeFileForSoundscaperDesktopLibraryBinding(
 	value: unknown,
-): string {
+) {
 	if (!isSoundscaperDesktopLibraryFreezeMediaBindingId(value)) {
 		throw new TypeError('Soundscaper desktop baseline freeze binding id is invalid');
 	}
 	return `freeze/${value.slice(1, 3)}/${value}.scaf`;
 }
 
-export function exceedsSoundscaperDesktopFreezeIdentityByteLimit(value: string): boolean {
+export function exceedsSoundscaperDesktopFreezeIdentityByteLimit(value: string) {
 	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including replacement characters.
 	return value.length > MAXIMUM_IDENTITY_BYTES
 		|| (value.length * 3 > MAXIMUM_IDENTITY_BYTES && new TextEncoder().encode(value).byteLength > MAXIMUM_IDENTITY_BYTES);

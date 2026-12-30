@@ -36,7 +36,7 @@ export function assertSoundscaperDesktopFencedPublication(
 	projectId: string,
 	{ fences, token, expectedDocument }: SoundscaperDesktopConditionalPublication,
 	expectedRevision: number,
-): void {
+) {
 	try {
 		fences.assertCurrent(projectId, token);
 		const row = readFenceQuery(database, predecessorStatements, `
@@ -64,7 +64,7 @@ function assertExpectedSoundscaperDocument(expected: unknown, document: string) 
 
 export function assertSoundscaperDesktopPublicationPreflight(
 	database: DatabaseSync, projectId: string, projectRevision: number,
-): void {
+) {
 	const row = readFenceQuery(database, preflightStatements, `
 		SELECT CASE
 			WHEN EXISTS (SELECT 1 FROM publication_journal WHERE state IN ('prepared', 'materialized', 'committed'))

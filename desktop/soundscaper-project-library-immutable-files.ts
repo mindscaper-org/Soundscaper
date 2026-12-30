@@ -28,11 +28,11 @@ export class SoundscaperDesktopProjectLibraryDocumentEvidenceCache {
 	readonly #documents = new Map<string, Readonly<{ document: object; byteLength: number }>>();
 	#byteLength = 0;
 
-	get(sha256: string): object | undefined {
+	get(sha256: string) {
 		return this.#documents.get(sha256)?.document;
 	}
 
-	remember(document: object): void {
+	remember(document: object) {
 		const proof = projectDocuments.get(document);
 		if (!proof || proof.byteLength > MAXIMUM_CACHED_READ_DOCUMENT_BYTES) return;
 		const { sha256, byteLength } = proof;
@@ -289,7 +289,7 @@ export async function syncAuthenticatedSoundscaperProjectLibraryFile(
 	path: string,
 	snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>,
 	signal?: AbortSignal,
-): Promise<void> {
+) {
 	const handle = await openRegular(path, signal, undefined, fileConstants.O_RDWR);
 	try {
 		if (!sameFileSnapshot(snapshot, await handle.stat())) {
@@ -425,7 +425,7 @@ export async function retrySoundscaperProjectReadOpen<T>(
 	return operation();
 }
 
-export function scopedSoundscaperProjectLibraryPath(root: string, relativeFile: string): string {
+export function scopedSoundscaperProjectLibraryPath(root: string, relativeFile: string) {
 	if (!isNonEmptyString(relativeFile) || relativeFile.includes('\0')
 		|| isAbsolute(relativeFile) || relativeFile.split('/').some((part) => !part || part === '.' || part === '..')) {
 		throw new TypeError('Soundscaper desktop baseline publication relative path is invalid');

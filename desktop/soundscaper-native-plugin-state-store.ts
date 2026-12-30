@@ -63,7 +63,7 @@ export class SoundscaperNativePluginStateStore {
 		return descriptor
 	}
 
-	has(bodyId: unknown): boolean {
+	has(bodyId: unknown) {
 		const id = stateBodyId(bodyId)
 		return this.#database.prepare(
 			'SELECT 1 AS present FROM native_plugin_state_bodies WHERE body_id = ?',
@@ -95,7 +95,7 @@ export class SoundscaperNativePluginStateStore {
 	}
 
 	/** Reclaim bodies absent from every durable revision or publication journal. */
-	reclaimUnreferencedProjectStateBodies(assertWriter?: () => void): number {
+	reclaimUnreferencedProjectStateBodies(assertWriter?: () => void) {
 		if (this.#database.isTransaction) {
 			throw new Error('Native plug-in state reclamation cannot nest a transaction.')
 		}

@@ -143,37 +143,37 @@ export type SoundscaperDeliveryPublicationAttempt = SoundscaperDeliveryStagingAt
 export function sameSoundscaperDeliveryProject(
 	left: SoundscaperDeliveryProjectIdentityV1,
 	right: SoundscaperDeliveryProjectIdentityV1,
-): boolean {
+) {
 	return left.projectId === right.projectId && left.projectRevision === right.projectRevision
 		&& left.projectSha256 === right.projectSha256;
 }
 
-export function soundscaperDeliveryId(value: unknown, label: string): string {
+export function soundscaperDeliveryId(value: unknown, label: string) {
 	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) {
 		throw new TypeError(`A Soundscaper delivery ${label} id is invalid.`);
 	}
 	return value;
 }
 
-export function soundscaperDeliveryNonNegativeInteger(value: unknown, label: string): number {
+export function soundscaperDeliveryNonNegativeInteger(value: unknown, label: string) {
 	if (!isSafeIntegerInRange(value, 0)) {
 		throw new RangeError(`The Soundscaper delivery ${label} is invalid.`);
 	}
 	return Number(value);
 }
 
-export function soundscaperDeliveryPageLimit(value: unknown): number {
+export function soundscaperDeliveryPageLimit(value: unknown) {
 	const limit = soundscaperDeliveryNonNegativeInteger(value, 'page limit');
 	if (limit < 1 || limit > 1_000) throw new RangeError('A Soundscaper delivery page contains 1 through 1000 rows.');
 	return limit;
 }
 
-export function soundscaperDeliveryCursor(value: unknown): number {
+export function soundscaperDeliveryCursor(value: unknown) {
 	if (typeof value !== 'string' || !/^\d+$/u.test(value)) throw new TypeError('The delivery cursor is invalid.');
 	return soundscaperDeliveryNonNegativeInteger(Number(value), 'queue cursor');
 }
 
-export function soundscaperDeliveryFailureCode(value: unknown): string {
+export function soundscaperDeliveryFailureCode(value: unknown) {
 	if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value)) {
 		throw new TypeError('The Soundscaper delivery failure code is invalid.');
 	}

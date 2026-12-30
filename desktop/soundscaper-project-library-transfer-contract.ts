@@ -204,7 +204,7 @@ export function assertSoundscaperDesktopProjectLibraryBodyChunk(
 export function sameSoundscaperDesktopProjectLibraryTransferBody(
 	left: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
 	right: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
-): boolean {
+) {
 	return left.bindingId === right.bindingId
 		&& left.sha256 === right.sha256
 		&& left.byteLength === right.byteLength

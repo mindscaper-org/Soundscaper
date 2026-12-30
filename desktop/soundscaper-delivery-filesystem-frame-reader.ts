@@ -45,7 +45,7 @@ export class DeliveryFilesystemFrameReader {
 		stream.on('error', (error) => { this.fail(error); });
 	}
 
-	fail(error: Error): void {
+	fail(error: Error) {
 		this.#error ??= error;
 		this.#waiting?.();
 	}
@@ -72,7 +72,7 @@ export class DeliveryFilesystemFrameReader {
 		return Object.freeze({ opcode, requestId, payload });
 	}
 
-	async #more(): Promise<void> {
+	async #more() {
 		if (this.#error) throw this.#error;
 		await new Promise<void>((resolve) => { this.#waiting = resolve; });
 		this.#waiting = null;

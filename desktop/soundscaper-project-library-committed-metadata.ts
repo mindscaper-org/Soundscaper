@@ -16,7 +16,7 @@ export function settleOwnedSoundscaperDesktopCommittedMetadata(
 	expectedRevision: number,
 	transact: (operation: () => boolean) => boolean,
 	settle: (transactionId: string) => void,
-): boolean {
+) {
 	const candidate = database.prepare(`SELECT journal.* FROM metadata_journal AS journal
 		WHERE journal.state = 'committed' AND journal.lease_id = ? AND journal.fencing_token = ? AND journal.next_revision = ?
 		AND NOT EXISTS (SELECT 1 FROM metadata_journal AS pending

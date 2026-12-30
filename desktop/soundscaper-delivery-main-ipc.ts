@@ -227,7 +227,7 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 			openProjects.delete(owner);
 			return worker.revokeOwner(owner);
 		},
-		dispose(): Promise<void> {
+		dispose() {
 			if (disposal) return disposal;
 			disposed = true;
 			disposal = Promise.resolve().then(async () => {

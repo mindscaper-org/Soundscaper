@@ -176,8 +176,8 @@ export function configureSoundscaperCaptureSessionSecurityV1(
 	seams.session.on('will-download', cancelDownload);
 
 	return Object.freeze({
-		revokeOwner(_owner: object): false { return false; },
-		dispose(): void {
+		revokeOwner(_owner: object) { return false; },
+		dispose() {
 			if (disposed) return;
 			disposed = true;
 			seams.session.setPermissionCheckHandler(null);

@@ -42,7 +42,7 @@ function snapshotBytes(value: unknown, admitLength: (byteLength: number) => void
 	return bytes;
 }
 
-export function isSoundscaperDeliveryFilesystemSnapshot(bytes: Uint8Array): boolean {
+export function isSoundscaperDeliveryFilesystemSnapshot(bytes: Uint8Array) {
 	return stageSnapshots.has(bytes);
 }
 

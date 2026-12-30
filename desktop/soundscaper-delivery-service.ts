@@ -166,7 +166,7 @@ export class SoundscaperDeliveryService {
 		return Object.freeze({ grantId: root.grantId });
 	}
 
-	revokeRoot(grantId: string): Promise<boolean> {
+	revokeRoot(grantId: string) {
 		return this.#writeAdmission.trackRetirement(async () => {
 			this.#assertWriter();
 			return await this.#revocation.revoke(grantId);
@@ -301,12 +301,12 @@ export class SoundscaperDeliveryService {
 	}
 
 	/** Main-private opaque root lookup used only to re-open the directory picker for a job. */
-	destinationGrantIdForJob(jobId: string): string {
+	destinationGrantIdForJob(jobId: string) {
 		this.#assertWriter();
 		return soundscaperDeliveryDescription(this.#repository.row(jobId)).destinationGrantId;
 	}
 
-	updateProgress(claimId: string, progress: number): void {
+	updateProgress(claimId: string, progress: number) {
 		const row = this.#claim(claimId, 'job-id');
 		if (!isFiniteNumber(progress) || progress < 0 || progress > 1) {
 			throw new RangeError('Soundscaper delivery progress must be from zero through one.');
@@ -357,7 +357,7 @@ export class SoundscaperDeliveryService {
 		} catch (error) { await this.#abandonWrite(write); throw error; }
 	}
 
-	abortWrite(writeId: string): Promise<void> {
+	abortWrite(writeId: string) {
 		return this.#writeAdmission.trackRetirement(() => {
 			const write = this.#write(writeId);
 			this.#writes.delete(writeId);
@@ -380,28 +380,28 @@ export class SoundscaperDeliveryService {
 		try { return await this.#publication.complete(row, write, request.report, request.currentAuthority, request.revalidateAuthority); }
 		finally { if (write.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id); }
 	}
-	async fail(claimId: string, failureCode = 'render-failed', reportValue: unknown = null): Promise<void> {
+	async fail(claimId: string, failureCode = 'render-failed', reportValue: unknown = null) {
 		const row = this.#claim(claimId, 'attempt');
 		const report = reportValue === null ? null : sealSoundscaperDeliveryReportV1(reportValue);
 		await this.#retireRow(row, () => this.#repository.settleFailed(row.job_id, safeFailureCode(failureCode), report));
 	}
 	/** Renderer loss is atomic restart, never a rendered failure. */
-	async releaseClaim(claimId: string): Promise<void> {
+	async releaseClaim(claimId: string) {
 		const row = this.#claim(claimId, 'attempt');
 		await this.#retireRow(row, () => this.#repository.setState(row.job_id, 'queued', null, true));
 	}
 
-	pause(): void { this.#repository.setPaused(true); }
-	resume(): void { this.#repository.setPaused(false); }
+	pause() { this.#repository.setPaused(true); }
+	resume() { this.#repository.setPaused(false); }
 
-	async cancel(jobId: string): Promise<void> {
+	async cancel(jobId: string) {
 		const row = this.#repository.stagingAttempt(jobId);
 		if (TERMINAL.has(row.state)) throw new Error('The delivery job is already settled.');
 		if (row.state === 'queued' && row.staging_name === null) this.#repository.setState(jobId, 'cancelled', null);
 		else await this.#retireRow(row, () => this.#repository.setState(jobId, 'cancelled', null));
 	}
 
-	retry(jobId: string): void {
+	retry(jobId: string) {
 		const row = this.#repository.stagingAttempt(jobId);
 		if (row.state !== 'failed' && row.state !== 'cancelled') {
 			throw new Error('Only a failed or cancelled delivery can be retried.');
@@ -409,16 +409,16 @@ export class SoundscaperDeliveryService {
 		this.#repository.setState(jobId, 'queued', null, true);
 	}
 
-	reorder(jobId: string, position: number): void {
+	reorder(jobId: string, position: number) {
 		this.#repository.reorder(jobId, position);
 	}
 
-	close(): Promise<void> {
+	close() {
 		if (this.#closed) return Promise.resolve();
 		return this.#closing ??= Promise.resolve().then(() => this.#close());
 	}
 
-	async #close(): Promise<void> {
+	async #close() {
 		await this.#writeAdmission.close();
 		let ownsLease = !this.#fenced;
 		if (ownsLease) {
@@ -513,7 +513,7 @@ export class SoundscaperDeliveryService {
 		return write;
 	}
 
-	#assertOpen(mode?: 'admission'): void {
+	#assertOpen(mode?: 'admission') {
 		if (this.#closed) throw new Error('The Soundscaper delivery service is closed.');
 		if (mode === 'admission' && this.#closing) throw new Error('The Soundscaper delivery service is closing.');
 	}
@@ -529,7 +529,7 @@ export class SoundscaperDeliveryService {
 		this.#assertWriter();
 	}
 
-	#renew(): void {
+	#renew() {
 		if (this.#closed) return;
 		try { this.#lease = renewSoundscaperDeliveryWriterLease(this.#database, this.#lease, this.#now()); }
 		catch (error) {

@@ -53,7 +53,7 @@ export async function reclaimUnjournaledSoundscaperDesktopPublicationStages(
 	database: DatabaseSync,
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
 	lease: Readonly<SoundscaperDesktopProjectLibraryLease>,
-): Promise<void> {
+) {
 	const directory = resolve(paths.libraryRoot, 'stage');
 	try {
 		if (!(await lstat(paths.libraryRoot)).isDirectory() || !(await lstat(directory)).isDirectory()) return;

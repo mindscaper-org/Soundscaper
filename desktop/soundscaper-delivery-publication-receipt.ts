@@ -12,7 +12,7 @@ import type { SoundscaperDeliveryPublicationAttempt } from './soundscaper-delive
 export function exactJournalArtifact(
 	artifact: Readonly<{ byteLength: number; sha256: string }> | null,
 	journal: Record<string, unknown>,
-): boolean {
+) {
 	return Boolean(artifact && artifact.byteLength === Number(journal.byte_length)
 		&& artifact.sha256 === journal.sha256);
 }
@@ -21,7 +21,7 @@ export function resultFor(
 	row: SoundscaperDeliveryPublicationAttempt,
 	description: SoundscaperDeliveryDescriptionV1,
 	report: DeliveryReport,
-): SoundscaperDeliveryResultV1 {
+) {
 	return validateSoundscaperDeliveryResultV1({
 		kind: 'soundscaper-delivery-result', version: 1,
 		projectIdentity: description.projectIdentity,

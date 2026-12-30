@@ -85,7 +85,7 @@ export class SoundscaperDeliveryRootStore {
 		this.#observe = observe;
 	}
 
-	prepareAuthorization(path: unknown): Promise<SoundscaperDeliveryRootObservation> {
+	prepareAuthorization(path: unknown) {
 		return this.#observe(path);
 	}
 
@@ -121,7 +121,7 @@ export class SoundscaperDeliveryRootStore {
 		return root;
 	}
 
-	revoke(grantId: unknown, nowMs: number): boolean {
+	revoke(grantId: unknown, nowMs: number) {
 		return this.#database.prepare(`
 			UPDATE delivery_roots SET revoked_at_ms = MAX(authorized_at_ms, ?)
 			WHERE grant_id = ? AND revoked_at_ms IS NULL
@@ -308,7 +308,7 @@ export class SoundscaperDeliveryWrite {
 		return inspected;
 	}
 
-	async publish(journalId: string, assertReady: () => Promise<void>, claimPublication: () => void): Promise<void> {
+	async publish(journalId: string, assertReady: () => Promise<void>, claimPublication: () => void) {
 		const sealed = await this.inspectSealed();
 		this.#assertFence('publication-authority');
 		await assertReady();
@@ -321,21 +321,21 @@ export class SoundscaperDeliveryWrite {
 		}
 	}
 
-	async abort(): Promise<void> {
+	async abort() {
 		const removed = await this.#session.abort();
 		this.#retired = true;
 		if (removed === 'foreign') throw new SoundscaperDeliveryStageOwnershipError('The Soundscaper delivery staging file lost ownership before cleanup.');
 	}
 
 	/** Close a stale owner's descriptor without removing the new owner's recovery artifact. */
-	async abandon(): Promise<void> {
+	async abandon() {
 		await this.#session.abandon();
 		this.#retired = true;
 	}
 
 	get settled(): boolean { return this.#session.settled; }
 
-	#assertOpen(): void {
+	#assertOpen() {
 		if (this.#sealed || this.#session.settled) throw new Error('The Soundscaper delivery write is closed.');
 	}
 }
@@ -344,7 +344,7 @@ export class SoundscaperDeliveryWrite {
 export async function syncSoundscaperDeliveryRootDirectory(
 	root: SoundscaperDeliveryRoot,
 	assertFence: (operation: string) => void = () => undefined,
-): Promise<void> {
+) {
 	let handle: FileHandle;
 	try {
 		handle = await open(
@@ -375,7 +375,7 @@ export async function inspectDeliveryFile(
 	root: SoundscaperDeliveryRoot,
 	name: string,
 	assertFence: (operation: string) => void = () => undefined,
-): Promise<SoundscaperDeliveryFileInspection | null> {
+) {
 	return inspectDeliveryFileHandle(root, name, assertFence);
 }
 
@@ -385,7 +385,7 @@ export async function syncSoundscaperRecoveredDelivery(
 	name: string,
 	expected: SoundscaperDeliveryFileInspection,
 	assertFence: (operation: string) => void = () => undefined,
-): Promise<void> {
+) {
 	if (process.platform !== 'win32') {
 		await syncSoundscaperDeliveryRootDirectory(root, assertFence);
 		return;
@@ -452,7 +452,7 @@ async function inspectDeliveryFileHandle(
 export function sameDeliveryFileIdentity(
 	left: SoundscaperDeliveryFileIdentity,
 	right: SoundscaperDeliveryFileIdentity,
-): boolean {
+) {
 	return left.volumeIdentity === right.volumeIdentity && left.fileIdentity === right.fileIdentity;
 }
 

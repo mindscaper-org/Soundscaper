@@ -315,7 +315,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 		this.#fence('native-stage-abort');
 	}
 
-	async abandon(): Promise<void> {
+	async abandon() {
 		// Native exit must be confirmed even when the pending operation lost its staging authority.
 		if (this.#settlement) await this.#settlement.catch(() => undefined);
 		const closing = this.#peer.close();

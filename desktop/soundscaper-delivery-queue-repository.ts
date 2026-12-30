@@ -84,7 +84,7 @@ export class SoundscaperDeliveryQueueRepository {
 		}
 	}
 
-	insert(items: readonly SoundscaperDeliveryInsertItem[]): void {
+	insert(items: readonly SoundscaperDeliveryInsertItem[]) {
 		const now = this.#now();
 		this.mutation('batch-enqueued', null, 'queued', () => {
 			const selectPosition = this.#database.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS position FROM delivery_queue');
@@ -132,7 +132,7 @@ export class SoundscaperDeliveryQueueRepository {
 			&& current.state === previous.state ? current : null;
 	}
 
-	matchesCurrentAttempt(previous: SoundscaperDeliveryQueueAttempt): boolean {
+	matchesCurrentAttempt(previous: SoundscaperDeliveryQueueAttempt) {
 		const select = this.#selectCurrentAttempt ??= this.#database.prepare(`
 			SELECT state = ? AND attempt = ? AND claim_id IS ? AS active
 			FROM delivery_queue WHERE job_id = ?
@@ -143,7 +143,7 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	matchesActivePublicationClaim(expected: Pick<SoundscaperDeliveryQueueRow,
-		'job_id' | 'claim_id' | 'staging_name' | 'staging_recovery_token'>): boolean {
+		'job_id' | 'claim_id' | 'staging_name' | 'staging_recovery_token'>) {
 		const select = this.#selectPublicationClaim ??= this.#database.prepare(`
 			SELECT state = 'running' AND claim_id IS ? AND staging_name IS ? AND staging_recovery_token IS ? AS active
 			FROM delivery_queue WHERE job_id = ?
@@ -177,12 +177,12 @@ export class SoundscaperDeliveryQueueRepository {
 		return row;
 	}
 
-	runningAttempts(): SoundscaperDeliveryStagingAttempt[] {
+	runningAttempts() {
 		return this.#database.prepare(`SELECT ${STAGING_ATTEMPT_COLUMNS} FROM delivery_queue WHERE state = 'running'`)
 			.all() as SoundscaperDeliveryStagingAttempt[];
 	}
 
-	revocationCandidates(grantId: string): SoundscaperDeliveryQueueAttempt[] {
+	revocationCandidates(grantId: string) {
 		return this.#database.prepare(`
 			SELECT job_id, attempt, state, claim_id, destination_grant_id
 			FROM delivery_queue WHERE destination_grant_id = ?
@@ -190,7 +190,7 @@ export class SoundscaperDeliveryQueueRepository {
 		`).all(grantId) as SoundscaperDeliveryQueueAttempt[];
 	}
 
-	reauthorizationCandidates(grantId: string): SoundscaperDeliveryStagingAttempt[] {
+	reauthorizationCandidates(grantId: string) {
 		return this.#database.prepare(`
 			SELECT ${STAGING_ATTEMPT_COLUMNS} FROM delivery_queue WHERE destination_grant_id = ?
 				AND state = 'needs-authorization' ORDER BY position
@@ -223,7 +223,7 @@ export class SoundscaperDeliveryQueueRepository {
 		return { rows, hasMore: rows[0]?.has_more === 1 };
 	}
 
-	paused(): boolean {
+	paused() {
 		const select = this.#selectPauseState ??= this.#database.prepare(
 			'SELECT paused FROM delivery_queue_state WHERE singleton = 1',
 		);
@@ -231,7 +231,7 @@ export class SoundscaperDeliveryQueueRepository {
 		return Number(row.paused) === 1;
 	}
 
-	canClaim(): boolean {
+	canClaim() {
 		const select = this.#claimReads.eligibility ??= this.#database.prepare(`
 			SELECT 1 FROM delivery_queue_state WHERE singleton = 1 AND paused = 0
 				AND NOT EXISTS (SELECT 1 FROM delivery_queue WHERE state = 'running')
@@ -294,7 +294,7 @@ export class SoundscaperDeliveryQueueRepository {
 		}
 	}
 
-	progress(jobId: string, progress: number): void {
+	progress(jobId: string, progress: number) {
 		this.mutation('progress', jobId, 'running', () => {
 			const update = this.#writeProgress ??= this.#database.prepare(`
 				UPDATE delivery_queue SET progress = ?, updated_at_ms = MAX(updated_at_ms, ?)
@@ -308,7 +308,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	prepareWrite(jobId: string, stagingName: string, finalName: string): void {
+	prepareWrite(jobId: string, stagingName: string, finalName: string) {
 		this.mutation('write-prepared', jobId, 'running', () => {
 			this.#database.prepare(`
 				UPDATE delivery_queue SET staging_name = ?, staging_volume_identity = NULL,
@@ -323,7 +323,7 @@ export class SoundscaperDeliveryQueueRepository {
 		volumeIdentity: string,
 		fileIdentity: string,
 		recoveryToken: string,
-	): void {
+	) {
 		this.mutation('write-authenticated', jobId, 'running', () => {
 			this.#database.prepare(`
 				UPDATE delivery_queue SET staging_volume_identity = ?, staging_file_identity = ?,
@@ -333,7 +333,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	sealWrite(jobId: string, byteLength: number, sha256: string): void {
+	sealWrite(jobId: string, byteLength: number, sha256: string) {
 		this.mutation('write-sealed', jobId, 'running', () => {
 			this.#database.prepare(`
 				UPDATE delivery_queue SET staged_byte_length = ?, staged_sha256 = ?,
@@ -342,7 +342,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	clearStaging(jobId: string, stagingName: string): void {
+	clearStaging(jobId: string, stagingName: string) {
 		const select = this.#selectStagingName ??= this.#database.prepare(
 			'SELECT staging_name FROM delivery_queue WHERE job_id = ?',
 		);
@@ -374,7 +374,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	retirePublication(row: Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'staging_name' | 'state'>, unlinkedName?: string): void {
+	retirePublication(row: Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'staging_name' | 'state'>, unlinkedName?: string) {
 		this.mutation('publication-retired', row.job_id, row.state, () => {
 			const removed = this.#database.prepare(`
 				DELETE FROM delivery_publication_journal WHERE job_id = ? AND staging_name = ? AND CASE WHEN ? IS NULL THEN phase = 'prepared' ELSE final_name = ? END
@@ -383,7 +383,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	markPublished(jobId: string): void {
+	markPublished(jobId: string) {
 		this.mutation('publication-linked', jobId, 'running', () =>
 			this.#database.prepare("UPDATE delivery_publication_journal SET phase = 'published' WHERE job_id = ?").run(jobId));
 	}
@@ -394,7 +394,7 @@ export class SoundscaperDeliveryQueueRepository {
 			: 'SELECT j.*, q.description_json FROM delivery_publication_journal j JOIN delivery_queue q USING (job_id) WHERE job_id = ?';
 		return this.#database.prepare(sql).get(jobId) as Record<string, unknown> | undefined;
 	}
-	journalJobs(): { job_id: string }[] {
+	journalJobs() {
 		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms').all() as { job_id: string }[];
 	}
 
@@ -415,7 +415,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	settleFailed(jobId: string, failureCode: string, report: DeliveryReport | null): void {
+	settleFailed(jobId: string, failureCode: string, report: DeliveryReport | null) {
 		this.mutation('failed', jobId, 'failed', () => {
 			const reportJson = report === null ? null : JSON.stringify(report);
 			if (reportJson !== null) this.#appendAttemptReport(jobId, 'failed', failureCode, reportJson);
@@ -436,7 +436,7 @@ export class SoundscaperDeliveryQueueRepository {
 		state: SoundscaperDeliveryPersistedState,
 		failureCode: string | null,
 		report: DeliveryReport | null = null,
-	): void {
+	) {
 		this.mutation('state-changed', jobId, state, () => {
 			this.#database.prepare('DELETE FROM delivery_publication_journal WHERE job_id = ?').run(jobId);
 			this.#updateState(jobId, state, failureCode, true);
@@ -454,7 +454,7 @@ export class SoundscaperDeliveryQueueRepository {
 		state: SoundscaperDeliveryPersistedState,
 		failureCode: string | null,
 		clearStaging = false,
-	): void {
+	) {
 		this.mutation('state-changed', jobId, state, () => {
 			this.#updateState(jobId, state, failureCode, clearStaging);
 		});
@@ -468,7 +468,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	reorder(jobId: string, position: number): void {
+	reorder(jobId: string, position: number) {
 		const id = soundscaperDeliveryId(jobId, 'job');
 		const ordered = this.#database.prepare('SELECT job_id, state, position FROM delivery_queue ORDER BY position')
 			.all() as Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'state' | 'position'>[];

@@ -113,7 +113,7 @@ function readCachedDescription(cache: DeliveryDescriptionCache, row: Pick<Sounds
 
 export function soundscaperDeliveryDescription(
 	row: Pick<SoundscaperDeliveryQueueRow, 'description_json'>, repository?: DeliveryViewRepository,
-): SoundscaperDeliveryDescriptionV1 {
+) {
 	return repository
 		? readCachedDescription(queueDescriptionCache(repository), row)
 		: validateSoundscaperDeliveryDescriptionV1(JSON.parse(String(row.description_json)));
@@ -135,7 +135,7 @@ export function soundscaperDeliverySummary(
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[] = EMPTY_REPORT_HISTORY,
 	repository?: DeliveryViewRepository,
 	receipt?: SoundscaperDeliveryCommittedReceipt,
-): SoundscaperDeliverySummary {
+) {
 	return summaryFromDescription(row, current, reportRows, soundscaperDeliveryDescription(row, repository), undefined, receipt);
 }
 

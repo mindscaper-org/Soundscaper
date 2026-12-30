@@ -21,12 +21,12 @@ export class SoundscaperDesktopCommittedPublication {
 		private readonly onComplete: () => void,
 	) {}
 
-	record(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease): void {
+	record(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease) {
 		this.#pending = { transactionId, lease };
 	}
 
 	async settleBeforeAdmission(plan: Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>, signal?: AbortSignal,
-		conditional?: SoundscaperDesktopConditionalPublication): Promise<void> {
+		conditional?: SoundscaperDesktopConditionalPublication) {
 		const pending = this.#pending;
 		if (!pending || !sameSoundscaperDesktopProjectLibraryLease(pending.lease, plan.lease)) return;
 		signal?.throwIfAborted();
@@ -42,7 +42,7 @@ export class SoundscaperDesktopCommittedPublication {
 	}
 
 	async settle(publication: Readonly<SoundscaperDesktopProjectLibraryPersistedPublication>, lease: SoundscaperDesktopProjectLibraryLease,
-		previous?: SoundscaperDesktopProjectLibraryPublicationSnapshots): Promise<void> {
+		previous?: SoundscaperDesktopProjectLibraryPublicationSnapshots) {
 		assertSoundscaperDesktopProjectLibraryPublicationLease(this.database, lease, this.now());
 		await materializeSoundscaperDesktopProjectLibraryPublication(this.libraryRoot, publication.stages, { previous });
 		settleSoundscaperDesktopProjectLibraryPublication(this.database, publication.transactionId, lease, this.now());

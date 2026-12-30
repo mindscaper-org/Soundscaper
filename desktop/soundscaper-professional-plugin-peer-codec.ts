@@ -79,37 +79,37 @@ export class BinaryWriter {
 	readonly #parts: Buffer[] = [];
 	#length = 0;
 
-	byte(value: number): void { this.#append(Buffer.from([boundedProfessionalPeerInteger(value, 0xff)])); }
+	byte(value: number) { this.#append(Buffer.from([boundedProfessionalPeerInteger(value, 0xff)])); }
 
-	unsigned32(value: number): void {
+	unsigned32(value: number) {
 		const bytes = Buffer.allocUnsafe(4);
 		bytes.writeUInt32LE(boundedProfessionalPeerInteger(value, 0xffff_ffff));
 		this.#append(bytes);
 	}
 
-	number(value: number): void {
+	number(value: number) {
 		if (!Number.isFinite(value)) throw new TypeError('A finite peer number is required.');
 		const bytes = Buffer.allocUnsafe(8);
 		bytes.writeDoubleLE(value);
 		this.#append(bytes);
 	}
 
-	text(value: string): void {
+	text(value: string) {
 		const bytes = Buffer.from(value, 'utf8');
 		if (bytes.byteLength < 1 || bytes.includes(0)) throw new TypeError('Peer text is invalid.');
 		this.blob(bytes);
 	}
 
-	blob(value: Uint8Array): void {
+	blob(value: Uint8Array) {
 		const bytes = ordinaryBytes(value);
 		this.unsigned32(bytes.byteLength);
 		this.#append(bytes);
 	}
 
-	floats(value: Float32Array): void { this.#append(Buffer.from(value.buffer, value.byteOffset, value.byteLength)); }
+	floats(value: Float32Array) { this.#append(Buffer.from(value.buffer, value.byteOffset, value.byteLength)); }
 	value(): Uint8Array { return Buffer.concat(this.#parts, this.#length); }
 
-	#append(bytes: Buffer): void {
+	#append(bytes: Buffer) {
 		if (bytes.byteLength > PROFESSIONAL_PLUGIN_PEER_MAXIMUM_FRAME_BYTES - this.#length) {
 			throw new RangeError('A peer request is oversized.');
 		}
@@ -123,16 +123,16 @@ export class BinaryReader {
 	#offset = 0;
 
 	constructor(value: Uint8Array) { this.#bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength); }
-	byte(): number { return this.#bytes.readUInt8(this.#advance(1)); }
-	unsigned32(): number { return this.#bytes.readUInt32LE(this.#advance(4)); }
+	byte() { return this.#bytes.readUInt8(this.#advance(1)); }
+	unsigned32() { return this.#bytes.readUInt32LE(this.#advance(4)); }
 
-	number(): number {
+	number() {
 		const value = this.#bytes.readDoubleLE(this.#advance(8));
 		if (!Number.isFinite(value)) throw new Error('The peer returned a non-finite number.');
 		return value;
 	}
 
-	text(maximum: number, allowEmpty = false): string {
+	text(maximum: number, allowEmpty = false) {
 		const start = this.#advanceBlob(maximum);
 		const value = this.#bytes.toString('utf8', start, this.#offset);
 		if ((!allowEmpty && !value) || value.includes('\0')) throw new Error('The peer returned invalid text.');
@@ -140,9 +140,9 @@ export class BinaryReader {
 	}
 
 	blob(maximum: number): Uint8Array { return new Uint8Array(this.#takeBlob(maximum)); }
-	payload(maximum: number): BinaryReader { return new BinaryReader(this.#takeBlob(maximum)); }
+	payload(maximum: number) { return new BinaryReader(this.#takeBlob(maximum)); }
 
-	floats(output: Float32Array): void {
+	floats(output: Float32Array) {
 		const start = this.#advance(output.byteLength);
 		const target = Buffer.from(output.buffer, output.byteOffset, output.byteLength);
 		if (LITTLE_ENDIAN_PCM) {
@@ -154,7 +154,7 @@ export class BinaryReader {
 		}
 	}
 
-	done(): void {
+	done() {
 		if (this.#offset !== this.#bytes.byteLength) throw new Error('The peer response has trailing bytes.');
 	}
 
@@ -185,7 +185,7 @@ function ordinaryBytes(value: Uint8Array): Buffer {
 	return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
 }
 
-export function boundedProfessionalPeerInteger(value: number, maximum: number): number {
+export function boundedProfessionalPeerInteger(value: number, maximum: number) {
 	if (!isSafeIntegerInRange(value, 0) || value > maximum) throw new RangeError('A peer integer is out of range.');
 	return value;
 }

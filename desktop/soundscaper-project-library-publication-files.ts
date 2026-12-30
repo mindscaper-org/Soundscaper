@@ -220,7 +220,7 @@ export async function materializeSoundscaperDesktopProjectLibraryPublication(
 export async function cleanupSoundscaperDesktopProjectLibraryStages(
 	libraryRoot: string,
 	stages: readonly Readonly<SoundscaperDesktopProjectLibraryPublicationStage>[],
-): Promise<void> {
+) {
 	const failures: unknown[] = [];
 	for (const stage of stages) {
 		try { await unlinkIfPresent(scopedSoundscaperProjectLibraryPath(libraryRoot, stage.stageRelativeFile)); }

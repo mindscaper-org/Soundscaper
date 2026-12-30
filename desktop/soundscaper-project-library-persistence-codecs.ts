@@ -179,7 +179,7 @@ export function freezeSoundscaperDesktopProjectLibraryLease(
 export function sameSoundscaperDesktopProjectLibraryLease(
 	left: SoundscaperDesktopProjectLibraryLease,
 	right: SoundscaperDesktopProjectLibraryLease,
-): boolean {
+) {
 	return left.leaseId === right.leaseId
 		&& left.fencingToken === right.fencingToken
 		&& left.owner.product === right.owner.product
@@ -190,14 +190,14 @@ export function sameSoundscaperDesktopProjectLibraryLease(
 export function sameSoundscaperDesktopProjectLibraryMetadataSnapshot(
 	left: Omit<SoundscaperDesktopProjectLibraryMetadataRow, 'publishedAtMs'>,
 	right: Omit<SoundscaperDesktopProjectLibraryMetadataRow, 'publishedAtMs'>,
-): boolean {
+) {
 	return left.revision === right.revision && left.json === right.json && left.digest === right.digest;
 }
 
 export function validateSoundscaperDesktopProjectLibraryOpaqueId(
 	value: unknown,
 	label: string,
-): string {
+) {
 	const result = stringValue(value, label);
 	if (!LEASE_ID_PATTERN.test(result)) throw new TypeError(`${label} is invalid`);
 	return result;

@@ -128,14 +128,14 @@ export class SoundscaperDeliveryWriteAdmission {
 		return opening.settled;
 	}
 
-	async trackStageRetirement(jobId: string, run: () => Promise<void>): Promise<void> {
+	async trackStageRetirement(jobId: string, run: () => Promise<void>) {
 		const operation = Promise.resolve().then(run);
 		this.#stageRetirements.set(jobId, operation);
 		try { await operation; }
 		finally { if (this.#stageRetirements.get(jobId) === operation) this.#stageRetirements.delete(jobId); }
 	}
 
-	async waitForStageRetirements(): Promise<void> {
+	async waitForStageRetirements() {
 		await Promise.allSettled(this.#stageRetirements.values());
 	}
 
@@ -147,7 +147,7 @@ export class SoundscaperDeliveryWriteAdmission {
 		finally { this.#retiring.delete(operation); }
 	}
 
-	async close(): Promise<void> {
+	async close() {
 		this.#closed = true;
 		await Promise.all([...this.#opening.keys()].map(jobId => this.retire(jobId)));
 		await Promise.allSettled(this.#retiring);

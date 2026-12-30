@@ -16,7 +16,7 @@ export function optionalDeliveryFilesystemRequestTimeout(value: number | undefin
 export function deliveryFilesystemRequestTimeout(
 	slowFilesystemOperation: boolean,
 	override: number | null,
-): number {
+) {
 	return override ?? (slowFilesystemOperation
 		? FILESYSTEM_REQUEST_TIMEOUT_MS : CONTROL_REQUEST_TIMEOUT_MS);
 }

@@ -138,7 +138,7 @@ function recoveryDocumentDigest(database: DatabaseSync, document: string) {
 	return digest;
 }
 
-export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync): readonly ProjectRecoverySummary[] {
+export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync) {
 	return readWithRecoveryStatements(database, statements => {
 		// A list read inside a write transaction may contain data that is later rolled back.
 		const version = database.isTransaction ? null : recoverySummaryVersion(database, statements);

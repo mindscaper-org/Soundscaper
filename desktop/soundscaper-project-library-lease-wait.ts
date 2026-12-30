@@ -13,7 +13,7 @@ export interface SoundscaperDesktopProjectLibraryLeaseWaitOptions {
 export function acquireSoundscaperDesktopProjectLibraryLeaseWithWait<Lease>(
 	acquire: () => Lease,
 	options: SoundscaperDesktopProjectLibraryLeaseWaitOptions,
-): Promise<Lease> {
+) {
 	return retryDesktopDatabaseContention(acquire, { ...options, isWriterLeaseBusy })
 }
 

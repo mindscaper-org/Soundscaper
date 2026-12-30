@@ -61,7 +61,7 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 		return bodies;
 	}
 
-	requireRelativeFile(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {
+	requireRelativeFile(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>) {
 		const bodyId = body.bindingId;
 		const select = this.#selectPublished ??= this.#database.prepare(`
 			SELECT descriptor_json AS descriptor, relative_file AS relativeFile,

@@ -114,7 +114,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 		})) as SoundscaperDesktopProjectLibraryLifecycleHost;
 	}
 
-	updateLease(value: unknown): void {
+	updateLease(value: unknown) {
 		const next = validateSoundscaperDesktopProjectLibraryLeaseToken(
 			value as SoundscaperDesktopProjectLibraryLease,
 		);

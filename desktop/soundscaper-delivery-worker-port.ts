@@ -326,7 +326,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		async bindOwnerProject(
 			owner: Owner,
 			current: SoundscaperDeliveryCurrentAuthorityV1['projectIdentity'] | null,
-		): Promise<void> {
+		) {
 			if (revokedOwners.has(owner)) return;
 			const stale = [...sessions].filter((session) => session.owner === owner
 				&& (current === null || !sameProject(session.description.projectIdentity, current)));
@@ -335,7 +335,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 				await closeSession(session);
 			}
 		},
-		async revokeOwner(owner: Owner): Promise<void> {
+		async revokeOwner(owner: Owner) {
 			revokedOwners.add(owner);
 			const owned = [...sessions].filter((session) => session.owner === owner);
 			for (const session of owned) {
@@ -343,7 +343,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 				await closeSession(session);
 			}
 		},
-		dispose(): Promise<void> {
+		dispose() {
 			if (disposal) return disposal;
 			disposed = true;
 			disposal = Promise.resolve().then(async () => {

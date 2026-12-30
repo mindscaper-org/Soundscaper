@@ -91,7 +91,7 @@ export class FramedPeer {
 		}
 	}
 
-	waitForCurrentRequest(): Promise<void> {
+	waitForCurrentRequest() {
 		if (!this.#pending) return Promise.resolve();
 		if (!this.#requestFinished) {
 			let resolve!: () => void;
@@ -108,7 +108,7 @@ export class FramedPeer {
 		try { this.#child.kill('SIGKILL'); } catch { /* process never spawned */ }
 	}
 
-	close(): Promise<void> {
+	close() {
 		return this.#closing ??= Promise.resolve().then(() => this.#close());
 	}
 

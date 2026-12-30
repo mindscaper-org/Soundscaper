@@ -21,13 +21,13 @@ const verifiedMetadata = new WeakMap<object, Readonly<SoundscaperDesktopLibraryM
 // Let recovery recognize row validation failures without changing the catalog's original errors.
 const damagedMetadataErrors = new WeakSet<Error>();
 
-export function isSoundscaperDesktopProjectLibraryMetadataDamage(error: unknown): boolean {
+export function isSoundscaperDesktopProjectLibraryMetadataDamage(error: unknown) {
 	return error instanceof Error && damagedMetadataErrors.has(error);
 }
 
 export function resolveSoundscaperDesktopProjectLibraryMetadata(
 	value: unknown,
-): Readonly<SoundscaperDesktopLibraryMetadata> | undefined {
+) {
 	return isObjectValue(value) ? verifiedMetadata.get(value) : undefined;
 }
 

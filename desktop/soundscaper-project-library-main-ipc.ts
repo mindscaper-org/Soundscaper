@@ -152,7 +152,7 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 	}
 
 	return Object.freeze({
-		dispose(): Promise<void> {
+		dispose() {
 			if (disposal) return disposal;
 			return startTrackedCleanup(pending => { disposal = pending; }, async () => {
 				const owners = [...connections.keys()];

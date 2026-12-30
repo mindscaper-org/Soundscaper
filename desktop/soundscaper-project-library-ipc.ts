@@ -90,7 +90,7 @@ export function registerSoundscaperDesktopProjectLibraryIpc(value: unknown):
 		});
 
 	return Object.freeze({
-		async dispose(): Promise<void> {
+		async dispose() {
 			if (disposed) return;
 			disposed = true;
 			for (const { controller } of connections.values()) {
@@ -98,7 +98,7 @@ export function registerSoundscaperDesktopProjectLibraryIpc(value: unknown):
 			}
 			connections.clear();
 		},
-		async revokeOwner(renderer: object): Promise<void> {
+		async revokeOwner(renderer: object) {
 			const admitted = connections.get(renderer);
 			if (!admitted) return;
 			connections.delete(renderer);

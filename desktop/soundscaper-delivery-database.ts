@@ -20,7 +20,7 @@ export class SoundscaperDeliveryDatabaseError extends Error {
 	override readonly name = 'SoundscaperDeliveryDatabaseError';
 }
 
-export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync): number {
+export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync) {
 	const identity = readDeliveryDatabaseIdentity(database);
 	configureDesktopDatabaseJournal(database);
 	// The page index was introduced after version four was already in use.
@@ -102,7 +102,7 @@ export function assertSoundscaperDeliveryWriterLease(
 	database: DatabaseSync,
 	lease: SoundscaperDeliveryWriterLease,
 	nowMs: number,
-): void {
+) {
 	const row = readWriterLease(database);
 	if (Number(row.active) !== 1 || row.lease_id !== lease.leaseId
 		|| Number(row.fencing_token) !== lease.fencingToken) {
@@ -163,7 +163,7 @@ export function renewSoundscaperDeliveryWriterLease(
 export function releaseSoundscaperDeliveryWriterLease(
 	database: DatabaseSync,
 	lease: SoundscaperDeliveryWriterLease,
-): boolean {
+) {
 	return database.prepare(`
 		UPDATE delivery_writer_lease SET active = 0, expires_at_ms = 0
 		WHERE singleton = 1 AND active = 1 AND lease_id = ? AND fencing_token = ?

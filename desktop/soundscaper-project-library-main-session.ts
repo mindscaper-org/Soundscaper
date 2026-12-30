@@ -88,7 +88,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		Object.freeze(this);
 	}
 
-	updateLease(lease: SoundscaperDesktopProjectLibraryLease): void {
+	updateLease(lease: SoundscaperDesktopProjectLibraryLease) {
 		this.#lease = lease;
 	}
 
@@ -111,13 +111,13 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		return Object.freeze(session) as SoundscaperDesktopProjectLibraryMainSession;
 	}
 
-	async close(reason: unknown = new Error('Soundscaper desktop baseline main service is closed')): Promise<void> {
+	async close(reason: unknown = new Error('Soundscaper desktop baseline main service is closed')) {
 		if (this.#closed) return;
 		this.#closed = true;
 		await Promise.all([...this.#sessions].map((session) => session.closeFromService(reason)));
 	}
 
-	async fence(reason: unknown): Promise<void> {
+	async fence(reason: unknown) {
 		if (this.#fenced !== null) return;
 		this.#fenced = reason;
 		await Promise.all([...this.#sessions].map((session) => session.closeFromService(reason)));
@@ -222,7 +222,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		});
 	}
 
-	async detach(session: MainSession, reason: unknown, pending: ReadonlySet<Promise<unknown>>): Promise<void> {
+	async detach(session: MainSession, reason: unknown, pending: ReadonlySet<Promise<unknown>>) {
 		const active = this.#active;
 		const upload = active?.belongsTo(session) ? active : null;
 		try { await upload?.abort(reason); }
@@ -241,7 +241,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		return upload;
 	}
 
-	#admitLifecycle(): void {
+	#admitLifecycle() {
 		if (this.#active || this.#lifecycleActive) {
 			throw new RangeError('Soundscaper desktop baseline publication capacity is exhausted');
 		}
@@ -289,7 +289,7 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 		return this.#admit(() => this.#transfer.readBodyChunk(value, this.#controller.signal));
 	}
 
-	claimProjectWriteFence(projectId: string): Promise<string> {
+	claimProjectWriteFence(projectId: string) {
 		return this.#admit(() => Promise.resolve(this.#service.claimProjectWriteFence(this, projectId)));
 	}
 	checkProjectWriteFence(value: unknown): Promise<boolean> {
@@ -320,11 +320,11 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 		return this.#admit(() => this.#service.duplicate(this, value, this.#controller.signal));
 	}
 
-	close(): Promise<void> {
+	close() {
 		return this.closeFromService(new Error('Soundscaper desktop baseline main session is closed'));
 	}
 
-	closeFromService(reason: unknown): Promise<void> {
+	closeFromService(reason: unknown) {
 		if (this.#closePromise) return this.#closePromise;
 		this.#closed = true;
 		this.#closePromise = Promise.resolve().then(() => this.#service.detach(this, reason, this.#operations));
@@ -384,7 +384,7 @@ class PublicationUpload {
 		this.#conditional = conditional;
 	}
 
-	belongsTo(session: MainSession): boolean {
+	belongsTo(session: MainSession) {
 		return this.#owner === session;
 	}
 	get admission() {
@@ -395,11 +395,11 @@ class PublicationUpload {
 		return this.#admitted && this.#requiredPosition === this.#requiredBodyIndexes.length && this.#offset === 0;
 	}
 
-	start(): Promise<void> {
+	start() {
 		return this.#starting ??= this.#admit();
 	}
 
-	async #admit(): Promise<void> {
+	async #admit() {
 		const { requiredBodyIndexes, reusedBodies } = await admitSoundscaperDesktopProjectLibraryPublicationBodies(
 			this.#host.paths, this.#request.bodies, this.#controller.signal);
 		this.#controller.signal.throwIfAborted();
@@ -470,7 +470,7 @@ class PublicationUpload {
 		return this.#result;
 	}
 
-	async abort(reason: unknown): Promise<void> {
+	async abort(reason: unknown) {
 		this.#controller.abort(reason);
 		this.#finishRequested.resolve();
 		for (const stream of this.#streams.values()) stream.fail(reason);
@@ -487,11 +487,11 @@ class PublicationByteStream implements AsyncIterableIterator<SoundscaperDesktopA
 	#waiting: ReturnType<typeof deferred<void>> | null = null;
 	#read = false;
 
-	[Symbol.asyncIterator](): this {
+	[Symbol.asyncIterator]() {
 		return this;
 	}
 
-	waitUntilRead(): Promise<void> {
+	waitUntilRead() {
 		return this.#ready.promise;
 	}
 
@@ -520,12 +520,12 @@ class PublicationByteStream implements AsyncIterableIterator<SoundscaperDesktopA
 		return consumed.promise;
 	}
 
-	complete(): void {
+	complete() {
 		this.#complete = true;
 		this.#wake();
 	}
 
-	fail(reason: unknown): void {
+	fail(reason: unknown) {
 		if (this.#failure !== null || this.#complete) return;
 		this.#failure = reason;
 		this.#pending?.consumed.reject(reason);
@@ -533,7 +533,7 @@ class PublicationByteStream implements AsyncIterableIterator<SoundscaperDesktopA
 		this.#wake();
 	}
 
-	#wake(): void {
+	#wake() {
 		this.#waiting?.resolve();
 	}
 }

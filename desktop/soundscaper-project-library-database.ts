@@ -172,7 +172,7 @@ export function initializeSoundscaperDesktopProjectLibraryDatabase(
 
 export function assertSoundscaperDesktopProjectLibraryDatabaseIdentity(
 	database: DatabaseSync,
-): void {
+) {
 	if (pragmaNumber(database, 'application_id') !== DESKTOP_PROJECT_LIBRARY_APPLICATION_ID
 		|| pragmaNumber(database, 'user_version') !== DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION) {
 		throw new Error('Soundscaper desktop baseline database identity is invalid');

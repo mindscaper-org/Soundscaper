@@ -17,7 +17,7 @@ export class SoundscaperDesktopDocumentSizeAdmission {
 	constructor(readonly confirm?: SoundscaperDesktopDocumentSizeConfirmation) {
 		if (confirm !== undefined && typeof confirm !== 'function') throw new TypeError('Native document size confirmation must be a function.');
 	}
-	async admit(project: Readonly<ProjectDocument>, previous: readonly Readonly<ProjectDocument>[], assertCurrent: () => void): Promise<void> {
+	async admit(project: Readonly<ProjectDocument>, previous: readonly Readonly<ProjectDocument>[], assertCurrent: () => void) {
 		assertCurrent();
 		if (!Number.isSafeInteger(project.byteLength) || project.byteLength < 1) throw new RangeError('Project document bytes must be a positive safe integer.');
 		if (project.byteLength <= DOCUMENT_SIZE_WARNING_BYTES) return;

@@ -175,7 +175,7 @@ export function abandonSoundscaperDesktopProjectLibraryPublication(
 	transactionId: string,
 	lease: SoundscaperDesktopProjectLibraryLease,
 	now: number,
-): boolean {
+) {
 	return transaction(database, () => {
 		assertSoundscaperDesktopProjectLibraryPublicationLease(database, lease, now);
 		return database.prepare(`
@@ -190,7 +190,7 @@ export function markSoundscaperDesktopProjectLibraryPublicationMaterialized(
 	transactionId: string,
 	lease: SoundscaperDesktopProjectLibraryLease,
 	now: number,
-): void {
+) {
 	transaction(database, () => {
 		const current = assertSoundscaperDesktopProjectLibraryPublicationLease(database, lease, now);
 		const result = database.prepare(`
@@ -255,7 +255,7 @@ export function settleSoundscaperDesktopProjectLibraryPublication(
 	transactionId: string,
 	lease: SoundscaperDesktopProjectLibraryLease,
 	now: number,
-): void {
+) {
 	transaction(database, () => {
 		assertSoundscaperDesktopProjectLibraryPublicationLease(database, lease, now);
 		const result = database.prepare(`
