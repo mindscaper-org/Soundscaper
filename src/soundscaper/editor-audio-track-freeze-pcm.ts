@@ -11,6 +11,7 @@ import {
 	createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth,
 	type LegacyModelWaveBitDepth,
 } from './editor-project-recovery-model-wave.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 type WaveDepthLookup = ReturnType<typeof createLegacyRecoveryModelWaveLookup>;
@@ -57,7 +58,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		bitDepthFor?: WaveDepthLookup,
 		access = pcm,
 	): Promise<FreezePcmDigest> {
-		if (!source || typeof source !== 'object' || Array.isArray(source)) {
+		if (!isNonArrayObject(source)) {
 			throw new TypeError('audio freeze PCM source must be a record.');
 		}
 		const readSignal = signal ?? new AbortController().signal;

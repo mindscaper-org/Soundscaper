@@ -2,6 +2,7 @@
 
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_DESKTOP_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES_V1 = 16 * 1024 * 1024
 
@@ -141,7 +142,7 @@ function exactRecord<const Field extends string>(
 	fields: readonly Field[],
 	label: string,
 ): Readonly<Record<Field, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`The ${label} must be a plain record.`)
 	}

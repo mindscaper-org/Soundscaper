@@ -27,6 +27,7 @@ import {
 	SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX,
 } from './editor-native-plugin-playback.ts'
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts'
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export { SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE } from '../common/editor/audacity-binary-xml-values.ts'
 export const SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES = 128 * 1024 * 1024
@@ -182,13 +183,13 @@ function replaceNativeStateExtension(extensions: Record<string, unknown>, node?:
 }
 
 function normalizeAup4CarrierProject(value: unknown): SoundscaperProject {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('AUP4 native state requires a project carrier.')
 	}
 	const draft = structuredClone(value) as Record<string, unknown>
 	const manifest = dataRecord(draft.featureRequirements, 'project.featureRequirements')
 	const requirements = Array.isArray(manifest.requirements) ? manifest.requirements.filter((candidate) => {
-		if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return true
+		if (!isNonArrayObject(candidate)) return true
 		const row = candidate as Readonly<Record<string, unknown>>
 		return !(typeof row.id === 'string' && row.id.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX))
 			&& !(typeof row.featureId === 'string' && row.featureId.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX))
@@ -376,7 +377,7 @@ function ordinaryBytes(value: unknown): Uint8Array {
 }
 
 function dataRecord(value: unknown, label: string): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${label} must be a record.`)
 	}
 	return value as Record<string, unknown>

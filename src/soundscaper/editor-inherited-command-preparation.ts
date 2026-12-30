@@ -6,6 +6,7 @@ import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature
 import { cloneProject } from '../common/editor/project.js';
 import { preparePersistedProjectCommandDraft, projectForCommandConsumers } from '../common/editor/project-current-runtime.ts';
 import type { SoundscaperProject } from './editor-project.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 type Data = Record<string, unknown>;
 const TRACK_CONTROLS = new Set(['name', 'color', 'height', 'mute', 'solo', 'armed', 'gain', 'pan',
@@ -78,6 +79,6 @@ function assertNoLegacyEnvelopeCommand(command: AudioEditorCommand): void {
 }
 
 function dataRecord(value: unknown, name: string): Data {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be an object.`);
+	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object.`);
 	return value as Data;
 }

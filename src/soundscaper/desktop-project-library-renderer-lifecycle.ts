@@ -13,6 +13,7 @@ import {
 	type SoundscaperDesktopBundleSnapshot,
 	type SoundscaperDesktopCatalogSnapshot,
 } from './desktop-project-library-renderer-contract.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const DUPLICATE_FIELDS = ['id', 'title', 'timestamp'] as const;
 const MAXIMUM_TITLE_BYTES = 1_024;
@@ -271,7 +272,7 @@ function currentWitness(
 }
 
 function closedRecord<const Field extends string>(value: unknown, fields: readonly Field[], name: string) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| Object.getPrototypeOf(value) !== Object.prototype) throw new TypeError(`${name} must be a plain object.`);
 	const keys = Reflect.ownKeys(value);
 	if (keys.length !== fields.length || keys.some(

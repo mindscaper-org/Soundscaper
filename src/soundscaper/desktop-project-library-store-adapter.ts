@@ -40,6 +40,7 @@ import {
 	SoundscaperDesktopProjectLibraryIndeterminateError,
 	type SoundscaperDesktopProjectLibraryRenderer,
 } from './desktop-project-library-renderer.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export interface SoundscaperDesktopProjectStoreComposition {
 	readonly localStore: SoundscaperDesktopProjectStoreLocal;
@@ -423,7 +424,7 @@ function duplicateOptions(value: unknown): Readonly<{ readonly id?: string; read
 }
 
 function allowedRecord<const Field extends string>(value: unknown, fields: readonly Field[], name: string) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| Object.getPrototypeOf(value) !== Object.prototype) throw new TypeError(`${name} must be a plain object.`);
 	const keys = Reflect.ownKeys(value);
 	if (keys.some((key) => typeof key !== 'string' || !fields.includes(key as Field))) {

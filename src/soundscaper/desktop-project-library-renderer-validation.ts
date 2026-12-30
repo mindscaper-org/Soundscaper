@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES } from './desktop-project-library-renderer-contract.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const READ_FIELDS = ['signal', 'assertCurrent'] as const;
 
@@ -72,7 +73,7 @@ export function allowedRecord<const Required extends string, const Optional exte
 	optional: readonly Optional[],
 	name: string,
 ): Record<Required | Optional, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record.`);
 	}

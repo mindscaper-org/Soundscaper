@@ -36,6 +36,7 @@ import { restoreMissingTrackAssignments, restoreRemovedMixerGroupRoutes, restore
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export interface SoundscaperProjectCommandOptions {
 	readonly now?: Date | string;
@@ -530,7 +531,7 @@ function recordArray(value: unknown, name: string): Record<string, unknown>[] {
 }
 
 function dataRecord(value: unknown, name: string): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be an object.`);
 	}
 	return value as Record<string, unknown>;

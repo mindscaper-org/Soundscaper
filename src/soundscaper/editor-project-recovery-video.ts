@@ -15,6 +15,7 @@ import { decodeVideoTimingAsset, validateVideoTimingAssetBytes } from '../common
 import {
 	normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_ENCODING, VIDEO_TIMING_ASSET_MAXIMUM_BYTES, type VideoTimingAssetReference,
 } from '../common/editor/video-timing-asset-reference.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
 const VIDEO_PREVIEW_STORAGE_KEYS = ['posterStorageKey', 'thumbnailStorageKey'] as const;
 const TIMING_SUMMARY_FIELDS = ['byteLength', 'frameCount', 'timescale', 'finalFrameDurationTicks'] as const;
@@ -117,7 +118,7 @@ export function videoClipOwnershipAtRecoveredClocks(repairs: readonly Soundscape
 /** Use the existing unreported timecode value when the other source characteristics admit unchanged. */
 export function repairSoundscaperRecoveryVideoTimecode(source: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> | null {
 	const characteristics = source.characteristics;
-	if (source.kind !== 'video' || !characteristics || typeof characteristics !== 'object' || Array.isArray(characteristics)
+	if (source.kind !== 'video' || !isNonArrayObject(characteristics)
 		|| !('startTimecode' in characteristics) || characteristics.startTimecode == null) return null;
 	const { startTimecode } = characteristics;
 	try {

@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { DataRecord } from './editor-audio-track-freeze-values.ts';
 import type { SoundscaperNativePluginState } from './editor-native-plugin-state.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const STATE_DIGEST_KEY = 'soundscaper.audio-freeze.native-state-sha256-v1';
 const LEGACY_STATE_DIGESTS_KEY = 'soundscaper.audio-freeze.legacy-native-state-sha256-v1';
@@ -153,7 +154,7 @@ function ownedClipRecords(project: DataRecord, track: DataRecord): readonly Data
 
 function legacyStateDigests(extensions: DataRecord): DataRecord | null {
 	const value = extensions[LEGACY_STATE_DIGESTS_KEY];
-	return value && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
+	return isNonArrayObject(value) ? value as DataRecord : null;
 }
 
 function indexNativeStates(project: DataRecord) {

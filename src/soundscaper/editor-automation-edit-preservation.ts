@@ -17,6 +17,7 @@ import {
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 interface PlannedAutomationEditsV21 {
 	readonly byTrackId: ReadonlyMap<string, readonly AutomationLaneTimelineReplacementV21[]>;
@@ -458,7 +459,7 @@ function recordArray(value: unknown, name: string): DataRecord[] {
 }
 
 function dataRecord(value: unknown, name: string): DataRecord {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} must be an object.`);
+	if (!isNonArrayObject(value)) throw new TypeError(`${name} must be an object.`);
 	return value as DataRecord;
 }
 

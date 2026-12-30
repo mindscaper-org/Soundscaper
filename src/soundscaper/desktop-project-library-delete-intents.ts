@@ -11,6 +11,7 @@ import {
 import type { SoundscaperDesktopCurrentWitness } from './desktop-project-library-renderer-lifecycle.ts';
 import { resolveSoundscaperDesktopProjectRecoveryBridge } from './desktop-project-recovery-bridge.ts';
 import { hasSoundscaperProjectRecoveryEvidence, isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
 const FIELDS = [
@@ -148,7 +149,7 @@ export class SoundscaperDesktopDeleteIntents {
 function key(projectId: string): string { return `${SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX}${encodeURIComponent(projectId)}`; }
 
 function validate(value: unknown): SoundscaperDesktopDeleteIntent {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
 		|| Reflect.ownKeys(value).length !== FIELDS.length) {
 		throw new TypeError(CLOSED_INTENT_ERROR);
@@ -188,9 +189,9 @@ function intentRows(
 			throw new TypeError(`Desktop delete intent row ${index} must be an own data property.`);
 		}
 		const row = item.value;
-		const rowKeys = row && typeof row === 'object' && !Array.isArray(row)
+		const rowKeys = isNonArrayObject(row)
 			? Reflect.ownKeys(row) : [];
-		if (!row || typeof row !== 'object' || Array.isArray(row)
+		if (!isNonArrayObject(row)
 			|| (Object.getPrototypeOf(row) !== Object.prototype && Object.getPrototypeOf(row) !== null)
 			|| rowKeys.length < 2 || rowKeys.length > 3
 			|| rowKeys.some((field) => field !== 'key' && field !== 'projectId' && field !== 'value')) {

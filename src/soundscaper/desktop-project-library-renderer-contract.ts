@@ -30,6 +30,7 @@ import {
 } from './editor-project-profile.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { admitOwnedSoundscaperProjectDocument } from './editor-project.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 export const SOUNDSCAPER_DESKTOP_FREEZE_ENCODING = 'audio-f32le-chunks-v1' as const;
@@ -486,7 +487,7 @@ function legacyFreezeBindingId(
 }
 
 function exactRecord<const Field extends string>(value: unknown, fields: readonly Field[], name: string) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
+	if (!isNonArrayObject(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
 		throw new TypeError(`${name} must be a plain record.`);
 	}

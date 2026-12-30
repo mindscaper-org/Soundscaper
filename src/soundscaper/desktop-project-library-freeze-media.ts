@@ -20,6 +20,7 @@ import {
 	type SoundscaperDesktopRendererBridge,
 } from './desktop-project-library-renderer-contract.ts'
 import { createDesktopFreezeSourceReader, type DesktopFreezeSourceReader, type DesktopFreezeSource } from './desktop-project-library-freeze-sources.ts'
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1
 
@@ -228,7 +229,7 @@ function assertStoredBodyGeometry(source: DesktopFreezeSource, body: Readonly<So
 
 /** IndexedDB PCM chunks are immutable under their committed writer generation. */
 function indexedFreezeGeneration(value: unknown): string | null {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+	if (!isNonArrayObject(value)) return null
 	const metadata = value as Readonly<Record<string, unknown>>
 	if (metadata.storage !== 'indexeddb-chunks' || metadata.baseSourceId != null || metadata.path != null
 		|| metadata.pcmEncodingVersion !== 1 || typeof metadata.sourceToken !== 'string' || !metadata.sourceToken) return null
@@ -397,7 +398,7 @@ function bodyEntry(
 }
 
 function record(value: unknown, name: string): Readonly<Record<string, unknown>> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} metadata is invalid.`)
 	}
 	return value as Readonly<Record<string, unknown>>

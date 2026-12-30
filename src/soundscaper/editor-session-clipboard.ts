@@ -8,6 +8,7 @@ import { firstById } from '../common/editor/commands/editing-work-index.ts'
 import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts'
 import type { SoundscaperProject } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export const SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8 = 8 as const
 
@@ -218,7 +219,7 @@ function plainExactRecord<const Field extends string>(
 	fields: readonly Field[],
 	name: string,
 ): Record<Field, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError(`${name} must be a plain record.`)
 	}
 	const prototype = Object.getPrototypeOf(value)
@@ -287,7 +288,7 @@ function sameStrings(left: readonly string[], right: readonly string[]): boolean
 function trackEffectIds(track: Readonly<Record<string, unknown>>, name: string): readonly string[] {
 	const effects = denseArray(track.effects, `${name}.effects`)
 	return effects.map((value, index) => {
-		if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		if (!isNonArrayObject(value)) {
 			throw new TypeError(`${name}.effects[${index}] must be a record.`)
 		}
 		return storedId(

@@ -14,6 +14,7 @@ import { SoundscaperProjectRepository } from './editor-project-repository.ts'
 import { assertSoundscaperProjectProfile } from './editor-project-profile.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { SOUNDSCAPER_PROJECT_STORAGE_PROFILE } from './editor-project-storage-profile.ts'
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const AUTHORITY_FIELDS = new Set([
 	'projectStorageProfile', 'databaseName', 'store', 'repositoryFactory', 'desktopProjectBridge', 'ephemeralMemory',
@@ -89,7 +90,7 @@ function soundscaperRepositoryFactory(
 }
 
 function copyCreationOptions(value: unknown): AudioEditorProjectStoreOptions {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper baseline store options must be a plain record.')
 	}
 	const prototype = Object.getPrototypeOf(value)

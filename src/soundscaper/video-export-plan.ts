@@ -16,6 +16,7 @@ import {
 } from '../common/editor/video-keyframe-export-plan-v7.ts';
 import type { VideoCanvasFit } from '../common/editor/video-canvas-fit.ts';
 import { resolveExactVideoExportCanvas, resolveVideoExportRange } from '../common/editor/video-export.js';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 export interface SoundscaperVideoKeyframeExportPlanRequest {
 	readonly format: 'mp4' | 'webm' | 'mov';
@@ -172,7 +173,7 @@ export function assertSoundscaperVideoKeyframeExportCanvasAuthority(
 
 function canvasRequest(value: unknown): Readonly<Record<string, unknown>> {
 	if (value === undefined) return {};
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper keyed video canvas must be a record.');
 	}
 	return value as Readonly<Record<string, unknown>>;

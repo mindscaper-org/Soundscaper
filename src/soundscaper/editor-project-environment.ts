@@ -17,6 +17,7 @@ import {
 	createSoundscaperProjectRuntimeSelection,
 	type SoundscaperProjectRuntimeSelection,
 } from './editor-project-runtime-selection.ts';
+import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 
 const OPTION_FIELDS = ['storeOptions'] as const;
 const PRODUCT_ENVIRONMENTS = new WeakSet<object>();
@@ -103,7 +104,7 @@ export function assertSoundscaperEditorProjectEnvironment(
 }
 
 function snapshotOptions(value: unknown): SoundscaperEditorProjectEnvironmentOptions {
-	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw new TypeError('Soundscaper baseline environment options must be a plain record.');
 	}
 	const prototype = Object.getPrototypeOf(value);
