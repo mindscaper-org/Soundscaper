@@ -24,6 +24,7 @@ import { deferred } from './helpers/async-test-control.ts';
 import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
 import { aacLcM4a44_100Fixture, aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+import { dataViewOf } from '../src/common/foundation/data-view.ts';
 
 for (const [format, codec, sourceFrames, expectedFrames] of [
 	['mp4', 'ac3', 4_777, 5_200],
@@ -314,7 +315,7 @@ test('bundled video reads exact consecutive AC-3 blocks and keeps all coded pack
 			const parts: unknown = argumentsList[0];
 			if (Array.isArray(parts)) for (const part of parts as readonly unknown[]) {
 				if (!ArrayBuffer.isView(part) || part.byteLength < 8) continue;
-				const view = new DataView(part.buffer, part.byteOffset, part.byteLength);
+				const view = dataViewOf(part);
 				if (view.getUint32(4) === 0x66747970) copiedMovieBytes += part.byteLength;
 			}
 			return Reflect.construct(target, argumentsList, newTarget) as Blob;

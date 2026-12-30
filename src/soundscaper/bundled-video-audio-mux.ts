@@ -9,6 +9,7 @@ import { VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT } from '../common/editor/vid
 import { assertFiniteVideoKeyframeContainer } from '../common/editor/video-keyframe-video-container.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { dataViewOf } from '../common/foundation/data-view.ts';
 
 export const VIDEO_BUNDLED_AUDIO_SAMPLE_RATE = 48_000;
 const AAC_PACKET_SAMPLES = 1024;
@@ -204,7 +205,7 @@ async function* ac3Packets(request: BundledVideoMuxOptions, assertCurrent: () =>
 /** Preserve the complete coded sample table, and bound the audio track's presented interval. */
 function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxOptions, delay: number): void {
 	const metadata = finalizedMovieBytes(bytes, request.signal);
-	const view = new DataView(metadata.buffer, metadata.byteOffset, metadata.byteLength);
+	const view = dataViewOf(metadata);
 	const readBoxes = createFinalizedMovieBoxReader(view);
 	const children = ({ start, end }: IsoBox) => readBoxes(start, end);
 	const child = (boxes: readonly IsoBox[], type: string): IsoBox => {
@@ -280,7 +281,7 @@ function invalidMovieBox(): never {
 
 /** Locate movie metadata in the muxer's already validated top-level box layout. */
 function finalizedMovieBytes(bytes: Uint8Array<ArrayBuffer>, signal: AbortSignal | undefined): Uint8Array<ArrayBuffer> {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const view = dataViewOf(bytes);
 	for (let offset = 0; offset < bytes.byteLength;) {
 		signal?.throwIfAborted();
 		const size = view.getUint32(offset);

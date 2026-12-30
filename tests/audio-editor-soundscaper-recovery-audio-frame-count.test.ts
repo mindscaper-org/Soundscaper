@@ -16,6 +16,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { dataViewOf } from '../src/common/foundation/data-view.ts';
 
 for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-partial-packet', 'explicit-wrong-count',
 	'conflicting-channels', 'bad-header', 'bad-body-digest', 'missing-digest', 'external-descriptor-only',
@@ -60,7 +61,7 @@ for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-par
 			unzipSync(new Uint8Array(await exported.blob.arrayBuffer()))[asset.entry] : undefined;
 		if (damage === 'bad-header' || damage === 'bad-body-digest') assert.ok(damagedPacket);
 		if (damagedPacket) {
-			if (damage === 'bad-header') new DataView(damagedPacket.buffer, damagedPacket.byteOffset, damagedPacket.byteLength).setUint32(0, 7, true);
+			if (damage === 'bad-header') dataViewOf(damagedPacket).setUint32(0, 7, true);
 			else damagedPacket[4] = damagedPacket[4]! ^ 1;
 		}
 		const contradictedDigest = damage === 'bad-header' && damagedPacket ? digestBytes(damagedPacket) : null;

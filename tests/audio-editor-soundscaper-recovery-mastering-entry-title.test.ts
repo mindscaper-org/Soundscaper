@@ -14,6 +14,7 @@ import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { dataViewOf } from '../src/common/foundation/data-view.ts';
 
 for (const damage of ['unrelated-metadata', 'numeric-title', 'object-title', 'invalid-entry-metadata', 'missing-region',
 	'wrong-owner', 'duplicate-sequence', 'duplicate-entry', 'fades-exceed-region'] as const) {
@@ -103,7 +104,7 @@ for (const damage of ['unrelated-metadata', 'numeric-title', 'object-title', 'in
 }
 
 function readMarkerAssociations(bytes: Uint8Array): readonly Uint8Array[] {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const view = dataViewOf(bytes);
 	const decoder = new TextDecoder();
 	const lists: Uint8Array[] = [];
 	for (let offset = 12; offset + 8 <= bytes.byteLength;) {

@@ -12,6 +12,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { dataViewOf } from '../src/common/foundation/data-view.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -75,7 +76,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 				assert.ok(asset);
 				const bytes = entries.get(asset.entry);
 				assert.ok(bytes);
-				new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setFloat32(4, -0.75, true);
+				dataViewOf(bytes).setFloat32(4, -0.75, true);
 				asset.sha256 = digestBytes(bytes);
 			}
 			entries.set('manifest.json', encoder.encode(JSON.stringify(manifest)));

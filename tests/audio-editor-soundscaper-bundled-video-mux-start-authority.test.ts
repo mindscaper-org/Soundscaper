@@ -10,6 +10,7 @@ import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
 import { aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+import { dataViewOf } from '../src/common/foundation/data-view.ts';
 
 for (const phase of ['picture track discovery', 'AAC inspection', 'mux startup', 'mux finalization'] as const) {
 	void test(`retirement during ${phase} skips subsequent bundled video mux work`, async context => {
@@ -164,7 +165,7 @@ void test('bundled video updates finalized movie metadata without copying it int
 			const parts: unknown = args[0];
 			const bytes: unknown = Array.isArray(parts) ? parts[0] : undefined;
 			if (bytes instanceof Uint8Array && bytes.byteLength >= 8
-				&& new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4) === 0x6d6f6f76) {
+				&& dataViewOf(bytes).getUint32(4) === 0x6d6f6f76) {
 				copiedMetadataBytes += bytes.byteLength;
 				metadata.add(created);
 			}
