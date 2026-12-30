@@ -19,6 +19,7 @@ import {
 } from './soundscaper-professional-native-build-result-contract.mjs';
 import { soundscaperProfessionalNativeBuildAuthority }
 	from '../../desktop/soundscaper-professional-native-build-authority.mjs';
+import { diagnosticErrorMessage as errorMessage } from './diagnostic-error-message.ts';
 
 export const PROFESSIONAL_NATIVE_MANIFEST_PATH =
 	'config/soundscaper-professional-native-payload-manifest.json';
@@ -444,5 +445,4 @@ function deepFreeze(value) {
 	for (const child of Object.values(value)) deepFreeze(child);
 	return Object.freeze(value);
 }
-function errorMessage(error) { return error instanceof Error ? error.message : String(error); }
 function assert(condition, message) { if (!condition) throw new Error(message); }
