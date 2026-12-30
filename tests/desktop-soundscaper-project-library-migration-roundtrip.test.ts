@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { createTestTempDirectory, allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
@@ -23,6 +23,7 @@ import {
 } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 test('a migrated SQLite library reopens with its exact catalog, project and frozen PCM', async (context) => {
 	const root = await allocateTestTempDirectory('soundscaper-library-migration-roundtrip-');
@@ -65,7 +66,7 @@ test('a migrated SQLite library reopens with its exact catalog, project and froz
 	// Close SQLite before any database or media files move.
 	await assert.rejects(lstat(`${originalPaths.databasePath}-wal`), { code: 'ENOENT' });
 	await assert.rejects(lstat(`${originalPaths.databasePath}-shm`), { code: 'ENOENT' });
-	await mkdir(dirname(oldLibrary), { recursive: true });
+	await ensureTestFileParent(oldLibrary);
 	await rename(originalPaths.libraryRoot, oldLibrary);
 	await migrateDesktopProjectLibraries({
 		legacyAppDataPath, projectLibraryAppDataPath, appName: 'Soundscaper',

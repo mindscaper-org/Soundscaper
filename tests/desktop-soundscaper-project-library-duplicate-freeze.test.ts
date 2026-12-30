@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { fixtureSha256 as hash } from './helpers/fixture-sha256.ts';
 import { readdirSync, statSync } from 'node:fs';
-import { link, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { link, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import {
@@ -29,6 +29,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { holdSoundscaperLibraryReads } from './helpers/soundscaper-project-library-range-barrier.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 void test('native Duplicate reuses the authenticated file for an exact Freeze binding', async context => {
 	const fixture = await publishedFixture(context);
@@ -507,7 +508,7 @@ async function installLegacyBinding(fixture: Awaited<ReturnType<typeof published
 	const legacy = createLegacySoundscaperDesktopLibraryFreezeMediaBinding(project.projectId,
 		JSON.stringify([descriptor.sourceId, descriptor.storageKey]), project.projectRevision, project.sha256);
 	const legacyPath = fixture.bodyPath(legacy.id);
-	await mkdir(dirname(legacyPath), { recursive: true });
+	await ensureTestFileParent(legacyPath);
 	await rename(fixture.bodyPath(descriptor.bindingId), legacyPath);
 	using database = new DatabaseSync(fixture.paths.databasePath);
 	const { row, metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);

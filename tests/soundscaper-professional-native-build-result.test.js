@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, win32 } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import test from 'node:test';
 import { architectureReceipt } from './helpers/native-test-architecture-receipt.ts';
 
@@ -44,6 +44,7 @@ import {
 
 import { ORBITAMP_SOURCE_IDS, bundledNativePlugins } from '../desktop/bundled-native-plugins.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE_REVISION = '12'.repeat(20); const BUILD_PLAN_SHA256 = '34'.repeat(32);
 
@@ -447,7 +448,7 @@ async function candidateFixture(context, target = 'linux-x64', sourceRevision = 
 		...(!target.startsWith('linux-')
 			? [[join(osAudioCodecInstallRoot, 'soundscaper_os_audio_codec.node'), 'os-codec']] : []),
 	]) {
-		await mkdir(dirname(path), { recursive: true });
+		await ensureTestFileParent(path);
 		await writeFile(path, contents);
 	}
 	const macCodeSealResult = target === 'mac-arm64'

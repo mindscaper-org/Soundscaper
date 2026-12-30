@@ -3,13 +3,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { copyFile, readFile, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import noticeRegister from '../config/soundscaper-professional-native-notices.json' with { type: 'json' };
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const execute = promisify(execFile);
@@ -21,7 +22,7 @@ test('Windows checkout retains the authenticated repository professional notices
 	assert.deepEqual(notices.map(({ path }) => path).sort(), ['LICENSE', 'LICENSES/GPL-3.0.txt']);
 	await copyFile(join(ROOT, '.gitattributes'), join(root, '.gitattributes'));
 	for (const notice of notices) {
-		await mkdir(dirname(join(root, notice.path)), { recursive: true });
+		await ensureTestFileParent(join(root, notice.path));
 		await copyFile(join(ROOT, notice.path), join(root, notice.path));
 	}
 	const git = async (args: string[]) => execute('git', [

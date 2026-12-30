@@ -8,7 +8,7 @@ import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile, type FileH
 import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
@@ -35,6 +35,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { fixtureError } from './helpers/fixture-error.ts';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 test('Windows project reads retry descriptor exhaustion within a fixed bound', async () => {
 	const error = fixtureError('too many open files', { code: 'EMFILE' });
@@ -487,7 +488,7 @@ async function publicationFixture(context: { after(callback: () => Promise<void>
 	const binding = createSoundscaperDesktopLibraryFreezeMediaBinding('freeze-source', 'freeze-store',
 		bodyBytes.byteLength, bodySha256);
 	const mediaPath = join(paths.managedMediaRoot, binding.relativeFile);
-	await mkdir(dirname(mediaPath), { recursive: true });
+	await ensureTestFileParent(mediaPath);
 	await writeFile(mediaPath, bodyBytes);
 	const document = '{"id":"project","revision":1}';
 	const plan = {

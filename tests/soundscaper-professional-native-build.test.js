@@ -17,6 +17,7 @@ import {
 } from '../scripts/lib/soundscaper-professional-native-build.mjs';
 import { collectExtractedSourceTree } from '../native/framescaper-media-host/build/source-authentication.mjs';
 import { removeMilestone5NativeSourceSnapshot } from '../scripts/lib/milestone-5-native-source-acquisitions.mjs';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -126,7 +127,7 @@ async function sourceRoots(context, withdrawn = 'juce', embeddedVst3Version = '3
 		join(roots['asio-sdk'], 'common/asio.h'),
 		join(roots.lv2, 'include/lv2/core/lv2.h'),
 	]) {
-		await mkdir(dirname(path), { recursive: true });
+		await ensureTestFileParent(path);
 		await writeFile(path, path.endsWith('vsttypes.h')
 			? `#define kVstVersionString\t"VST ${embeddedVst3Version}"\t///< SDK version for PClassInfo2\n`
 			: 'authenticated fixture\n');

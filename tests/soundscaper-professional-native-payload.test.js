@@ -5,8 +5,8 @@ import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
 import { fixtureSha256, fixtureSha256 as hash } from './helpers/fixture-sha256.ts';
 import { readFileSync } from 'node:fs';
-import { mkdir, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 import {
@@ -29,6 +29,7 @@ import {
 	soundscaperProfessionalNativeToolchainIdentity,
 } from '../scripts/lib/soundscaper-professional-native-toolchain.mjs';
 import { describeSoundscaperProfessionalNativePayload } from '../desktop/soundscaper-professional-native-payload.mjs';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -292,7 +293,7 @@ async function builtFixture(context) {
 				entrypointPath: artifacts.pluginPeer[0], runtimeClosure: [], pluginResources: [] };
 			target.isolation[key] = descriptor;
 		}
-		await mkdir(dirname(join(root, path)), { recursive: true });
+		await ensureTestFileParent(join(root, path));
 		await writeFile(join(root, path), artifactBytes);
 	}
 	for (const [kind, path, body] of [
@@ -303,11 +304,11 @@ async function builtFixture(context) {
 	]) {
 		const bytes = Buffer.from(body), artifactPath = `${targetRoot}/runtime/${path}`;
 		target.isolation[kind].push({ path: artifactPath, byteLength: bytes.length, sha256: hash(bytes) });
-		await mkdir(dirname(join(root, artifactPath)), { recursive: true });
+		await ensureTestFileParent(join(root, artifactPath));
 		await writeFile(join(root, artifactPath), bytes);
 	}
 	const payloadPath = join(root, target.payload.path);
-	await mkdir(dirname(payloadPath), { recursive: true });
+	await ensureTestFileParent(payloadPath);
 	await writeFile(payloadPath, bytes);
 	const buildResultBytes = buildResultReceipt(target);
 	const buildResultPath = `${targetRoot}/soundscaper-professional-native-build-result.json`;
@@ -316,7 +317,7 @@ async function builtFixture(context) {
 	};
 	await writeFile(join(root, buildResultPath), buildResultBytes);
 	const manifestPath = join(root, PROFESSIONAL_NATIVE_MANIFEST_PATH);
-	await mkdir(dirname(manifestPath), { recursive: true });
+	await ensureTestFileParent(manifestPath);
 	await writeFile(manifestPath, `${JSON.stringify(manifest, null, '\t')}\n`);
 	await writeFile(join(root, 'config/milestone-5-native-source-acquisitions.json'),
 		await readFile(join(ROOT, 'config/milestone-5-native-source-acquisitions.json')));

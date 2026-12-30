@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { createSoundscaperRc, nextSoundscaperRcVersion } from '../scripts/create-soundscaper-rc.mjs';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 const execute = promisify(execFile);
 const TODAY = new Date(2026, 9, 29, 12);
@@ -141,7 +142,7 @@ test('the CLI offers read-only help, rejects arguments, and creates an RC withou
 	await mkdir(join(fixture.root, 'scripts', 'lib'), { recursive: true });
 	for (const path of ['scripts/create-soundscaper-rc.mjs', 'scripts/prepare-soundscaper-release.mjs', 'scripts/lib/product-release-lines.mjs',
 		'src/common/product-identities.js', 'src/common/release/release-version.ts', 'src/common/release/release-packaging.ts']) {
-		await mkdir(dirname(join(fixture.root, path)), { recursive: true });
+		await ensureTestFileParent(join(fixture.root, path));
 		await writeFile(join(fixture.root, path), await readFile(new URL(`../${path}`, import.meta.url)));
 	}
 	const script = join(fixture.root, 'scripts', 'create-soundscaper-rc.mjs');

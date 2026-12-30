@@ -6,7 +6,7 @@ import filesystem, { access, lstat, mkdir, mkdtemp, readFile, rm, writeFile } fr
 import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
@@ -33,6 +33,7 @@ import {
 import type { SoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 test('native Save and reopen reuse retention queries on each live connection', async context => {
 	const appDataPath = await createTestTempDirectory(context, 'soundscaper-retained-root-queries-');
@@ -438,6 +439,6 @@ function insertCompletedJournal(
 
 async function writeManagedFile(root: string, relativeFile: string): Promise<void> {
 	const path = join(root, ...relativeFile.split('/'));
-	await mkdir(dirname(path), { recursive: true });
+	await ensureTestFileParent(path);
 	await writeFile(path, Uint8Array.of(1));
 }

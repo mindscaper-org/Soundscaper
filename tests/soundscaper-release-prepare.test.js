@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
@@ -12,6 +12,7 @@ import {
 	parseSoundscaperReleasePrepareArguments,
 	prepareSoundscaperRelease,
 } from '../scripts/prepare-soundscaper-release.mjs';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 function documents() {
 	return {
@@ -151,7 +152,7 @@ const DOCUMENT_PATHS = {
 async function fixture(context, current) {
 	const root = await createTestTempDirectory(context, 'soundscaper-release-prepare-');
 	for (const [name, path] of Object.entries(DOCUMENT_PATHS)) {
-		await mkdir(dirname(join(root, path)), { recursive: true });
+		await ensureTestFileParent(join(root, path));
 		await writeFile(join(root, path), `${JSON.stringify(current[name], null, '\t')}\n`);
 	}
 	for (const name of ['production-capabilities', 'production-security-matrix', 'ffmpeg-runtime-manifest']) {

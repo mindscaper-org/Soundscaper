@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
@@ -17,6 +17,7 @@ import {
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import { createFixtureBytes } from './helpers/generated-fixture-arrays.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { ensureTestFileParent } from './helpers/test-file-parent.ts';
 
 test('a range session parses the persisted descriptor once and notices a changed row', async (context) => {
 	const { host, database, body, bytes, descriptor } = await managedBody(context);
@@ -59,7 +60,7 @@ test('a managed body read refuses a different stored path with the same bytes', 
 		'second-source', body.storageKey, body.byteLength, body.sha256,
 	);
 	const otherFile = join(host.paths.managedMediaRoot, other.relativeFile);
-	await mkdir(dirname(otherFile), { recursive: true });
+	await ensureTestFileParent(otherFile);
 	await writeFile(otherFile, bytes);
 	database.prepare('UPDATE managed_bodies SET relative_file = ? WHERE body_id = ?')
 		.run(other.relativeFile, body.bindingId);
@@ -86,7 +87,7 @@ async function managedBody(context: test.TestContext) {
 	};
 	const descriptor = JSON.stringify(body);
 	const path = join(host.paths.managedMediaRoot, binding.relativeFile);
-	await mkdir(dirname(path), { recursive: true });
+	await ensureTestFileParent(path);
 	await writeFile(path, bytes);
 	database.prepare(`INSERT INTO managed_bodies (
 		body_id, kind, encoding, binding_id, source_id, storage_key, relative_file, mime_type,
