@@ -254,7 +254,7 @@ for (const cancelFirst of [true, false]) {
 			const fixture = await publishedFixture(context);
 			const { main, session, source, bytes } = fixture;
 			const other = main.openSession(createSoundscaperDesktopProjectLibraryHandshake());
-			const body = source.bodies[0]!;
+			const body = source.bodies[0];
 			const request = {
 				projectId: source.project.projectId, metadataRevision: source.metadataRevision,
 				projectRevision: source.project.projectRevision, projectSha256: source.project.sha256, body, length: 4,

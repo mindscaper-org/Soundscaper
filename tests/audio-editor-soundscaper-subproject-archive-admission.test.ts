@@ -24,7 +24,7 @@ void test('Insert Scape Subproject admits private decoded documents without dupl
 	context.after(async () => { await donor.close(); });
 	const sampleRate = 48_000;
 	const samples = [-0.15625, 0.15625, -0];
-	const pcm = createFixtureSamples(128, (frame) => samples[frame % samples.length]!);
+	const pcm = createFixtureSamples(128, (frame) => samples[frame % samples.length]);
 	const opaque = createFixtureBytes(256 * 1024, (index) => index % 251);
 	const source = createAudioSource({ id: 'external-child-voice', sampleRate, frameCount: pcm.length, channelCount: 1 });
 	const clip = createAudioClip({ id: 'spoken', sourceId: source.id, durationFrames: pcm.length });

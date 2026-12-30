@@ -165,7 +165,7 @@ test('reopening a freeze authenticates legacy model PCM against its original WAV
 
 	await playback.prepareProjectForActivation?.(reopened);
 	assert.equal(playback.getFreezeStatus(reopened, 'voice'), 'fresh');
-	store.liveChannels[0]![0] = 0.25;
+	store.liveChannels[0][0] = 0.25;
 	store.generation += 1;
 	await playback.prepareProjectForActivation?.(reopened);
 	assert.equal(playback.getFreezeStatus(reopened, 'voice'), 'unknown');
@@ -245,7 +245,7 @@ test('playback stops using a verified freeze when its editable PCM changes benea
 	const { project, playback, store } = legacyModelFreezeFixture();
 	await playback.prepareProjectForActivation!(project);
 	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
-	store.liveChannels[0]![0] = 0.25;
+	store.liveChannels[0][0] = 0.25;
 	store.generation += 1;
 	assert.equal(await playback.prepareProjectForPlayback!(project), true);
 	assert.equal(playback.getFreezeStatus(project, 'voice'), 'unknown');
@@ -269,7 +269,7 @@ test('cancelling a cached freeze refresh leaves its existing admission unchanged
 test('freeze activation discards a proof when the editable PCM changes during render verification', async () => {
 	const { project, playback, store } = legacyModelFreezeFixture();
 	store.afterDerivedRead = () => {
-		store.liveChannels[0]![0] = 0.25;
+		store.liveChannels[0][0] = 0.25;
 		store.generation += 1;
 	};
 	await playback.prepareProjectForActivation!(project);
@@ -315,7 +315,7 @@ for (const canonical of [false, true]) {
 		const { project, playback, store } = legacyModelFreezeFixture({ trackCount: 3, canonical, legacyReceipt: !canonical });
 		store.afterDerivedRead = () => {
 			if (store.derivedReads !== 2) return;
-			store.liveChannels[0]![0] = 0.25;
+			store.liveChannels[0][0] = 0.25;
 			store.generation += 1;
 		};
 		await playback.prepareProjectForActivation!(project);

@@ -50,13 +50,13 @@ for (const damage of ['omitted', 'invalid-link', 'invalid-extent', 'competing-it
 		const competing = { ...picture, id: 'rival-picture', sourceInFrame: 2 };
 		const archive = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const { projectBin, sources } = document as { projectBin: { clips: Record<string, unknown>[] }; sources: Record<string, unknown>[] };
-			const candidate = projectBin.clips[0]!;
+			const candidate = projectBin.clips[0];
 			if (damage === 'invalid-link') candidate.avLinkId = 'previously-linked';
 			else delete candidate.avLinkId;
 			if (damage === 'invalid-extent') candidate.sourceInFrame = 4;
 			if (damage === 'competing-item') projectBin.clips.push(competing);
-			if (damage === 'unverified-picture') sources[0]!.contentSha256 = 'f'.repeat(64);
-			if (paired) sources[2]!.contentSha256 = 'f'.repeat(64);
+			if (damage === 'unverified-picture') sources[0].contentSha256 = 'f'.repeat(64);
+			if (paired) sources[2].contentSha256 = 'f'.repeat(64);
 		});
 		const { controller, store } = await controllerSession(context, { scapeProjectRuntime: runtime });
 		const result: unknown = await controller.actions.project.openScapeFile(new File([archive], 'Reusable shot.sscape'), ({ kind }) => {

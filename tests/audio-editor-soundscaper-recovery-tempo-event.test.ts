@@ -37,7 +37,7 @@ for (const damage of [
 			timelineAnnotations: [{ id: 'song-cue', sequenceId: base.primarySequenceId, kind: 'marker', anchor: 'musical',
 				positionBeat: { num: 6, den: 1 }, name: 'Verse cue', color: 'blue', batchId: null, opaqueExtensions: {} }],
 		});
-		const startOfClip = (value: typeof project) => resolveRuntimeClipProjection(value, value.clips[0]!).timelineStartFrame;
+		const startOfClip = (value: typeof project) => resolveRuntimeClipProjection(value, value.clips[0]).timelineStartFrame;
 		assert.equal(startOfClip(project), 176_000);
 		assert.deepEqual(runtimeTimelineAnnotationContentRange(project), { startFrame: 176_000, endFrame: 176_000 });
 		assert.equal(beatToSampleFrame(16, project.tempoMap, 48_000), 364_800);
@@ -64,7 +64,7 @@ for (const damage of [
 		assert.deepEqual(reopened.clips, [clip]);
 		assert.deepEqual(reopened.signatureMap, project.signatureMap);
 		const samples: number[] = [];
-		for await (const chunk of store.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]!);
+		for await (const chunk of store.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]);
 		assert.deepEqual(samples, [...pcm]);
 		const notes = result.changes.filter(({ path }) => path.startsWith('tempoMap'));
 		if (damage !== 'unrelated-metadata' && damage !== 'tempo-event') {

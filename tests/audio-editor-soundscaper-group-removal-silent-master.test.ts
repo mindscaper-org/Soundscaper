@@ -34,8 +34,8 @@ for (const masterAudible of [false, true]) {
 		const groups = ['retired-group', 'continued-group'].map((id): MixerStripV21 => ({ id, name: id, color: '#808080',
 			channelCount: 2, gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [],
 		}));
-		const retired = { kind: 'mixer-node', id: groups[0]!.id } as const;
-		const continued = { kind: 'mixer-node', id: groups[1]!.id } as const;
+		const retired = { kind: 'mixer-node', id: groups[0].id } as const;
+		const continued = { kind: 'mixer-node', id: groups[1].id } as const;
 		const toBridge: MixerEdgeV21 = { id: 'retired-to-continued', kind: 'assignment', source: retired,
 			destination: continued, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] };
 		const toMain: MixerEdgeV21 = { ...toBridge, id: 'continued-to-main', source: continued, destination: MAIN };
@@ -53,7 +53,7 @@ for (const masterAudible of [false, true]) {
 		await fixture.open(project, new Map([[speech.id, speechPcm], [guide.id, guidePcm]]));
 		const opening = clipboardProject(controller.project);
 		const beforeRender = await fixture.render(FRAMES * 2);
-		assert.ok(beforeRender[0]![FRAMES / 2]! > 0.1, 'dialogue reached Main through both authored groups');
+		assert.ok(beforeRender[0][FRAMES / 2] > 0.1, 'dialogue reached Main through both authored groups');
 		await controller.actions.mixer.removeBus('group', retired.id);
 		const edited = clipboardProject(controller.project);
 		assertPcmChannelsEqual(await fixture.render(FRAMES * 2), beforeRender, 'dialogue and independent guide after group removal');

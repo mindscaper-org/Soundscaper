@@ -70,8 +70,8 @@ for (const damage of ['intact', 'missing-pcm', 'omitted-order', 'empty-order', '
 			const raw = document as { metadata: { trackPlaylists: { playlists: { state: {
 				takeGroups: (Record<string, unknown> & { lanes?: unknown[] })[];
 			} }[] }[] } };
-			const groups = raw.metadata.trackPlaylists[0]!.playlists[0]!.state.takeGroups;
-			const group = groups[0]!;
+			const groups = raw.metadata.trackPlaylists[0].playlists[0].state.takeGroups;
+			const group = groups[0];
 			if (damage === 'empty-order') group.laneOrder = [];
 			if (damage === 'omitted-order' || damage === 'conflicting-lanes') delete group.laneOrder;
 			if (damage === 'conflicting-lanes') group.lanes?.reverse();

@@ -51,7 +51,7 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 			const input = value.sources[0];
 			assert.ok(input?.kind === 'audio');
 			const stored: number[] = [];
-			for await (const chunk of store.readSourceChunks(input.storageKey)) stored.push(...chunk.channels[0]!);
+			for await (const chunk of store.readSourceChunks(input.storageKey)) stored.push(...chunk.channels[0]);
 			assert.deepEqual(stored, [...pcm]);
 			const buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate });
 			buffer.copyToChannel(Float32Array.from(stored), 0);

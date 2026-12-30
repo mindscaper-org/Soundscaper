@@ -444,10 +444,10 @@ test('moving an adjacent delivery only writes the two changed rows', async conte
 		}
 		return statement;
 	});
-	fixture.service.reorder(original[0]!, 1);
+	fixture.service.reorder(original[0], 1);
 	assert.deepEqual(fixture.service.list().entries.map(entry => entry.jobId), [original[1], original[0], ...original.slice(2)]);
 	assert.equal(changedRows, 2);
-	fixture.service.reorder(original[0]!, 1);
+	fixture.service.reorder(original[0], 1);
 	assert.equal(changedRows, 2);
 	assert.deepEqual(fixture.service.events({ limit: 500 }).events
 		.filter(event => event.type === 'reordered').map(event => event.jobId), [original[0], original[0]]);

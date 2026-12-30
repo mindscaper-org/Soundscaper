@@ -19,7 +19,6 @@ import {
 } from '../src/soundscaper/editor-project-history.ts';
 import {
 	createSoundscaperProject,
-	type SoundscaperProject,
 } from '../src/soundscaper/editor-project.ts';
 
 import {
@@ -236,7 +235,7 @@ test('musical capture prepares tempo facts once and retains exact capture positi
 		beat: { num, den: 1 }, bpm: { num: 120, den: 1 },
 	})) };
 	const project = createSoundscaperProject({ ...base, tempoMap, automationLanes: [{
-		...base.automationLanes[0]!, timebase: 'musical-beats', points: [
+		...base.automationLanes[0], timebase: 'musical-beats', points: [
 			{ id: 'start', position: { num: 0, den: 1 }, value: 0.5 },
 			{ id: 'end', position: { num: 100, den: 1 }, value: 0.5 },
 		],
@@ -288,7 +287,7 @@ test('a backward seek or loop refuses capture and restores readback without comm
 test('every writing gesture mode creates exactly one real history transaction and survives undo and redo', () => {
 	for (const mode of ['trim', 'touch', 'latch', 'write'] as const) {
 		const fixture = createHistoryFixture();
-		const originalLane = fixture.history.present.automationLanes[0]!;
+		const originalLane = fixture.history.present.automationLanes[0];
 		const token = armWritingGesture(fixture, mode);
 		fixture.authority.positionFrame = 20;
 		fixture.coordinator.previewGesture(token, mode === 'trim' ? 0.75 : 0.25);
@@ -304,7 +303,7 @@ test('every writing gesture mode creates exactly one real history transaction an
 			assert.equal(released.committed, true, mode);
 		}
 
-		const committedLane = fixture.history.present.automationLanes[0]!;
+		const committedLane = fixture.history.present.automationLanes[0];
 		assert.notDeepEqual(committedLane, originalLane, mode);
 		assert.equal(fixture.commitCount, 1, mode);
 		assert.equal(fixture.history.undoStack.length, 1, mode);
@@ -502,7 +501,7 @@ function createHistoryFixture() {
 		sampleRate: project.sampleRate,
 		tempoMap: project.tempoMap,
 	};
-	const coordinator = createSoundscaperAutomationSession<SoundscaperProject>({
+	const coordinator = createSoundscaperAutomationSession({
 		captureAuthority: () => authority,
 		resolveTarget: (laneId) => {
 			const lane = history.present.automationLanes.find(({ id }) => id === laneId);

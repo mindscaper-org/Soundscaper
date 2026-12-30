@@ -95,7 +95,7 @@ test('cold immutable ranges reuse the first path observation for hashing and sti
 	for (const { relativeFile, bytes } of files) await writeFile(join(root, relativeFile), bytes);
 	const switchedFile = 'switched.scaf';
 	const switchedPath = join(root, switchedFile);
-	const original = files[0]!;
+	const original = files[0];
 	await writeFile(switchedPath, original.bytes);
 	const originalLstat = filesystem.lstat;
 	let inspected = 0;

@@ -56,7 +56,7 @@ void test('Track Freeze checks an unrelated new snapshot once across render and 
 	assert.ok(validateSoundscaperProject(renamed));
 	assert.equal(renamed.title, 'Unrelated title edit');
 
-	const descriptor = renamed.sources.find(({ id }) => id === pieces[0]!.source.id);
+	const descriptor = renamed.sources.find(({ id }) => id === pieces[0].source.id);
 	assert.ok(descriptor);
 	const set = Map.prototype.set;
 	let checks = 0;
@@ -77,10 +77,10 @@ void test('Track Freeze checks an unrelated new snapshot once across render and 
 	const frozenState = normalizeAudioTrackFreezeV1(frozen.audioFreeze);
 	const derived = committed.sources.find(({ id }) => id === frozenState.derivedSourceId);
 	assert.ok(derived?.kind === 'audio');
-	const expected = [0, 1].map(channel => Float32Array.from(pieces.flatMap(({ pcm }) => Array.from(pcm[channel]!))));
-	assert.deepEqual([frozenState.renderStartFrame, frozenState.renderFrameCount], [0, expected[0]!.length]);
+	const expected = [0, 1].map(channel => Float32Array.from(pieces.flatMap(({ pcm }) => Array.from(pcm[channel]))));
+	assert.deepEqual([frozenState.renderStartFrame, frozenState.renderFrameCount], [0, expected[0].length]);
 	assertPcmChannelsEqual(await readCustodyPcm(store, derived), expected, 'exact stitched Freeze output');
-	assertPcmChannelsEqual(await readCustodyPcm(store, pieces[0]!.source), pieces[0]!.pcm, 'untouched original PCM');
+	assertPcmChannelsEqual(await readCustodyPcm(store, pieces[0].source), pieces[0].pcm, 'untouched original PCM');
 	context.diagnostic(`${checks} checks of the same changed project during native Track Freeze`);
 	assert.equal(checks, 1, 'render and publication reuse the operation ticket’s verified inputs');
 });
@@ -94,6 +94,6 @@ void test('a shallow frozen Freeze snapshot still checks mutable render inputs a
 	const controller = { project: current };
 	const ticket = captureSoundscaperFreezeProject(controller, project, track.id);
 	assertCurrentSoundscaperFreezeProject(controller, ticket);
-	assert.ok(Reflect.set(current.tracks[0]!, 'locked', true));
+	assert.ok(Reflect.set(current.tracks[0], 'locked', true));
 	assert.throws(() => assertCurrentSoundscaperFreezeProject(controller, ticket), { name: 'AbortError' });
 });

@@ -46,10 +46,10 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 			binItemId: index === 0 ? 'synchronized-cut' : 'ambient-bed', title: index === 0 ? 'Prepared camera cut' : 'Ambient bed',
 			durationFrames: source.frameCount }));
 		const guides = damage === 'missing-link-many-independent' ? createFixtureArray(64, (position) =>
-			createAudioClip({ id: `guide-${position}`, sourceId: audio[1]!.id, durationFrames: 128,
+			createAudioClip({ id: `guide-${position}`, sourceId: audio[1].id, durationFrames: 128,
 				sourceStartFrame: position * 128 })) : [];
 		const project = createSoundscaperProject({ id: 'recover-bin-av-slot', primarySequenceId: sequence.id, sequences: [sequence],
-			sources: [video, ...audio], projectBin: { clips: [visual, binAudio[1]!, binAudio[0]!, ...guides] } });
+			sources: [video, ...audio], projectBin: { clips: [visual, binAudio[1], binAudio[0], ...guides] } });
 		assert.equal(project.projectBin.clips[0]?.avLinkId, null);
 		const native = createSoundscaperScapeNativeRuntime();
 		const exported = await native.exportScapeProject(project, sender);
@@ -67,7 +67,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 				if (damage === 'invalid-video-placement') camera.sourceInFrame = 5;
 				if (damage === 'conflicting-item') raw.projectBin.clips.push({ ...dialogue, id: 'alternative-audio' });
 				if (damage === 'incompatible-pair') { dialogue.durationFrames = 6_000; dialogue.sourceDurationFrames = 6_000; }
-				if (damage === 'bad-original') raw.sources[0]!.contentSha256 = 'f'.repeat(64);
+				if (damage === 'bad-original') raw.sources[0].contentSha256 = 'f'.repeat(64);
 			}
 		});
 		const runtime = createSoundscaperProjectRuntimeSelection();
@@ -102,7 +102,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 			const media: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(source => source.id === original.id);
 			assert.ok(media?.kind === 'audio');
 			const stored: number[] = [];
-			for await (const chunk of recipient.readSourceChunks(media.storageKey)) stored.push(...chunk.channels[0]!);
+			for await (const chunk of recipient.readSourceChunks(media.storageKey)) stored.push(...chunk.channels[0]);
 			assert.deepEqual(stored, [...pcmFor(index)]);
 		}
 		const view = controller.actions.projectBin.getVisualData('bin-dialogue');

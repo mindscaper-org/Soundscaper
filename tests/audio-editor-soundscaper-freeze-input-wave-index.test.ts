@@ -37,7 +37,7 @@ void test('initial Track Freeze inventories saved legacy speech receipts once', 
 		const writer = await store.beginSourceWrite(source.storageKey, source);
 		await writer.write([generate(index)]);
 		await writer.commit();
-		const { bytes, reference: { body } } = scripts[index]!;
+		const { bytes, reference: { body } } = scripts[index];
 		await store.writeMediaAsset(body.storageKey, new Blob([bytes], { type: body.mimeType }), {
 			name: `${body.sha256}.json`, mimeType: body.mimeType, kind: ASSISTANCE_TTS_SCRIPT_SCAPE_KIND_V1,
 			encoding: ASSISTANCE_TTS_SCRIPT_SCAPE_ENCODING_V1,
@@ -88,16 +88,16 @@ void test('initial Track Freeze inventories saved legacy speech receipts once', 
 	assert.ok(derived?.kind === 'audio');
 	assertPcmChannelsEqual(await readCustodyPcm(store, derived), expected.body.channels, 'verified Freeze render');
 	assert.deepEqual(published.assistanceAssets, reopened.assistanceAssets);
-	const first = sources[0]!;
+	const first = sources[0];
 	assertPcmChannelsEqual(await readCustodyPcm(store, first), [generate(0)], 'original legacy PCM');
 	const changedOwner = { ...reopened, assistanceAssets: Object.freeze(reopened.assistanceAssets.slice(0, -1)) };
 	await assert.rejects(playback.hashSourceContent(reopened.id, first, undefined, changedOwner), /does not match its project digest/u);
-	const editable = { ...scripts[0]!.reference };
+	const editable = { ...scripts[0].reference };
 	const editableOwner = { ...reopened, assistanceAssets: Object.freeze([editable]) };
 	assert.equal(await playback.hashSourceContent(reopened.id, first, undefined, editableOwner), first.contentSha256);
 	editable.sourceSha256 = 'f'.repeat(64);
 	await assert.rejects(playback.hashSourceContent(reopened.id, first, undefined, editableOwner), /does not match its project digest/u);
-	const second = sources[1]!;
+	const second = sources[1];
 	editable.sourceId = second.id;
 	editable.sourceSha256 = second.contentSha256;
 	assert.equal(await playback.hashSourceContent(reopened.id, second, undefined, editableOwner), second.contentSha256);

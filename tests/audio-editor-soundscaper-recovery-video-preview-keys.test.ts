@@ -74,7 +74,7 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 		assert.equal(mainVideo.encoding === 'external-file-v1', external);
 		let damaged = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: Record<string, unknown>[]; metadata: Record<string, unknown> };
-			const source = raw.sources[0]!;
+			const source = raw.sources[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'invalid-storage-key') source.storageKey = 12;
 			else if (damage.startsWith('missing-storage-key')) {
@@ -93,7 +93,7 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 			const archiveEntries = unzipSync(new Uint8Array(await damaged.arrayBuffer()));
 			const media = archiveEntries[(badTiming ? mainTiming : mainVideo).entry];
 			assert.ok(media?.length);
-			media[0] = media[0]! ^ 1;
+			media[0] = media[0] ^ 1;
 			damaged = new Blob([Uint8Array.from(zipSync(archiveEntries, { level: 0 }))]);
 		}
 		const result = nativeRecovery ? await recoverLocalStorageKey() : await runtime.importScapeProject(damaged, destination, { recover: true,
@@ -137,10 +137,10 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 			assert.equal(indexedVideoSourceSeekSeconds(reopened.sources[0], 0.29), 0.2752);
 		}
 		if (damage === 'invalid-thumbnail-key') {
-			const withPoster = { ...project.sources[0]!, posterStorageKey: 'saved-poster-cache' };
-			const original = { ...project, sources: [withPoster, project.sources[1]!] };
+			const withPoster = { ...project.sources[0], posterStorageKey: 'saved-poster-cache' };
+			const original = { ...project, sources: [withPoster, project.sources[1]] };
 			await sender.saveProject(original);
-			sender.memory.projects.set(original.id, { ...original, sources: [{ ...withPoster, thumbnailStorageKey: '' }, original.sources[1]!] });
+			sender.memory.projects.set(original.id, { ...original, sources: [{ ...withPoster, thumbnailStorageKey: '' }, original.sources[1]] });
 			const libraryRecovery = createSoundscaperProjectRecoveryActions(sender);
 			const inspection = await libraryRecovery.inspect(original.id);
 			const repaired = await libraryRecovery.recover(inspection, 0);
@@ -154,9 +154,9 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 
 		async function recoverLocalStorageKey() {
 			await sender.saveProject(project);
-			const source: Record<string, unknown> = { ...main!.source };
+			const source: Record<string, unknown> = { ...main.source };
 			delete source.storageKey;
-			sender.memory.projects.set(project.id, { ...project, sources: [source, sibling!.source] });
+			sender.memory.projects.set(project.id, { ...project, sources: [source, sibling.source] });
 			const recovery = createSoundscaperProjectRecoveryActions(sender);
 			const inspection = await recovery.inspect(project.id);
 			const recovered = await recovery.recover(inspection, 0);

@@ -24,7 +24,7 @@ const THRESHOLD = SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes;
 
 void test('an already cancelled desktop Freeze open skips the body inventory and size decision', async () => {
 	const fixture = freezeFixture();
-	const original = fixture.project.sources[0]!;
+	const original = fixture.project.sources[0];
 	let sourceReads = 0;
 	let storeReads = 0;
 	let prompts = 0;
@@ -57,7 +57,7 @@ test('large Soundscaper freeze inventory confirms before any body acquisition', 
 	const store = { getSourceMetadata: () => { metadataReads += 1; throw reached; } } as unknown as SoundscaperDesktopFreezeStore;
 	const bridge = {} as Pick<SoundscaperDesktopRendererBridge, 'readBodyChunk'>;
 	await assert.rejects(acquireSoundscaperDesktopFreezeBodies(fixture, bridge, store, undefined,
-		{ confirmFileSizeWarning: async (warning) => { assert.equal(warning.byteLength, fixture.bundle.bodies[0]!.byteLength); return false; } }),
+		{ confirmFileSizeWarning: async (warning) => { assert.equal(warning.byteLength, fixture.bundle.bodies[0].byteLength); return false; } }),
 		{ name: 'AbortError' });
 	assert.equal(metadataReads, 0);
 	await assert.rejects(acquireSoundscaperDesktopFreezeBodies(fixture, bridge, store, undefined,
@@ -89,7 +89,7 @@ test('freeze chunk count and exact descriptor size remain strict before confirma
 		undefined, options), /chunk limit/u);
 	const fixture = freezeFixture();
 	await assert.rejects(acquireSoundscaperDesktopFreezeBodies({ ...fixture,
-		bundle: { ...fixture.bundle, bodies: [{ ...fixture.bundle.bodies[0]!, byteLength: 1 }] } }, bridge, store,
+		bundle: { ...fixture.bundle, bodies: [{ ...fixture.bundle.bodies[0], byteLength: 1 }] } }, bridge, store,
 		undefined, options), /exact.*length|descriptor/iu);
 	assert.equal(prompts, 0);
 });
@@ -133,7 +133,7 @@ test('scoped document approval preserves the original explicit media warning opt
 });
 
 test('desktop renderer confirms large media before publication and again after native entry replacement', async () => {
-	const source = createAudioSource({ ...freezeFixture().project.sources[0]!, sampleFormat: 'float32', originalSampleRate: 48_000 });
+	const source = createAudioSource({ ...freezeFixture().project.sources[0], sampleFormat: 'float32', originalSampleRate: 48_000 });
 	const live = createAudioSource({ ...source, id: 'live-source', storageKey: 'live-body', frameCount: 2 });
 	const clip = createAudioClip({ id: 'live-clip', sourceId: live.id, durationFrames: 2, sourceDurationFrames: 2 });
 	const track = createAudioTrack({ id: 'freeze-track', clipIds: [clip.id], audioFreeze: { schemaVersion: 1,

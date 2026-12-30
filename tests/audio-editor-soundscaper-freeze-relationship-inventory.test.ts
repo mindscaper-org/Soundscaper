@@ -30,7 +30,7 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 	const project = createSoundscaperProject({ id: 'plain-edit-freeze-relationships',
 		sampleRate: RATE, sources, clips, tracks, projectBin: { clips: binClips },
 		automationLanes: [{
-			id: 'guide-gain', address: { kind: 'strip', strip: { kind: 'track', id: tracks[1]!.id }, parameterId: 'gain' },
+			id: 'guide-gain', address: { kind: 'strip', strip: { kind: 'track', id: tracks[1].id }, parameterId: 'gain' },
 			timebase: 'absolute-samples', points: [{ id: 'start', position: 0, value: 0.5 }], segments: [],
 		}],
 	});
@@ -39,9 +39,9 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 	const opening = clipboardProject(controller.project);
 	const mix = await fixture.render(FRAMES * 2);
 	const catalogueNames = new Map([
-		[sources[0]!.id, 'sources'],
-		[clips[0]!.id, 'timelineClips'],
-		[binClips[0]!.id, 'binClips'],
+		[sources[0].id, 'sources'],
+		[clips[0].id, 'timelineClips'],
+		[binClips[0].id, 'binClips'],
 	] as const);
 	const copied = { sources: 0, timelineClips: 0, binClips: 0 };
 	const map = Array.prototype.map;
@@ -56,18 +56,18 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 			return Reflect.apply(target, receiver, args) as unknown;
 		},
 	});
-	try { await controller.actions.clip.update(clips[0]!.id, { title: 'Reviewed scene' }); }
+	try { await controller.actions.clip.update(clips[0].id, { title: 'Reviewed scene' }); }
 	finally { Array.prototype.map = map; }
 	const edited = clipboardProject(controller.project);
-	assert.deepEqual(edited.clips, opening.clips.map(clip => clip.id === clips[0]!.id ? { ...clip, title: 'Reviewed scene' } : clip));
+	assert.deepEqual(edited.clips, opening.clips.map(clip => clip.id === clips[0].id ? { ...clip, title: 'Reviewed scene' } : clip));
 	assert.deepEqual(edited.projectBin, opening.projectBin);
 	assert.deepEqual(edited.sources, opening.sources);
 	assert.deepEqual(edited.mixer, opening.mixer);
 	assert.deepEqual(edited.automationLanes, opening.automationLanes);
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact programme through the normal clip rename');
-	assertPcmChannelsEqual(await readCustodyPcm(store, sources[0]!), samples, 'original signed-zero source PCM');
+	assertPcmChannelsEqual(await readCustodyPcm(store, sources[0]), samples, 'original signed-zero source PCM');
 
-	const track = tracks[0]!;
+	const track = tracks[0];
 	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine });
 	try { await freeze.actions.freeze(track.id); }
 	finally { await freeze.dispose(); }

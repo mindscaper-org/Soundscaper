@@ -78,7 +78,7 @@ void test('reopened clip rename with Master automation skips unrelated lane owne
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact automated mix after rename');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'original signed-zero guide PCM');
 
-	const retired = groups[0]!, surviving = groups[1]!, retiredReturn = returns[0]!;
+	const retired = groups[0], surviving = groups[1], retiredReturn = returns[0];
 	const removedBus = lane('retired-gain', { kind: 'strip', strip: { kind: 'mixer-node', id: retired.id }, parameterId: 'gain' });
 	const removedRoute = lane('retired-return', { kind: 'edge', edgeId: retiredReturn.id, parameterId: 'level' });
 	const retainedBus = lane('unrelated-gain', { kind: 'strip', strip: { kind: 'mixer-node', id: surviving.id }, parameterId: 'gain' });

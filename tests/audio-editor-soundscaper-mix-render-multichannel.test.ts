@@ -304,7 +304,7 @@ function audioBuffer(channels: Float32Array[]): AudioBufferLike {
 		numberOfChannels: channels.length,
 		length: channels[0]?.length ?? 0,
 		sampleRate: SAMPLE_RATE,
-		getChannelData: (channel: number) => channels[channel]!,
+		getChannelData: (channel: number) => channels[channel],
 	};
 }
 
@@ -322,20 +322,20 @@ function assertMixOutput(
 		return;
 	}
 	for (let frame = 0; frame < FRAME_COUNT; frame += 1) {
-		const left = input[0]![frame]!
-			+ input[2]![frame]! * Math.SQRT1_2
-			+ input[3]![frame]! * 0.5
-			+ input[4]![frame]! * Math.SQRT1_2;
-		const right = input[1]![frame]!
-			+ input[2]![frame]! * Math.SQRT1_2
-			+ input[3]![frame]! * 0.5
-			+ input[5]![frame]! * Math.SQRT1_2;
+		const left = input[0][frame]
+			+ input[2][frame] * Math.SQRT1_2
+			+ input[3][frame] * 0.5
+			+ input[4][frame] * Math.SQRT1_2;
+		const right = input[1][frame]
+			+ input[2][frame] * Math.SQRT1_2
+			+ input[3][frame] * 0.5
+			+ input[5][frame] * Math.SQRT1_2;
 		const expected = outputChannelCount === 1
 			? [(left + right) * Math.SQRT1_2]
 			: [left, right];
 		for (let channel = 0; channel < outputChannelCount; channel += 1) {
 			assert.ok(
-				Math.abs(actual[channel]![frame]! - expected[channel]!) < 1e-5,
+				Math.abs(actual[channel][frame] - expected[channel]) < 1e-5,
 				`channel ${channel} frame ${frame} must use the selected fold-down`,
 			);
 		}

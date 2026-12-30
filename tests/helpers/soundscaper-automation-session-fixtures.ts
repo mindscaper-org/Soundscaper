@@ -54,7 +54,7 @@ export function createFixture(
 	}> = {},
 ) {
 	const project = options.project ?? projectFixture();
-	const lane = project.automationLanes[0]!;
+	const lane = project.automationLanes[0];
 	const authority: MutableAuthority = {
 		projectId: project.id,
 		projectRevision: project.revision,

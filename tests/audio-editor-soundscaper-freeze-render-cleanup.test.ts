@@ -36,7 +36,7 @@ test('Track Freeze hashes native stereo output without intermediate Float32 chun
 		const bytes = Buffer.alloc(4 + 8 * frames);
 		bytes.writeUInt32LE(frames, 0);
 		for (const [channel, samples] of reference.body.channels.entries()) {
-			for (let frame = 0; frame < frames; frame++) bytes.writeFloatLE(samples[start + frame]!, 4 + 4 * (channel * frames + frame));
+			for (let frame = 0; frame < frames; frame++) bytes.writeFloatLE(samples[start + frame], 4 + 4 * (channel * frames + frame));
 		}
 		expected.update(bytes);
 	}

@@ -52,7 +52,7 @@ void test('controller video export reuses its sealed plan while refusing unowned
 			assert.equal(request.startFrame, 0);
 			assert.equal(request.endFrame, source.sampleFrameCount);
 			assert.deepEqual(request.sources.map(({ sourceId }) => sourceId), [source.id]);
-			const bytes = new Uint8Array(await request.sources[0]!.blob.arrayBuffer());
+			const bytes = new Uint8Array(await request.sources[0].blob.arrayBuffer());
 			assert.deepEqual(bytes, media.bytes);
 			return { bytes, byteLength: bytes.byteLength, format: 'webm', extension: '.webm', mimeType: 'video/webm',
 				videoEncoder: 'webcodecs', frameCount: FRAMES, rgbaChunkCount: 0, outputChunkCount: 1 };
@@ -133,7 +133,7 @@ async function repeatedWebm() {
 		output.addVideoTrack(picture, { frameRate: RATE.num });
 		await output.start();
 		for (let index = 0; index < FRAMES; index++) {
-			const packet = samplePackets[index % samplePackets.length]!;
+			const packet = samplePackets[index % samplePackets.length];
 			await picture.add(new EncodedPacket(packet.data, packet.type, index / RATE.num, 1 / RATE.num, index),
 				index === 0 ? { decoderConfig } : undefined);
 		}

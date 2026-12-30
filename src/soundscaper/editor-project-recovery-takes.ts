@@ -131,7 +131,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		draft.takeGroups = current;
 	}, false, report);
 	for (const [index, value] of groups.entries()) {
-		const slot = savedSlots[index]!;
+		const slot = savedSlots[index];
 		const group = record(value);
 		if (typeof group?.id === 'string') {
 			const laneOrder = inferMissingRecoveryTakeLaneOrder(group);
@@ -192,7 +192,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	for (const candidate of pending) {
 		const { slot, group } = candidate;
 		// Keep the admitted groups and test the restored row at its original relative position.
-		while (position < admitted.length && admitted[position]! < slot) position += 1;
+		while (position < admitted.length && admitted[position] < slot) position += 1;
 		if (byId.get(group.id) === group) {
 			const path = `takeGroups[${slot}]`;
 			if ('laneOrder' in candidate) {
@@ -263,7 +263,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				if (originalById?.get(group.id) === group && attempt(path, draft => {
 					const [canonical] = createTakeCompDocumentGroupsV17([group], draft);
 					const savedTakes = exactRecordIdIndex(values(group.takes).map(record).filter(take => take !== null));
-					const takes = canonical!.takes.map(({ id }) => savedTakes.get(id));
+					const takes = canonical.takes.map(({ id }) => savedTakes.get(id));
 					const current = values(draft.takeGroups);
 					current.splice(position, 0, { ...group, takes });
 					draft.takeGroups = current;

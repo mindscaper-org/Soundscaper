@@ -94,7 +94,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 		await writer.write([pcm]);
 		await writer.commit();
 	}
-	const first = sources[0]!;
+	const first = sources[0];
 	const competitor = await occupied.beginSourceWrite(first.storageKey, first);
 	await competitor.write([held]);
 	await competitor.commit();
@@ -117,7 +117,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 		...iteratorDescriptor,
 		value(this: Map<unknown, unknown>) {
 			const iterator = nativeIterator.call(this);
-			if (this.size < untouchedIds.length || !this.has(ids[1]!)) return iterator;
+			if (this.size < untouchedIds.length || !this.has(ids[1])) return iterator;
 			const stack = new Error().stack;
 			if (this.size === ids.length && stack?.includes('at rebindSessionSnapshotSourceIdentities')
 				&& !stack.includes('at rebindSoundscaperFreezeSourceIdentities')) archiveMaps.add(this);
@@ -156,7 +156,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 		}
 		assert.deepEqual((await occupied.readSourceChunk(remapped.storageKey, 0))?.channels, [pcm]);
 		assert.deepEqual((await occupied.readSourceChunk(first.storageKey, 0))?.channels, [held]);
-		assert.deepEqual((await occupied.readSourceChunk(untouchedIds[0]!, 0))?.channels, [pcm]);
+		assert.deepEqual((await occupied.readSourceChunk(untouchedIds[0], 0))?.channels, [pcm]);
 		const recalled = applySoundscaperProjectCommand(loaded, { type: 'project/snapshot-restore', id: untouchedSnapshot.id }, { now });
 		assert.deepEqual(recalled.clips.map(({ sourceId }) => sourceId), untouchedIds);
 		assert.deepEqual(cleanScans, [ids.length], 'an exact Open checks source identities only for its root project');
@@ -197,7 +197,7 @@ void test('an unchanged snapshot source ID still refreshes its ADM storage key a
 	const archive = await runtime.exportScapeProject(saved, sender);
 	assert.ok(archive.blob);
 	const opened = await runtime.importScapeProject(archive.blob, receiver, { recover: false });
-	const reopened = snapshotProjectState(opened.project, readSessionSnapshots(opened.project)[0]!);
+	const reopened = snapshotProjectState(opened.project, readSessionSnapshots(opened.project)[0]);
 	assert.ok(validateSoundscaperProject(reopened));
 	assert.equal(reopened.sources[0]?.id, source.id);
 	assert.equal(reopened.sources[0]?.storageKey, source.id);

@@ -28,7 +28,7 @@ for (const damage of ['unrelated-metadata', 'missing-storage-key', 'explicit-inv
 		assert.ok(archive.blob);
 		const damaged = await rewriteScapeProjectDocument(archive.blob, (value: unknown) => {
 			const raw = value as { metadata: Record<string, unknown>; sources: Record<string, unknown>[] };
-			const source = raw.sources[0]!;
+			const source = raw.sources[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-invalid-key') source.storageKey = null;
 			else {

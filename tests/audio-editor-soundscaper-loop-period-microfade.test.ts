@@ -44,7 +44,7 @@ for (const { reversed, cut, enabled } of [
 		const original = clipboardProject(controller.project);
 		const frames = GUIDE_START + GUIDE_FRAMES;
 		const before = await render(frames);
-		assert.ok(before[0]![START]! > 0.1);
+		assert.ok(before[0][START] > 0.1);
 		await controller.actions.clip.trim(clip.id, { timelineStartFrame: START + cut, durationFrames: LENGTH - cut });
 		const edited = clipboardProject(controller.project);
 		const retained = edited.clips.find(({ id }) => id === clip.id);
@@ -57,7 +57,7 @@ for (const { reversed, cut, enabled } of [
 		const played = await render(frames);
 		if (retainsOpening) assertPcmChannelsEqual(played.map(channel => channel.subarray(START, START + 128)),
 			before.map(channel => channel.subarray(START, START + 128)), 'the unchanged opening of the trimmed repeat');
-		else assert.ok(Math.abs(played[0]![START]!) < 0.004, 'the newly exposed opening fades in');
+		else assert.ok(Math.abs(played[0][START]) < 0.004, 'the newly exposed opening fades in');
 		assert.equal(retained.fadeInFrames, enabled && !retainsOpening ? 96 : 0);
 		assertPcmChannelsEqual(played.map(channel => channel.subarray(GUIDE_START)), before.map(channel => channel.subarray(GUIDE_START)), 'unchanged guide');
 		assertPcmChannelsEqual(await readCustodyPcm(store, loop), [programme], 'original signed-zero loop PCM');
@@ -91,7 +91,7 @@ for (const { reversed, phase, duration, retainsClosing } of [
 		const opening = clipboardProject(controller.project);
 		const end = START + duration;
 		const original = await render(end);
-		assert.ok(original[0]![end - 1]! > 0.1);
+		assert.ok(original[0][end - 1] > 0.1);
 		const cut = 128;
 		await controller.actions.clip.trim(clip.id, { durationFrames: duration - cut });
 		const edited = clipboardProject(controller.project);
@@ -107,7 +107,7 @@ for (const { reversed, phase, duration, retainsClosing } of [
 		if (retainsClosing) {
 			assertPcmChannelsEqual(after.map(channel => channel.subarray(end - 96)),
 				original.map(channel => channel.subarray(end - 96)), 'unchanged closing sample window');
-		} else assert.ok(Math.abs(after[0]![end - 1]!) < 0.005, 'newly exposed closing samples still fade');
+		} else assert.ok(Math.abs(after[0][end - 1]) < 0.005, 'newly exposed closing samples still fade');
 		assert.equal(retained.fadeOutFrames, retainsClosing ? 0 : 96);
 		assertPcmChannelsEqual(await readCustodyPcm(store, source), samples, 'original signed-zero source');
 		await controller.actions.edit.undo();

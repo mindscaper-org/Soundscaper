@@ -88,13 +88,13 @@ void test('splitting a reopened clip checks only mixer bus racks used as sidecha
 	assertPcmChannelsEqual(await fixture.render(GUIDE_START + FRAMES), before, 'identical keyed programme and guide after Split');
 	const [removed, retained] = detectors;
 	assert.ok(removed && retained);
-	await controller.actions.effects.remove('group', target.id, gates[0]!.id);
+	await controller.actions.effects.remove('group', target.id, gates[0].id);
 	const edited = clipboardProject(controller.project);
 	assert.deepEqual(edited.mixer.edges, split.mixer.edges.filter(edge => edge.id !== removed.id));
 	assert.deepEqual(edited.automationLanes, split.automationLanes.filter(lane => lane.id !== `${removed.id}-level`));
 	assert.deepEqual(edited.mixer.edges.find(edge => edge.id === retained.id), retained);
 	const unblocked = await fixture.render(GUIDE_START + FRAMES);
-	assert.ok(Math.abs(unblocked[0]![160]!) > Math.abs(before[0]![160]!) * 10);
+	assert.ok(Math.abs(unblocked[0][160]) > Math.abs(before[0][160]) * 10);
 	assertPcmChannelsEqual(unblocked.map(channel => channel.subarray(GUIDE_START)), before.map(channel => channel.subarray(GUIDE_START)), 'unchanged guide mix');
 	assertPcmChannelsEqual(await readCustodyPcm(store, programme), programmePcm, 'stored programme');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'stored signed-zero guide');

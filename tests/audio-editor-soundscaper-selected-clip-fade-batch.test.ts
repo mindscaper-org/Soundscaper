@@ -87,8 +87,8 @@ void test('reopened selected clip fades share one project draft across the compl
 	assert.deepEqual(changed.mixer, opening.mixer);
 	assert.deepEqual(changed.automationLanes, opening.automationLanes);
 	const afterRender = await fixture.render(GUIDE_START + SOURCE_FRAMES);
-	assert.ok(Math.abs(beforeRender[0]![0]!) > 0);
-	assert.equal(afterRender[0]![0], 0);
+	assert.ok(Math.abs(beforeRender[0][0]) > 0);
+	assert.equal(afterRender[0][0], 0);
 	assertPcmChannelsEqual(afterRender.map(pcm => pcm.subarray(GUIDE_START)), beforeRender.map(pcm => pcm.subarray(GUIDE_START)), 'unaffected routed guide');
 	assertPcmChannelsEqual(await readCustodyPcm(store, recording), [VOICE_PCM], 'original recorded samples');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guideSource), GUIDE_PCM, 'original guide samples');

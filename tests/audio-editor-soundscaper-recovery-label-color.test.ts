@@ -51,16 +51,16 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 		const input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { tracks: { labels: Record<string, unknown>[] }[]; metadata: Record<string, unknown>;
 				sequences: { trackIds: string[] }[]; tempoMap: { events: Record<string, unknown>[] } };
-			const labels = raw.tracks[0]!.labels;
-			const target = labels[1]!;
+			const labels = raw.tracks[0].labels;
+			const target = labels[1];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-null') target.color = null;
 			else delete target.color;
 			if (missingAnchor) delete target.anchor;
 			if (damage === 'invalid-range') target.endFrame = 12_000;
 			if (damage === 'duplicate-label') labels.push({ ...target, title: 'Conflicting caption identity' });
-			if (damage === 'competing-track-owner') raw.sequences[1]!.trackIds.push(labelTrack.id);
-			if (damage === 'changed-tempo') raw.tempoMap.events[1]!.bpm = { num: 0, den: 1 };
+			if (damage === 'competing-track-owner') raw.sequences[1].trackIds.push(labelTrack.id);
+			if (damage === 'changed-tempo') raw.tempoMap.events[1].bpm = { num: 0, den: 1 };
 		});
 		const imported = await archive.importScapeProject(input, store, { recover: true });
 		const reopened: unknown = await store.loadProject(imported.project.id);

@@ -66,13 +66,13 @@ test('imported bus routes admit unchanged edges once and retain every assignment
 
 test('a later route for a bus cannot hide an invalid earlier assignment', () => {
 	const { project, decoded, routes } = makeRouteFixture(2);
-	const busRoutes = [{ ...routes[0]!, groupId: '', sends: [] }, ...routes];
+	const busRoutes = [{ ...routes[0], groupId: '', sends: [] }, ...routes];
 	assert.throws(() => importSoundscaperAudacityMixer(decoded, project, { nodeRoutes: busRoutes, sendTaps: [] }), /non-empty/u);
 });
 
 void test('imported sends across distinct buses still share one graph edge limit', () => {
 	const { project, decoded, routes } = makeRouteFixture(2);
 	const count = Math.floor(MIXER_GRAPH_V21_MAX_ITEMS / routes.length);
-	const nodeRoutes = routes.map(route => ({ ...route, sends: createFixtureArray(count, () => route.sends[0]!) }));
+	const nodeRoutes = routes.map(route => ({ ...route, sends: createFixtureArray(count, () => route.sends[0]) }));
 	assert.throws(() => importSoundscaperAudacityMixer(decoded, project, { nodeRoutes, sendTaps: [] }), /mixerGraphV21\.edges requires/u);
 });

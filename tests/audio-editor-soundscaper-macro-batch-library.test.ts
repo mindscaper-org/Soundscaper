@@ -124,7 +124,7 @@ void test('a desktop macro batch keeps the saved macros it started with across e
 		format: 'wav', signal: new AbortController().signal,
 	} as const;
 	const first = await binding.applyToFiles({ ...request, onProgress(rows, _total, current) {
-		if (rows.length === 1 && current === null) saved.effects[0]!.gainDb = 8;
+		if (rows.length === 1 && current === null) saved.effects[0].gainDb = 8;
 	} });
 	assert.deepEqual(first.map(row => row.status), ['completed', 'completed']);
 	const second = await binding.applyToFiles({ ...request, items: request.items.slice(0, 1) });
@@ -153,7 +153,7 @@ void test('desktop macro batch keeps its selected WAV arrangement through caller
 	assert.ok(grant);
 	assert.deepEqual(grant.files, names);
 	const collidingFile = Buffer.from('A different file appeared after choosing the folder.');
-	await writeFile(join(directory, names[1]!), collidingFile);
+	await writeFile(join(directory, names[1]), collidingFile);
 	const audio = new Uint8Array(encodeWav([Float32Array.of(0.25, -0.5, 0, 0.125)], { sampleRate: 48_000, bitDepth: 24, dither: 'none' }));
 	const releases: string[] = [];
 	const outputIndexes: number[] = [];
@@ -205,20 +205,20 @@ void test('desktop macro batch keeps its selected WAV arrangement through caller
 	const outputs = names.map((name, index) => ({ batchId: grant.id, index, name }));
 	const operation = binding.applyToFiles({
 		macro: { kind: 'script', name: 'Batch WAV', source: 'await sound.select.all();' },
-		items: inputs.map((input, index) => index === 0 ? { input, target: outputs[index]! } : { input, targets: [outputs[index]!] }),
+		items: inputs.map((input, index) => index === 0 ? { input, target: outputs[index] } : { input, targets: [outputs[index]] }),
 		format: 'wav', signal: new AbortController().signal,
 		onProgress(rows, _total, current) {
-			if (rows.length === 1 && current === null) outputs[1]!.index = 2;
+			if (rows.length === 1 && current === null) outputs[1].index = 2;
 		},
 	});
-	inputs[0]!.name = 'Renamed.wav';
-	outputs[0]!.index = 2;
+	inputs[0].name = 'Renamed.wav';
+	outputs[0].index = 2;
 	const rows = await operation;
 	assert.deepEqual({ inputNames, outputIndexes }, { inputNames: names, outputIndexes: [0, 1, 2] });
 	assert.deepEqual(await readdir(directory), [...names].sort());
-	assert.deepEqual(await readFile(join(directory, names[0]!)), Buffer.from(audio));
-	assert.deepEqual(await readFile(join(directory, names[1]!)), collidingFile);
-	assert.deepEqual(await readFile(join(directory, names[2]!)), Buffer.from(audio));
+	assert.deepEqual(await readFile(join(directory, names[0])), Buffer.from(audio));
+	assert.deepEqual(await readFile(join(directory, names[1])), collidingFile);
+	assert.deepEqual(await readFile(join(directory, names[2])), Buffer.from(audio));
 	assert.deepEqual(receipts, [{ byteLength: audio.byteLength }, { byteLength: audio.byteLength }]);
 	assert.equal(new Set(releases).size, names.length);
 	assert.deepEqual(rows, [

@@ -120,8 +120,8 @@ void test('verified playback indexes native state once across frozen tracks', co
 	assert.ok(stateIdReads - controlIdReads <= 1,
 		`the last native state ID was reread ${stateIdReads - controlIdReads} times`);
 
-	const firstTrack = entries[0]!.track;
-	const firstState = project.nativePluginStates[0]!;
+	const firstTrack = entries[0].track;
+	const firstState = project.nativePluginStates[0];
 	const updatedDigest = 'e'.repeat(64);
 	const replacement = { ...firstState,
 		stateBody: { ...firstState.stateBody, sha256: updatedDigest, bodyId: `native-plugin-state:${updatedDigest}` } };

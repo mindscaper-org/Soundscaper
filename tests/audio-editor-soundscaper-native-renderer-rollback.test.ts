@@ -134,7 +134,7 @@ test('native bypass transitions retain latency and an explicit un-bypass reinsta
 test('reconciliation does not instantiate a saved bypassed plug-in', async context => {
 	useFakeAudioWorklet(context);
 	const fixture = rollbackFixture({ seeded: true });
-	fixture.project.nativePluginStates[0] = pluginState(fixture.project.nativePluginStates[0]!.instanceId, true);
+	fixture.project.nativePluginStates[0] = pluginState(fixture.project.nativePluginStates[0].instanceId, true);
 	const renderer = createRenderer(fixture, true);
 	assert.deepEqual(await renderer.restoreProjectNativePlugins(), []);
 	assert.deepEqual(fixture.active().plugins, []);
@@ -163,7 +163,7 @@ test('removing a native rack effect cannot poison later native plug-in actions',
 	const instance = await renderer.bridge.instantiateNativePlugin({
 		installationId: 'installation-1', instanceId: null,
 	});
-	fixture.project.tracks[0]!.effects.splice(0);
+	fixture.project.tracks[0].effects.splice(0);
 	await assert.doesNotReject(() => renderer.bridge.setNativePluginBypassed({
 		instanceId: instance.instanceId,
 		bypassed: true,
@@ -222,8 +222,8 @@ test('native instantiation authors into the track selected when the operation be
 	gate.resolve();
 
 	await instantiation;
-	assert.equal(fixture.project.tracks[0]!.effects.length, 1);
-	assert.equal(fixture.project.tracks[1]!.effects.length, 0);
+	assert.equal(fixture.project.tracks[0].effects.length, 1);
+	assert.equal(fixture.project.tracks[1].effects.length, 0);
 	await renderer.dispose();
 });
 
@@ -288,12 +288,12 @@ test('project reconciliation replaces a live instance reused by a different proj
 	useFakeAudioWorklet(context);
 	const fixture = rollbackFixture({ seeded: true });
 	const renderer = createRenderer(fixture, true);
-	const restored = [{ instanceId: fixture.project.nativePluginStates[0]!.instanceId, status: 'restored' }];
+	const restored = [{ instanceId: fixture.project.nativePluginStates[0].instanceId, status: 'restored' }];
 	assert.deepEqual(await renderer.restoreProjectNativePlugins(), restored);
 	fixture.switchProject(true);
 
 	assert.deepEqual(await renderer.restoreProjectNativePlugins(), restored);
-	assert.deepEqual(fixture.pluginCloses, [fixture.project.nativePluginStates[0]!.instanceId],
+	assert.deepEqual(fixture.pluginCloses, [fixture.project.nativePluginStates[0].instanceId],
 		'the first project\'s live helper is not reused by the replacement');
 	await renderer.dispose();
 });

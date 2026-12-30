@@ -179,7 +179,7 @@ function createControllerFacade(
 			if (disposal === null) {
 				let resolve!: () => void;
 				let reject!: (reason: unknown) => void;
-				disposal = new Promise<void>((onResolve, onReject) => {
+				disposal = new Promise((onResolve, onReject) => {
 					resolve = onResolve;
 					reject = onReject;
 				});

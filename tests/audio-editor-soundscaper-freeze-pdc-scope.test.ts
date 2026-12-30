@@ -45,14 +45,14 @@ for (const effectsActive of [true, false]) {
 		const expectedLatency = effectsActive ? 288 : 0;
 		const completePlan = compileProjectPathPdcPlanV21(opened, { sampleRate: SAMPLE_RATE });
 		assert.equal(completePlan.freezeLatencyFramesByTrack.get(track.id), expectedLatency);
-		assert.equal(completePlan.freezeLatencyFramesByTrack.get(guides[0]!.id), 288);
+		assert.equal(completePlan.freezeLatencyFramesByTrack.get(guides[0].id), 288);
 		const isolated = createSoundscaperProject({ id: 'isolated-voice', sampleRate: SAMPLE_RATE,
 			sources: [source], clips: [voice], tracks: [track],
 		});
 		const range = planFreezeRange(isolated, track.id);
 		const reference = await renderFreezeBody(store, { project: isolated }, native.createEngine,
 			{ project: isolated, trackId: track.id, sampleRate: SAMPLE_RATE, ...range });
-		assert.ok(reference.body.channels[0]!.some(sample => Math.abs(sample) > 0.05));
+		assert.ok(reference.body.channels[0].some(sample => Math.abs(sample) > 0.05));
 
 		const preRolls: (number | false | undefined)[] = [];
 		const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine() {

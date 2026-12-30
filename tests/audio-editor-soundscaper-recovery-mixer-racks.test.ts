@@ -61,10 +61,10 @@ for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route',
 
 void test('Recover Copy shares one mixer rack index across damaged effect automation lanes', async context => {
 	const { store, original } = await fixture(context);
-	const extraSends = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0]!,
+	const extraSends = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0],
 		id: `unused-send-${index}`, name: `Send ${index}`, effects: [],
 	}));
-	const extraCues = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0]!,
+	const extraCues = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0],
 		id: `unused-cue-${index}`, name: `Cue ${index}`, effects: [],
 	}));
 	const assignments = [...extraSends, ...extraCues].map((strip): MixerEdgeV21 => ({
@@ -73,7 +73,7 @@ void test('Recover Copy shares one mixer rack index across damaged effect automa
 	}));
 	const project = createSoundscaperProject({ ...original, mixer: { ...original.mixer,
 		sends: [...original.mixer.sends, ...extraSends], cues: extraCues, edges: [...original.mixer.edges, ...assignments],
-	}, automationLanes: [original.automationLanes[0]!, ...['stems', 'verb'].map(id => ({
+	}, automationLanes: [original.automationLanes[0], ...['stems', 'verb'].map(id => ({
 		id: `${id}-threshold`, address: { kind: 'effect', strip: { kind: 'mixer-node', id },
 			effectId: `${id}-compressor`, parameterId: 'threshold' }, timebase: 'absolute-samples',
 		points: [{ id: `${id}-start`, position: 0, value: -18 }, { id: `${id}-end`, position: 4, value: -9 }],

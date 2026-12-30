@@ -60,7 +60,7 @@ export function restoreRemovedMixerSendRoutes(previous: MixerGraphV21, graph: Mi
 function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
 	trackWidths: ReadonlyMap<string, number>, masterChannels: number, retired: ReadonlySet<string>,
 	kind: 'group' | 'send'): MixerGraphV21 {
-	const widths = new Map<string, number>([['master', masterChannels]]);
+	const widths = new Map([['master', masterChannels]]);
 	for (const [id, width] of trackWidths) widths.set(`track:${id}`, width);
 	for (const { id, channelCount } of [...graph.groups, ...graph.sends, ...graph.cues]) widths.set(`mixer-node:${id}`, channelCount);
 	const cutSources = new Map<string, Source>();
@@ -204,7 +204,7 @@ function addAssignment(edges: MixerEdgeV21[], indexes: Map<string, number>, sour
 	const defaultMap = defaultMixerChannelMapV21(sourceChannels, destinationChannels);
 	while (indexes.has(id)) {
 		const index = indexes.get(id)!;
-		const edge = edges[index]!;
+		const edge = edges[index];
 		if (!silent && edge.kind === 'assignment' && edge.destination.kind !== 'effect-sidechain'
 			&& (mode !== 'audible' || mixerChannelMapCarriesSignalV21(edge.channelMap))
 			&& mixerEndpointKeyV21(edge.source) === sourceKey && mixerEndpointKeyV21(edge.destination) === destinationKey) {
@@ -230,7 +230,7 @@ function downstreamFirst(sources: Iterable<string>, predecessors: ReadonlyMap<st
 	}
 	const order = [...remaining].filter(([, count]) => count === 0).map(([key]) => key);
 	for (let index = 0; index < order.length; index += 1) {
-		for (const input of predecessors.get(order[index]!) ?? []) {
+		for (const input of predecessors.get(order[index]) ?? []) {
 			const count = remaining.get(input)! - 1;
 			remaining.set(input, count);
 			if (count === 0) order.push(input);

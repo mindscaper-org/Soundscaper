@@ -60,12 +60,12 @@ for (const [format, codec, sourceFrames, expectedFrames] of [
 				async encode(producePcm: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
 					await producePcm(async (channels) => {
 						assert.equal(channels.length, 2);
-						assert.equal(channels[0]!.length, channels[1]!.length);
+						assert.equal(channels[0].length, channels[1].length);
 						if (encodedFrames === 0) {
-							assert.ok(channels[0]![0]! > 0);
-							assert.ok(channels[1]![0]! < 0);
+							assert.ok(channels[0][0] > 0);
+							assert.ok(channels[1][0] < 0);
 						}
-						encodedFrames += channels[0]!.length;
+						encodedFrames += channels[0].length;
 					});
 					const audio = codec === 'aac'
 						? { blob: new Blob([Uint8Array.from(aacLcM4a48_000Fixture())]), extension: '.m4a' as const, mimeType: 'audio/mp4' }
@@ -229,8 +229,8 @@ for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled vide
 	const reference = mix.map(() => new Float32Array(sampleRate));
 	let referenceOffset = 0;
 	function copyReference(planes: readonly Float32Array[]) {
-		reference.forEach((plane, channel) => plane.set(planes[channel]!, referenceOffset));
-		referenceOffset += planes[0]!.length;
+		reference.forEach((plane, channel) => plane.set(planes[channel], referenceOffset));
+		referenceOffset += planes[0].length;
 	}
 	for (let offset = 0; offset < sourceFrames; offset += SAMPLE_RATE_CONVERTER_BLOCK_FRAMES) {
 		copyReference(converter.push(mix.map(plane => plane.subarray(offset, offset + SAMPLE_RATE_CONVERTER_BLOCK_FRAMES))));
@@ -238,7 +238,7 @@ for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled vide
 	copyReference(converter.finish(sampleRate));
 	const mixFrames = Math.ceil(sourceFrames * sampleRate / inputRate);
 	assert.ok(reference.every(plane => plane.subarray(Math.max(0, mixFrames - 12), mixFrames).some(sample => sample !== 0)));
-	if (inputRate === 8_000) assert.notEqual(reference[0]![mixFrames], 0);
+	if (inputRate === 8_000) assert.notEqual(reference[0][mixFrames], 0);
 	const writes: number[] = [];
 	const delivered = mix.map(() => new Float32Array(sampleRate));
 	const abort = new AbortController();
@@ -255,10 +255,10 @@ for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled vide
 				assert.deepEqual(geometry, { sampleRate, frameCount: sampleRate, channelCount: 2 });
 				return { async encode(produce: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
 					await produce(async channels => {
-						const size = channels[0]!.length;
-						assert.equal(channels[1]!.length, size);
+						const size = channels[0].length;
+						assert.equal(channels[1].length, size);
 						writes.push(size);
-						delivered.forEach((plane, index) => plane.set(channels[index]!, currentFrame));
+						delivered.forEach((plane, index) => plane.set(channels[index], currentFrame));
 						if (cancelDuringPadding && currentFrame >= mixFrames) abort.abort(cancellation);
 						currentFrame += size;
 					});
@@ -281,9 +281,9 @@ for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled vide
 		writes.length = 0;
 		await assert.rejects(encodeBundledVideoDelivery(request, plan, () => Promise.resolve(picture)), error => error === cancellation);
 		assert.equal(writes.length, 2);
-		assert.ok(writes[0]! >= mixFrames && writes[0]! <= mixFrames + 2);
+		assert.ok(writes[0] >= mixFrames && writes[0] <= mixFrames + 2);
 		assert.equal(writes[1], SAMPLE_RATE_CONVERTER_BLOCK_FRAMES);
-		assert.equal(currentFrame, writes[0]! + writes[1]);
+		assert.equal(currentFrame, writes[0] + writes[1]);
 		assert.equal(cleanups, 1);
 	}
 });

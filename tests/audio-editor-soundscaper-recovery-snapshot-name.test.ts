@@ -70,7 +70,7 @@ for (const damage of ['unrelated-track', 'snapshot-name', 'long-id', 'invalid-st
 		assert.deepEqual(readSessionSnapshots(reopened), damage === 'unrelated-track' ? snapshots
 			: [{ ...earlier, name: previousId.slice(0, SESSION_SNAPSHOT_NAME_LIMIT) }, current]);
 		const samples: number[] = [];
-		for await (const chunk of store.readSourceChunks(previous.storageKey)) samples.push(...chunk.channels[0]!);
+		for await (const chunk of store.readSourceChunks(previous.storageKey)) samples.push(...chunk.channels[0]);
 		assert.deepEqual(samples, [...previousPcm]);
 		assert.deepEqual(nameRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'unrelated-track'
 			? [] : [['metadata.sessionSnapshots[0].name', 'data-reset']]);

@@ -481,7 +481,7 @@ test('mixed batches are one baseline transaction and mixer surface gestures auth
 		{ id: 'reverb', collapsed: false },
 	]);
 	assert.equal(Object.hasOwn(grouped.mixer, 'routes'), false);
-	assert.equal(Object.hasOwn(grouped.mixer.groups[0]!, 'envelope'), false);
+	assert.equal(Object.hasOwn(grouped.mixer.groups[0], 'envelope'), false);
 	assert.equal(grouped.mixer.edges.some((edge) => (
 		edge.id === 'assignment:track:voice:mixer-node:dialogue'
 		&& edge.kind === 'assignment'

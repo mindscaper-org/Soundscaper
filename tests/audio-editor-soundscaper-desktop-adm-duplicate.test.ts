@@ -54,7 +54,7 @@ for (const edited of [false, true]) {
 			assert.ok(renderer);
 			const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 			const original = await importedProject();
-			const source = original.sources[0]!;
+			const source = original.sources[0];
 			const writer = await store.beginSourceWrite(source.storageKey, source);
 			await writer.write([SAMPLES]);
 			await writer.commit();

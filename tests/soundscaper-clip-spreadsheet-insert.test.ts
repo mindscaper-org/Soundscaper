@@ -71,12 +71,12 @@ test('spreadsheet source replacement preserves the endpoint of a trim after resa
 	});
 	assert.ok(insertion);
 	const project = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(initial), insertion).present;
-	const row = getClipSpreadsheetRows(project)[0]!;
+	const row = getClipSpreadsheetRows(project)[0];
 	const command = planClipSpreadsheetEdits(project, [{ clipId: row.id, column: 'source', value: 'replacement' }]);
 	assert.ok(command);
 	const history = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(project), command);
 	assert.equal(validateSoundscaperProject(history.present), true);
-	const clip = history.present.clips[0]!;
+	const clip = history.present.clips[0];
 	assert.equal(clip.sourceStartFrame, 4);
 	assert.equal(clip.sourceDurationFrames, 3);
 	assert.equal(clip.durationFrames, 4);

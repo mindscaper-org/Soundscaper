@@ -50,11 +50,11 @@ for (const damage of ['unrelated-metadata', 'zero-beat-duration', 'invalid-denom
 			const raw = document as { metadata: { year: unknown; trackPlaylists: {
 				playlists: { state: { clips: Record<string, unknown>[] } }[];
 			}[] } };
-			const { clips } = raw.metadata.trackPlaylists[0]!.playlists[0]!.state;
+			const { clips } = raw.metadata.trackPlaylists[0].playlists[0].state;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
-				clips[1]!.musicalDurationBeats = damage === 'invalid-denominator' ? { num: 1, den: 0 } : { num: 0, den: 1 };
-				if (damage === 'ambiguous-clip') clips[1]!.id = cue.id;
+				clips[1].musicalDurationBeats = damage === 'invalid-denominator' ? { num: 1, den: 0 } : { num: 0, den: 1 };
+				if (damage === 'ambiguous-clip') clips[1].id = cue.id;
 			}
 		});
 		const recovered = await archive.importScapeProject(damaged, store, { recover: true });

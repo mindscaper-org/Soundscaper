@@ -41,7 +41,7 @@ test('renderer serializes bounded private port writes without requesting an Arra
 			) {
 				assert.equal(message.type, 'soundscaper-persistent-delivery-worker-connect-v1');
 				assert.equal(message.request.jobId, JOB);
-				const port = ports[0]!;
+				const port = ports[0];
 				port.on('message', (value: unknown) => {
 					const request = value as { sequence: number; operation: string; payload: unknown };
 					operations.push(request);
@@ -90,7 +90,7 @@ test('renderer returns null for an unavailable authenticated exact-job claim', a
 		createMessageChannel: () => new MessageChannel(),
 		scope: {
 			postMessage(_message: unknown, _origin: string, ports: MessagePort[]) {
-				ports[0]!.postMessage({ protocolVersion: 1, type: 'unavailable' });
+				ports[0].postMessage({ protocolVersion: 1, type: 'unavailable' });
 			},
 		},
 	});
@@ -110,7 +110,7 @@ test('a refused terminal operation still closes the claim port for main-owned re
 		createMessageChannel: () => new MessageChannel(),
 		scope: {
 			postMessage(_message: unknown, _origin: string, ports: MessagePort[]) {
-				serverPort = ports[0]!;
+				serverPort = ports[0];
 				closeServerPort = () => { serverPort?.close(); };
 				serverPort.on('close', signalClosed);
 				serverPort.on('message', (value: unknown) => {

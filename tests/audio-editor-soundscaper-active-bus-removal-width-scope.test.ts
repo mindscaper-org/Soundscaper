@@ -39,7 +39,7 @@ void test('removing an active mixer group after Scape reopen only derives widths
 		{ type: 'mixer/bus-add', busType: 'group', bus: { id: GROUP, name: 'Dialogue group' } },
 		...voices.map(({ track }) => ({ type: 'mixer/route-update' as const, trackId: track.id, changes: { groupId: GROUP } })),
 	] });
-	const disabledTrackId = guides[0]!.track.id;
+	const disabledTrackId = guides[0].track.id;
 	const disabled: MixerEdgeV21 = { id: 'guide-disabled-group', kind: 'assignment', source: { kind: 'track', id: disabledTrackId },
 		destination: { kind: 'mixer-node', id: GROUP }, position: 'post-fader', level: 1, enabled: false, channelMap: [0, 0] };
 	const project = createSoundscaperProject({ ...routed, mixer: { ...routed.mixer, edges: [...routed.mixer.edges.map(edge => (

@@ -70,7 +70,7 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 	try { controller.actions.edit.duplicate(); }
 	finally { Array.prototype[Symbol.iterator] = iterate; measure.mock.restore(); membership.mock.restore(); }
 	assert.equal(entered.size, 1);
-	assert.ok(isImmutableDataTree([...entered][0]!));
+	assert.ok(isImmutableDataTree([...entered][0]));
 	const after = clipboardProject(controller.project);
 	assert.equal(after.tracks.length, rows.length * 2 + guides.length);
 	assert.equal(after.clips.length, rows.length * 2);
@@ -111,8 +111,8 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 	context.diagnostic(`${trackTraversals} track inventory scans during sixteen selected duplicates`);
 	assert.equal(trackTraversals, 3, 'one initial lookup and one shared index each for track and effect IDs');
 	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8([...entered][0], {
-		sourceTrackId: rows[0]!.track.id, targetTrackId: guides.at(-1)!.id,
-		effectIds: [{ sourceId: rows[0]!.effect.id, targetId: 'fresh-effect' }],
+		sourceTrackId: rows[0].track.id, targetTrackId: guides.at(-1)!.id,
+		effectIds: [{ sourceId: rows[0].effect.id, targetId: 'fresh-effect' }],
 	}), /fresh target track identity/u);
 });
 
@@ -138,7 +138,7 @@ void test('Duplicate revalidates a frozen carrier input with a mutable nested te
 	const frozenRoot = Object.freeze(structuredClone(project));
 	const request = { sourceTrackId: 'voice', targetTrackId: 'voice-copy', effectIds: [] };
 	assert.deepEqual(prepareCurrentSoundscaperTrackDuplicateCarrierV8(frozenRoot, request), { sourceTrackId: 'voice', effectIds: [] });
-	const openingTempo = frozenRoot.tempoMap.events[0]!.bpm as { num: number };
+	const openingTempo = frozenRoot.tempoMap.events[0].bpm as { num: number };
 	openingTempo.num = 0;
 	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(frozenRoot, request), /bpm|tempo/iu);
 });

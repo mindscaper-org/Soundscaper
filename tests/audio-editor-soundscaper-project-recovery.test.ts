@@ -78,8 +78,8 @@ test('recovery keeps legacy model WAV identities only when stored PCM reconstruc
 	const read = store.readSourceChunks.bind(store);
 	store.readSourceChunks = async function* (id, options) {
 		for await (const chunk of read(id, options)) {
-			const first = chunk.channels[0]!.slice();
-			first[0] = id === generated.id ? first[0]! + 2 ** -22 : first[0]! + 0.01;
+			const first = chunk.channels[0].slice();
+			first[0] = id === generated.id ? first[0] + 2 ** -22 : first[0] + 0.01;
 			yield { ...chunk, channels: [first, ...chunk.channels.slice(1)] };
 		}
 	};
@@ -134,8 +134,8 @@ test('repair retains valid audio and drops missing clips, broken effects and dan
 	const original = fixture('repair');
 	const corrupt = structuredClone(original) as Record<string, unknown>;
 	const tracks = corrupt.tracks as Record<string, unknown>[];
-	tracks[0]!.effects = [{ id: 'broken', type: 'parametric-eq', parameters: null }];
-	tracks[0]!.clipIds = ['repair-clip', 'absent'];
+	tracks[0].effects = [{ id: 'broken', type: 'parametric-eq', parameters: null }];
+	tracks[0].clipIds = ['repair-clip', 'absent'];
 	corrupt.selection = { ...(corrupt.selection as object), clipIds: ['absent'] };
 	corrupt.metadata = { malformed: true };
 	const repaired = repairSoundscaperProject(corrupt, new Set(['repair-source']));
@@ -145,7 +145,7 @@ test('repair retains valid audio and drops missing clips, broken effects and dan
 	assert.deepEqual(repaired.project.tracks[0]?.clipIds, ['repair-clip']);
 	assert.deepEqual(repaired.project.tracks[0]?.effects, []);
 	assert.ok(repaired.changes.some(({ path }) => path.includes('effects')));
-	assert.deepEqual((corrupt.tracks as Record<string, unknown>[])[0]!.clipIds, ['repair-clip', 'absent']);
+	assert.deepEqual((corrupt.tracks as Record<string, unknown>[])[0].clipIds, ['repair-clip', 'absent']);
 });
 
 test('repair retains the first usable effect for each ID and reports the discarded slots', () => {
@@ -196,7 +196,7 @@ test('repair refuses foreign or newer schemas and removes media that cannot be r
 test('repair resets a malformed track control while retaining its identity and valid timeline audio', () => {
 	const original = fixture('repair-control');
 	const corrupt = structuredClone(original) as Record<string, unknown>;
-	(corrupt.tracks as Record<string, unknown>[])[0]!.gain = -999;
+	(corrupt.tracks as Record<string, unknown>[])[0].gain = -999;
 	const repaired = repairSoundscaperProject(corrupt, new Set(['repair-control-source']));
 	validateSoundscaperProject(repaired.project);
 	assert.equal(repaired.project.tracks[0]?.id, original.tracks[0]?.id);
@@ -207,16 +207,16 @@ test('repair resets a malformed track control while retaining its identity and v
 
 for (const state of ['selection', 'view'] as const) test(`repair preserves ${state} for surviving tracks after another track is discarded`, () => {
 	const base = fixture(`recover-${state}`);
-	const kept = base.tracks[0]!;
+	const kept = base.tracks[0];
 	const discarded = createAudioTrack({ id: 'discarded-track' });
 	const original = createSoundscaperProject({ ...base, mixer: undefined, sequences: undefined,
 		tracks: [kept, discarded],
-		selection: { startFrame: 1, endFrame: 3, trackIds: [kept.id, discarded.id], clipIds: [base.clips[0]!.id] },
+		selection: { startFrame: 1, endFrame: 3, trackIds: [kept.id, discarded.id], clipIds: [base.clips[0].id] },
 		view: { ...base.view, scrollFrame: 17, zoom: 2, selectedTrackIds: [kept.id, discarded.id] },
 	});
 	const damaged = structuredClone(original) as Record<string, unknown>;
-	(damaged.tracks as Record<string, unknown>[])[1]!.type = 'invalid-track-type';
-	const repair = repairSoundscaperProject(damaged, new Set([base.sources[0]!.id]));
+	(damaged.tracks as Record<string, unknown>[])[1].type = 'invalid-track-type';
+	const repair = repairSoundscaperProject(damaged, new Set([base.sources[0].id]));
 	assert.deepEqual(repair.project.tracks.map(({ id }) => id), [kept.id]);
 	if (state === 'selection') {
 		assert.deepEqual(repair.project.selection, { ...original.selection, trackIds: [kept.id] });
@@ -249,7 +249,7 @@ test('repair preserves valid bin media, folder routing and mixer automation thro
 	assert.deepEqual(repaired.project.mixer, original.mixer);
 	assert.deepEqual(repaired.project.automationLanes, original.automationLanes);
 	const brokenMixer = structuredClone(corrupt);
-	(brokenMixer.mixer.groups as unknown as Record<string, unknown>[])[0]!.gain = -999;
+	(brokenMixer.mixer.groups as unknown as Record<string, unknown>[])[0].gain = -999;
 	const rebuiltMixer = repairSoundscaperProject(brokenMixer, new Set(['repair-graph-source']));
 	assert.deepEqual(rebuiltMixer.project.trackFolders, original.trackFolders);
 	assert.deepEqual(rebuiltMixer.project.sequences, original.sequences);
@@ -361,7 +361,7 @@ test('recovery validates PCM under its storage key and preserves the shared orig
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 	context.after(async () => { await store.close(); });
 	const original = fixture('recovery-storage-key');
-	const source = { ...original.sources[0]!, storageKey: 'separate-pcm-key' };
+	const source = { ...original.sources[0], storageKey: 'separate-pcm-key' };
 	const project = createSoundscaperProject({ ...original, sources: [source] });
 	await store.writeAudioBuffer(source.storageKey, {
 		sampleRate: 48_000, numberOfChannels: 1, length: 4,
@@ -369,7 +369,7 @@ test('recovery validates PCM under its storage key and preserves the shared orig
 	}, source);
 	await store.saveProject(project);
 	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
-	assert.equal(inspection.candidates[0]!.status, 'usable');
+	assert.equal(inspection.candidates[0].status, 'usable');
 	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 	assert.equal(restored.project.clips.length, 1);
 	assert.equal(restored.project.sources[0]?.storageKey, source.storageKey);
@@ -449,7 +449,7 @@ void test('recovery omits a missing stored video body and retains a readable lin
 	const videoTrack = createVideoTrack({ id: 'camera-track', clipIds: clips.map(clip => clip.id) });
 	const project = createSoundscaperProject({ ...initial, mixer: undefined, sequences: undefined,
 		sources: [...initial.sources, linked, missing], clips: [...initial.clips, ...clips], tracks: [...initial.tracks, videoTrack] });
-	const audio = initial.sources[0]!;
+	const audio = initial.sources[0];
 	const writer = await store.beginSourceWrite(audio.storageKey, audio);
 	await writer.write([Float32Array.of(0, 0.5, 0, -0.5)]);
 	await writer.commit();

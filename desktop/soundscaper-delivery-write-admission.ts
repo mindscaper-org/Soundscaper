@@ -68,7 +68,7 @@ export class SoundscaperDeliveryWriteAdmission {
 		const stagingName = this.#runtime.makeStagingName();
 		let settle!: () => void;
 		const opening: OpeningWrite = {
-			retired: false, settled: new Promise<void>(resolve => { settle = resolve; }),
+			retired: false, settled: new Promise(resolve => { settle = resolve; }),
 		};
 		let clearPrepared = true;
 		try {

@@ -30,7 +30,7 @@ for (const damage of ['unrelated-metadata', 'missing-master-width', 'contradicto
 		const audio = await Promise.all(['bed', 'narration'].map(async (id, index) => {
 			const pcm = Array.from({ length: index ? 1 : speakers.length }, (_, channel) => createFixtureSamples(192, (frame) =>
 				((frame * 17) % 97 - 48) / 512 + (index ? 16 : channel + 1) / 32));
-			const source = createAudioSource({ id: `${id}-source`, sampleRate: 48_000, frameCount: pcm[0]!.length, channelCount: pcm.length });
+			const source = createAudioSource({ id: `${id}-source`, sampleRate: 48_000, frameCount: pcm[0].length, channelCount: pcm.length });
 			const clip = createAudioClip({ id: `${id}-clip`, sourceId: source.id, durationFrames: source.frameCount });
 			const track = createAudioTrack({ id, clipIds: [clip.id] });
 			const writer = await sender.beginSourceWrite(source.storageKey, source);
@@ -67,7 +67,7 @@ for (const damage of ['unrelated-metadata', 'missing-master-width', 'contradicto
 				if (damage === 'missing-adm-authority') raw.metadata.adm = null;
 				if (damage === 'invalid-adm-layout') raw.metadata.adm!.bed.layout = 'unknown';
 				if (damage === 'contradictory-routing') {
-					raw.metadata.adm!.objects[0]!.sourceChannel = 1;
+					raw.metadata.adm!.objects[0].sourceChannel = 1;
 					const width = authoredAdmChannelCount(raw.metadata.adm);
 					assert.equal(width, 7);
 					const guessed = { ...raw, masterChannels: width };
@@ -92,7 +92,7 @@ for (const damage of ['unrelated-metadata', 'missing-master-width', 'contradicto
 			for (const source of value.sources) {
 				assert.ok(source.kind === 'audio');
 				const stored = createFixtureArray(source.channelCount, () => [] as number[]);
-				for await (const chunk of store.readSourceChunks(source.storageKey)) chunk.channels.forEach((plane, index) => stored[index]!.push(...plane));
+				for await (const chunk of store.readSourceChunks(source.storageKey)) chunk.channels.forEach((plane, index) => stored[index].push(...plane));
 				assert.deepEqual(stored, audio.find(entry => entry.source.id === source.id)?.pcm.map(plane => [...plane]));
 				const buffer = new AudioBuffer({ numberOfChannels: stored.length, length: source.frameCount, sampleRate: source.sampleRate });
 				stored.forEach((plane, index) => buffer.copyToChannel(Float32Array.from(plane), index));
@@ -108,8 +108,8 @@ for (const damage of ['unrelated-metadata', 'missing-master-width', 'contradicto
 			const mixed = await engine.renderMix({ startFrame: 0, endFrame: 192, includeTail: false });
 			const planes = audioBufferChannels(mixed);
 			assert.equal(planes.length, 7);
-			assert.ok(planes[5]![60]! > 0);
-			assert.ok(planes[6]![60]! > planes[5]![60]!);
+			assert.ok(planes[5][60] > 0);
+			assert.ok(planes[6][60] > planes[5][60]);
 			const bytes = Uint8Array.from(encodeWav(planes, { container: 'bw64', sampleRate: plan.sampleRate, bitDepth: 24, dither: 'none',
 				bext: plan.bext, preDataChunks: plan.preDataChunks, trailingChunks: plan.trailingChunks }));
 			const layout = await inspectWavBlobPcm(new Blob([bytes], { type: 'audio/wav' }));

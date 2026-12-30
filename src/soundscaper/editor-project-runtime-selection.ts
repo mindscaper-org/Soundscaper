@@ -147,7 +147,7 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 				missing.delete(id);
 				if (missing.size === 0) return prepared;
 			}
-			throw new ReferenceError(`Clipboard source ${[...missing].sort()[0]!} is missing from project ${project.id}.`);
+			throw new ReferenceError(`Clipboard source ${[...missing].sort()[0]} is missing from project ${project.id}.`);
 		},
 		prepareTrackDuplicateCarrier: (project: unknown, request: ControllerTrackDuplicateRequest) => (
 			prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, request)

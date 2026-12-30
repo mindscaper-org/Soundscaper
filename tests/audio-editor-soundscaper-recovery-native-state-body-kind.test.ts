@@ -49,7 +49,7 @@ for (const damage of ['unrelated-metadata', 'missing-body-kind', 'foreign-body-k
 			const raw = document as { metadata: Record<string, unknown>; nativePluginStates: {
 				stateBody: Record<string, unknown>; latencySamples: number; enabled: boolean;
 			}[] };
-			const first = raw.nativePluginStates[0]!;
+			const first = raw.nativePluginStates[0];
 			if (damage === 'unrelated-metadata' || damage === 'retained-corrupt-body') raw.metadata.year = 2026;
 			else if (damage === 'foreign-body-kind') first.stateBody.kind = 'transcript-v1';
 			else {
@@ -70,7 +70,7 @@ for (const damage of ['unrelated-metadata', 'missing-body-kind', 'foreign-body-k
 			const entries = unzipSync(new Uint8Array(await input.arrayBuffer()));
 			const bytes = entries[`native-plugin-state/${target.sha256}.bin`];
 			assert.ok(bytes);
-			bytes[0] = bytes[0]! ^ 1;
+			bytes[0] = bytes[0] ^ 1;
 			input = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))]);
 		}
 		if (damage === 'retained-corrupt-body') {
@@ -87,7 +87,7 @@ for (const damage of ['unrelated-metadata', 'missing-body-kind', 'foreign-body-k
 		const kindRepairs = (imported.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.stateBody.kind')) ?? [];
 		const actualPcm: number[] = [];
-		for await (const chunk of recipient.project.readSourceChunks(source.storageKey)) actualPcm.push(...chunk.channels[0]!);
+		for await (const chunk of recipient.project.readSourceChunks(source.storageKey)) actualPcm.push(...chunk.channels[0]);
 		assert.deepEqual(actualPcm, [...pcm]);
 		assert.deepEqual(recipient.bodies.read(sibling.bodyId), { ...sibling, bytes: unrelated });
 		if (damage === 'foreign-body-kind' || damage === 'contradictory-body-id' || damage === 'descriptor-mime'

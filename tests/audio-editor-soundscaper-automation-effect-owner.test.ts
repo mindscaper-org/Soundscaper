@@ -77,7 +77,7 @@ void test('reopened Touch arming reads the selected strip once for its control a
 		Object.defineProperty(Array.prototype, 'find', { ...findDescriptor, value(this: readonly unknown[],
 			predicate: (value: unknown, index: number, items: readonly unknown[]) => unknown, receiver?: unknown): unknown {
 			const first = this[0];
-			const stack = first && typeof first === 'object' && 'id' in first && first.id === guideTracks[0]!.id
+			const stack = first && typeof first === 'object' && 'id' in first && first.id === guideTracks[0].id
 				&& this.length === guideTracks.length + 1 ? new Error().stack ?? '' : '';
 			if (stack.includes('at stripRecord') || stack.includes('at addressLocked')) {
 				return Reflect.apply(find, this, [(value: unknown, index: number, items: readonly unknown[]) => {

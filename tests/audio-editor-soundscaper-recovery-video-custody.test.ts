@@ -189,7 +189,7 @@ void test('a temporarily unreadable timing snapshot cannot authorize a picturele
 	context.after(async () => { await store.close(); });
 	const directory = await allocateTestTempDirectory('soundscaper-recovery-timing-');
 	context.after(async () => { await rm(directory, { recursive: true }); });
-	const fixture = videoTimingProbeMedia[0]!;
+	const fixture = videoTimingProbeMedia[0];
 	const { nominalRate, timescale, presentationTicks, finalFrameDurationTicks, sourceSha256 } = fixture;
 	const timing = createVideoTimingAssetPublication(sourceSha256, { timescale, presentationTicks, finalFrameDurationTicks });
 	const path = join(directory, 'camera-timing');
@@ -443,7 +443,7 @@ void test('recovery checks a previously decoded timing asset in bounded reads', 
 	context.diagnostic(`Largest repeat read: ${Math.max(...lengths)} of ${timing.reference.byteLength} timing bytes`);
 	assert.deepEqual(lengths, [chunkBytes, chunkBytes, timing.reference.byteLength - 2 * chunkBytes]);
 	const changed = Uint8Array.from(timing.bytes);
-	changed[changed.length - 1] = changed[changed.length - 1]! ^ 1;
+	changed[changed.length - 1] = changed[changed.length - 1] ^ 1;
 	timingBody = new Blob([changed]);
 	assert.equal(await available(), false);
 	assert.equal(lookups, 3);

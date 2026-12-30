@@ -143,7 +143,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 	const document = JSON.stringify(project);
 	const projectSha256 = documentDigest(project);
 	const bytes = new TextEncoder().encode(document);
-	const currentBody = createSoundscaperDesktopProjectLibraryTransferBodies(project, projectSha256)[0]!;
+	const currentBody = createSoundscaperDesktopProjectLibraryTransferBodies(project, projectSha256)[0];
 	const legacyBinding = createLegacySoundscaperDesktopLibraryFreezeMediaBinding(
 		project.id,
 		JSON.stringify([currentBody.sourceId, currentBody.storageKey]),
@@ -219,7 +219,7 @@ test('a repeated offset cannot enter while its prior publication chunk awaits ac
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const bytes = Uint8Array.from({ length: 36 }, (_, index) => index);
 	const project = frozenProject(fixtureSha256(bytes));
-	const descriptor = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project))[0]!;
+	const descriptor = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project))[0];
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'overlapping-upload' },
 		handshake, onLeaseLost: () => undefined, testControl: null,
@@ -311,7 +311,7 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 		primarySequenceId: 'main-sequence',
 	});
 	const descriptors = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project));
-	const descriptor = descriptors[0]!;
+	const descriptor = descriptors[0];
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const mediaPath = join(paths.managedMediaRoot,
 		freezeRelativeFileForSoundscaperDesktopLibraryBinding(descriptor.bindingId));

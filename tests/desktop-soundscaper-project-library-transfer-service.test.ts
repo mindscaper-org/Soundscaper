@@ -133,7 +133,7 @@ test('native PCM ranges return their freshly read buffers while preserving range
 			await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies });
 			await session.writePublicationChunk({ publicationId, bodyIndex: 0, offset: 0, bytes });
 			const saved = await session.finishPublication({ publicationId });
-			const body = saved.bodies[0]!;
+			const body = saved.bodies[0];
 			const request = { ...firstBodyRequest(transferHostBundle(project)), metadataRevision: saved.metadataRevision, length, body };
 			const trackProjection = context.mock.fn(Array.prototype.flatMap);
 			const originalFlatMap = Object.getOwnPropertyDescriptor(Array.prototype, 'flatMap')!;
@@ -343,7 +343,7 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 	try {
 		hostBundle = transferHostBundle(project);
 		rendererBodies = soundscaperDesktopBodiesForProject(
-			SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, project, hostBundle.metadata.projects[0]!.sha256,
+			SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, project, hostBundle.metadata.projects[0].sha256,
 		);
 	} finally {
 		Object.defineProperty(Array.prototype, 'filter', originalFilter);
@@ -467,13 +467,13 @@ function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>
 }
 
 function firstBodyRequest(hostBundle: ReturnType<typeof transferHostBundle>) {
-	const row = hostBundle.metadata.projects[0]!;
+	const row = hostBundle.metadata.projects[0];
 	return {
 		projectId: row.projectId,
 		metadataRevision: hostBundle.metadata.revision,
 		projectRevision: row.projectRevision,
 		projectSha256: row.sha256,
-		body: hostBundle.bodies[0]!,
+		body: hostBundle.bodies[0],
 		offset: 0,
 		length: 4,
 	};

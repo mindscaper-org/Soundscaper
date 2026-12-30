@@ -462,15 +462,15 @@ function rendererFixture(options: Readonly<{
 			effects: {
 				add: (request: Readonly<Record<string, unknown>>) => {
 					const options = request.options as Readonly<Record<string, unknown>>;
-					project.tracks[0]!.effects.push({
-						id: `effect-${project.tracks[0]!.effects.length + 1}`,
+					project.tracks[0].effects.push({
+						id: `effect-${project.tracks[0].effects.length + 1}`,
 						type: request.type, enabled: options.enabled, bypassed: options.bypassed,
 						params: options.params, context: options.context,
 					});
-					return project.tracks[0]!.effects.at(-1)?.id;
+					return project.tracks[0].effects.at(-1)?.id;
 				},
 				update: (_scope: string, _trackId: string, effectId: string, changes: Readonly<Record<string, unknown>>) => {
-					const effect = project.tracks[0]!.effects.find(({ id }) => id === effectId);
+					const effect = project.tracks[0].effects.find(({ id }) => id === effectId);
 					if (effect) Object.assign(effect, changes);
 				},
 			},
@@ -481,9 +481,9 @@ function rendererFixture(options: Readonly<{
 				}>) => {
 					bindingCommits.push(request);
 					const effectId = typeof request.effect.id === 'string'
-						? request.effect.id : `effect-${project.tracks[0]!.effects.length + 1}`;
+						? request.effect.id : `effect-${project.tracks[0].effects.length + 1}`;
 					const effect = { id: effectId, type: 'native-plugin', ...request.effect };
-					const effects = project.tracks[0]!.effects;
+					const effects = project.tracks[0].effects;
 					if (request.operation === 'author') effects.push(effect);
 					else {
 						const index = effects.findIndex(({ id }) => id === effectId);
@@ -529,7 +529,7 @@ function rendererFixture(options: Readonly<{
 		active: () => ({ audio: [...audio], plugins: [...plugins] }),
 		failNextAudioClose: (error: Error) => { audioCloseFailure = error; },
 		failNextPluginClose: (error: Error) => { pluginCloseFailure = error; },
-		effect: () => project.tracks[0]!.effects[0] as Readonly<{ bypassed: boolean }>,
+		effect: () => project.tracks[0].effects[0] as Readonly<{ bypassed: boolean }>,
 		nativeState: () => project.nativePluginStates[0] as Readonly<{ instanceId: string }>,
 		projectCommits: () => ({ bindings: bindingCommits.length, stateUpserts }),
 	};

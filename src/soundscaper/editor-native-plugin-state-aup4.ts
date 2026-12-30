@@ -136,7 +136,7 @@ export async function recoverSoundscaperNativePluginStatesFromAup4(
 	if (candidates.length !== 1) {
 		throw new Error('AUP4 native plug-in-state custody is ambiguous.')
 	}
-	const parsed = parseExtensionNode(candidates[0]!.node)
+	const parsed = parseExtensionNode(candidates[0].node)
 	// Web editors can carry verified native state as inert Audacity XML.
 	if (typeof store?.persistNativePluginStateBody !== 'function') return project
 	for (const body of parsed.bodies.values()) {
@@ -271,11 +271,11 @@ function parseExtensionNode(node: AudacityNode): Readonly<{
 		const byteLength = boundedStateBytes(xmlAttribute(bodyNode, 'byte-length'))
 		const blobs = bodyNode.content.filter((entry) => entry.kind === 'blob') as
 			readonly Readonly<{ kind: 'blob'; name: string; value: Uint8Array }>[]
-		if (blobs.length !== 1 || blobs[0]!.name !== 'state'
+		if (blobs.length !== 1 || blobs[0].name !== 'state'
 			|| bodyNode.content.some((entry) => entry.kind !== 'attribute' && entry.kind !== 'blob')) {
 			throw new TypeError('An AUP4 native plug-in-state body payload is malformed.')
 		}
-		const bytes = ordinaryBytes(blobs[0]!.value)
+		const bytes = ordinaryBytes(blobs[0].value)
 		if (bytes.byteLength !== byteLength || digestScapeBytes(bytes) !== sha256) {
 			throw new Error('An AUP4 native plug-in-state body failed SHA-256 or length verification.')
 		}
@@ -328,7 +328,7 @@ function normalizeBody(value: Readonly<{ sha256: string; byteLength: number }>){
 			byteLength: value.byteLength, sha256: value.sha256,
 		},
 		enabled: false, bypassed: false, continuity: 'frozen', latencySamples: 0,
-	}])[0]!.stateBody
+	}])[0].stateBody
 }
 
 function exactAttributes(node: AudacityNode, names: readonly string[], label: string): void {

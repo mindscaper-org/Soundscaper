@@ -99,7 +99,7 @@ for (const retirement of ['renderer replacement', 'project close'] as const) {
 		await fixture.invoke(CHANNELS.enqueueBatch, batch);
 		const entries = fixture.service.list({ currentProjectIdentity: PROJECT }).entries;
 		assert.equal(entries.length, 1);
-		const claim = await fixture.service.claimNext(authority(request), entries[0]!.jobId);
+		const claim = await fixture.service.claimNext(authority(request), entries[0].jobId);
 		assert.ok(claim);
 		await sealDelivery(fixture.service, claim.claimId);
 		assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');

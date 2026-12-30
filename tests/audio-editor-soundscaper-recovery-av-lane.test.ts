@@ -83,14 +83,14 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 		const document = await rewriteScapeProjectDocument(exported.blob, (value: unknown) => {
 			const saved = value as { metadata: Record<string, unknown>; tracks: Record<string, unknown>[]; clips: Record<string, unknown>[] };
 			if (damage === 'unrelated-metadata') saved.metadata.year = 2026;
-			else if (damage === 'missing-video-lane') delete saved.tracks[0]!.laneGroupId;
-			else if (damage === 'conflicting-lane') saved.tracks[1]!.laneGroupId = 'conflicting-lanes';
-			else delete saved.tracks[1]!.laneGroupId;
-			if (twoLanes) delete saved.tracks[2]!.laneGroupId;
-			if (damage === 'no-saved-lane') delete saved.tracks[0]!.laneGroupId;
-			if (damage === 'missing-link-member') saved.clips[1]!.avLinkId = null;
-			if (damage === 'competing-link-member') saved.clips[2]!.avLinkId = LINK;
-			if (damage === 'misaligned-ranges') saved.clips[1]!.timelineStartFrame = SPAN + 1;
+			else if (damage === 'missing-video-lane') delete saved.tracks[0].laneGroupId;
+			else if (damage === 'conflicting-lane') saved.tracks[1].laneGroupId = 'conflicting-lanes';
+			else delete saved.tracks[1].laneGroupId;
+			if (twoLanes) delete saved.tracks[2].laneGroupId;
+			if (damage === 'no-saved-lane') delete saved.tracks[0].laneGroupId;
+			if (damage === 'missing-link-member') saved.clips[1].avLinkId = null;
+			if (damage === 'competing-link-member') saved.clips[2].avLinkId = LINK;
+			if (damage === 'misaligned-ranges') saved.clips[1].timelineStartFrame = SPAN + 1;
 		});
 		const missingSource = damage === 'bad-picture-body' ? picture.id : damage === 'bad-audio-body' ? dialogue.source.id : null;
 		const damaged = missingSource ? await rewriteScapeManifest(document, (value: unknown) => {

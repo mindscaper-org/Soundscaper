@@ -125,7 +125,7 @@ test('an ordered product batch consumes only one safe revision even after multip
 	const result = apply(initial, { type: 'batch', commands: [gain(0.25), snapshot, gain(0.5)] }, { now: NOW });
 	assert.equal(result.revision, Number.MAX_SAFE_INTEGER);
 	assert.equal(result.tracks[0]?.gain, 0.5);
-	assert.equal(snapshotProjectState(result, readSessionSnapshots(result)[0]!).tracks[0]?.gain, 0.25);
+	assert.equal(snapshotProjectState(result, readSessionSnapshots(result)[0]).tracks[0]?.gain, 0.25);
 });
 
 test('ordered batches publish the final detached draft without copying it again', context => {

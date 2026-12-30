@@ -119,7 +119,7 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 			assert.deepEqual(await readFile(projectFile), originalBytes);
 			assert.deepEqual(await readBody(), Uint8Array.from(bytes));
 			const reopenedPcm: number[] = [];
-			for await (const chunk of shadow.readSourceChunks(source.id)) reopenedPcm.push(...chunk.channels[0]!);
+			for await (const chunk of shadow.readSourceChunks(source.id)) reopenedPcm.push(...chunk.channels[0]);
 			assert.deepEqual(reopenedPcm, [...PCM]);
 			return;
 		}

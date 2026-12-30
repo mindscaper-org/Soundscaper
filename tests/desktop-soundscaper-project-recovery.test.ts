@@ -36,8 +36,8 @@ test('desktop recovery reads retained SQLite snapshots independently of missing 
 	}
 	const candidates = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id);
 	assert.deepEqual(candidates.map(({ revision }) => revision), [1, 0]);
-	assert.equal((candidates[0]!.project as { tracks: unknown }).tracks, 'broken');
-	assert.deepEqual(candidates[1]!.project, original);
+	assert.equal((candidates[0].project as { tracks: unknown }).tracks, 'broken');
+	assert.deepEqual(candidates[1].project, original);
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), [{ id: original.id, title: original.title, revision: 1 }]);
 	assert.equal(database.prepare('SELECT COUNT(*) AS count FROM project_revisions').get()?.count, 2);
 	const current = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id, {
@@ -58,10 +58,10 @@ test('desktop recovery reports a malformed latest JSON without hiding the earlie
 		insert.run(original.id, revision, 'a'.repeat(64), `entry-${revision}`, `missing-${revision}.json`, document.length, document);
 	}
 	const candidates = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id);
-	assert.equal(candidates[0]!.project, null);
-	assert.ok(candidates[0]!.diagnostic);
-	assert.deepEqual(candidates[1]!.project, original);
-	assert.ok(candidates[1]!.diagnostic?.includes('checksum'));
+	assert.equal(candidates[0].project, null);
+	assert.ok(candidates[0].diagnostic);
+	assert.deepEqual(candidates[1].project, original);
+	assert.ok(candidates[1].diagnostic?.includes('checksum'));
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), [
 		{ id: original.id, title: 'Damaged project', revision: 1 },
 	]);
@@ -101,7 +101,7 @@ test('desktop recovery lists only the latest document of each project and inspec
 	} finally { observer.mock.restore(); }
 	const currentDocument = [...documents].find(([, { id, revision }]) => id === ids[0] && revision === 3)?.[0];
 	assert.ok(currentDocument);
-	const inspected = readSoundscaperDesktopProjectRecoveryCandidates(database, ids[0]!, {
+	const inspected = readSoundscaperDesktopProjectRecoveryCandidates(database, ids[0], {
 		projectRevision: 3, sha256: fixtureSha256(currentDocument),
 	});
 	assert.deepEqual(inspected.map(({ revision, kind, diagnostic }) => [revision, kind, diagnostic]), [
@@ -464,11 +464,11 @@ test('desktop Recovery reuses titles only for exact latest saved documents', asy
 
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 	const write = database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = ?');
-	const first = saved[0]!;
+	const first = saved[0];
 	const changed = first.document.replace('Saved title 0', 'Fixed title 0');
 	assert.notEqual(changed, first.document);
 	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(first.document));
-	const firstSummary = expected[0]!;
+	const firstSummary = expected[0];
 	write.run(changed, firstSummary.id, firstSummary.revision);
 	assert.deepEqual(list(), [{ ...firstSummary, title: 'Fixed title 0' }, ...expected.slice(1)]);
 	const broken = `[${changed.slice(1)}`;

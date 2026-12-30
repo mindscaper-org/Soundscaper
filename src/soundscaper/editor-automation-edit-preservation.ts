@@ -67,7 +67,7 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 			// A silent target expresses the same suffix move as an insertion or deletion
 			// at the selection end. The processed material owns the programme interval.
 			byTrackId.set(trackId, replacementEdit && child.type !== 'range/replace' && edits.length === 1
-				&& isSilentReplacementSuffix(edits[0]!, replacementEdit) ? [replacementEdit] : edits);
+				&& isSilentReplacementSuffix(edits[0], replacementEdit) ? [replacementEdit] : edits);
 		}
 	}
 	if (!coversEveryMediaTrack(previous, [...byTrackId.keys()])) return commanded;
@@ -369,7 +369,7 @@ function commonEditSeries(
 	for (const candidate of series) {
 		if (candidate.length !== first.length) return null;
 		for (const [index, edit] of candidate.entries()) {
-			const expected = first[index]!;
+			const expected = first[index];
 			if (edit.startFrame !== expected.startFrame || edit.endFrame !== expected.endFrame
 				|| edit.insertedDurationFrames !== expected.insertedDurationFrames) return null;
 		}

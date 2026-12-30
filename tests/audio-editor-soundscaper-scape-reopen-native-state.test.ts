@@ -41,7 +41,7 @@ void test('Scape Open indexes native bodies once per archive admission phase', a
 		binarySha256: '99'.repeat(32), enabled: true, bypassed: false, continuity: 'live', latencySamples: 0 }));
 	const project = createSoundscaperProject({ id: 'archive-native-inventory', sources: [source], clips: [clip],
 		tracks: [createAudioTrack({ id: 'performance-track', clipIds: [clip.id] })],
-		nativePluginStates: [...states, { ...states[0]!, instanceId: 'aliased-state' }] });
+		nativePluginStates: [...states, { ...states[0], instanceId: 'aliased-state' }] });
 	const snapshotted = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'snapshot', name: 'Before editing',
 		createdAt: '2026-11-17T10:00:00Z' });
 	const descriptor = Object.getOwnPropertyDescriptor;

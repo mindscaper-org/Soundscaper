@@ -9,7 +9,7 @@ export function exactRecordById(values: readonly unknown[], id: string, name: st
 		stableId(ownData(value, 'id', `${name}[${index}]`), `${name}[${index}]`) === id
 	));
 	if (matches.length !== 1) throw new ReferenceError(`${name} ${id} must exist exactly once.`);
-	return matches[0]!;
+	return matches[0];
 }
 
 export function dataArray(value: unknown, name: string): readonly DataRecord[] {

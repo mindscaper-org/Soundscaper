@@ -105,7 +105,7 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	transform = alterRow({ updatedAt: '2024-02-31T12:00:00.000Z' });
 	await assert.rejects(renderer.listProjects(), /Timestamp is invalid/u);
 	const forged = Object.freeze({ metadataRevision: 1,
-		projects: Object.freeze([Object.freeze({ ...first[0]!, updatedAt: '2024-02-31T12:00:00.000Z' })]) });
+		projects: Object.freeze([Object.freeze({ ...first[0], updatedAt: '2024-02-31T12:00:00.000Z' })]) });
 	assert.throws(() => validateSoundscaperDesktopCatalogSnapshot(forged, forged), /Timestamp is invalid/u);
 	transform = alterRow({ id: first[1]?.id });
 	await assert.rejects(renderer.listProjects(), /duplicate project identities/u);

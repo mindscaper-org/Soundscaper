@@ -119,7 +119,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 			characteristics: { ...reported, startTimecode: { ...reported.startTimecode, frames: 4 },
 				...(damage === 'reported-codec' && { videoCodec: 'vp8' }) } };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }
-			: { ...project, sources: [broken, project.sources[1]!] };
+			: { ...project, sources: [broken, project.sources[1]] };
 		await store.saveProject(project);
 		assert.throws(() => validateSoundscaperProject(damaged));
 		store.memory.projects.set(project.id, damaged);
@@ -159,7 +159,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		}
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
-		assert.ok(visuals.getClipVisualData(clips[1]!.id)?.available);
+		assert.ok(visuals.getClipVisualData(clips[1].id)?.available);
 		const sourceReports = result.changes.filter(({ path }) => /(?:\.characteristics\.startTimecode|\.thumbnailStorageKey)$/u.test(path));
 		if (damage === 'timing-body' || damage === 'source-geometry' || damage === 'reported-codec') {
 			assert.deepEqual(reopened.clips, [clips[1]]);
@@ -168,7 +168,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 			assert.deepEqual(sourceReports, []);
 			return;
 		}
-		assert.ok(visuals.getClipVisualData(clips[0]!.id)?.available);
+		assert.ok(visuals.getClipVisualData(clips[0].id)?.available);
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.sources, damage === 'unrelated-metadata' ? project.sources : [{ ...adoptedMain,
 			characteristics: { ...reported, startTimecode: null },
@@ -217,7 +217,7 @@ for (const [externalMedia, damagedPreview] of [[false, false], [true, false], [f
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: { characteristics: { startTimecode: { frames: number } };
 				posterStorageKey?: unknown; thumbnailStorageKey?: unknown }[] };
-			const saved = raw.sources[0]!;
+			const saved = raw.sources[0];
 			saved.characteristics.startTimecode.frames = 4;
 			if (damagedPreview) {
 				delete saved.posterStorageKey;

@@ -58,7 +58,7 @@ void test('archive Recover Copy admits stable Project Bin runs around a malforme
 	assert.ok(archive.blob);
 	const input = await rewriteScapeProjectDocument(archive.blob, (document: unknown) => {
 		const { clips } = (document as { projectBin: { clips: Record<string, unknown>[] } }).projectBin;
-		clips[damagedSlot]!.sourceStartFrame = source.frameCount;
+		clips[damagedSlot].sourceStartFrame = source.frameCount;
 	});
 	const clone = globalThis.structuredClone;
 	let partial = 0;

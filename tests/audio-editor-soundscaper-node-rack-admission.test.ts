@@ -18,7 +18,7 @@ void test('reopened Play checks mixer-node detector racks directly on the mixer 
 		mute: false, solo: false, collapsed: false, effectsActive: true, channelCount: 2,
 		effects: index === 0 ? [createEffect('gate', { id: 'group-gate' })] : [],
 	}));
-	const programmeGroup = groups[0]!;
+	const programmeGroup = groups[0];
 	const outputs: MixerEdgeV21[] = groups.map(({ id }) => ({ id: `${id}-out`, kind: 'assignment',
 		source: { kind: 'mixer-node', id }, destination: { kind: 'master' }, position: 'post-fader',
 		level: 1, enabled: true, channelMap: [0, 1],

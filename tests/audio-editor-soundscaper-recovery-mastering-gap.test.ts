@@ -61,7 +61,7 @@ for (const damage of ['unrelated-metadata', 'negative-gap', 'duplicate-entry', '
 		assert.deepEqual(reopened.sources, [source]);
 		assert.deepEqual(reopened.clips, [clip]);
 		const storedSamples: number[] = [];
-		for await (const chunk of store.readSourceChunks(source.storageKey)) storedSamples.push(...chunk.channels[0]!);
+		for await (const chunk of store.readSourceChunks(source.storageKey)) storedSamples.push(...chunk.channels[0]);
 		assert.deepEqual(storedSamples, [...pcm]);
 		const alternateRequest = { ...request, masteringSequenceId: alternate.id };
 		assert.deepEqual(resolveMasteringSequenceExport(reopened, alternateRequest), resolveMasteringSequenceExport(project, alternateRequest));

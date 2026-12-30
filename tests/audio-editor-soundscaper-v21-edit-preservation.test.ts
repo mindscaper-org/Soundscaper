@@ -195,7 +195,7 @@ for (const mode of ['insert-track', 'insert-all'] as const) test(`${mode} paste 
 	const source = createAudioSource({ id: 'voice-source', frameCount: 100, channelCount: 1 });
 	const project = createSoundscaperProject({ ...original, sources: [source],
 		clips: [createAudioClip({ id: 'voice-clip', sourceId: source.id, timelineStartFrame: 60, durationFrames: 20 })],
-		tracks: [createAudioTrack({ id: 'voice', clipIds: ['voice-clip'] }), original.tracks[1]!],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: ['voice-clip'] }), original.tracks[1]],
 	});
 	const paste = preparePasteCommand({ schemaVersion: 2, sampleRate: 48_000, durationFrames: 20,
 		tracks: ['voice', 'music'].map(sourceTrackId => ({ sourceTrackId, sourceTrackName: sourceTrackId,

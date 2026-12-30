@@ -471,7 +471,7 @@ function applyAssistanceCommand(
 	const assistanceAssets = applyAssistanceAssetUpsertCommandV1(project.assistanceAssets, command);
 	if (command.commands.length > 0) {
 		const childCommand: AudioEditorCommand = command.commands.length === 1
-			? command.commands[0]!
+			? command.commands[0]
 			: { type: 'batch', commands: command.commands };
 		const applied = applyInheritedCommand(project, childCommand, options);
 		if (applied !== project) {

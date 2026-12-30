@@ -153,7 +153,7 @@ for (const mappedTrackCount of [1, 2, 3]) void test(`reopened playback and deliv
 	}
 	const render = await fixture.render(FRAMES * 2);
 	assert.deepEqual(render.map(channel => channel[FRAMES / 2]), [0.375, 0.125]);
-	assert.ok(Math.abs(render[1]![FRAMES + 1]!) > 0.05, 'the independent mono guide reaches Main');
+	assert.ok(Math.abs(render[1][FRAMES + 1]) > 0.05, 'the independent mono guide reaches Main');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'the signed-zero guide retains PCM');
 	const reopened = clipboardProject(controller.project);
 	if (mappedTrackCount > 1) {
@@ -267,5 +267,5 @@ async function renderVoice(project: SoundscaperProject, values: readonly number[
 	(source as unknown as AudioBufferSourceNode).connect(input);
 	source.start();
 	const rendered = await context.startRendering();
-	return createFixtureArray(project.masterChannels, (index) => rendered.getChannelData(index)[FRAMES - 1]!);
+	return createFixtureArray(project.masterChannels, (index) => rendered.getChannelData(index)[FRAMES - 1]);
 }

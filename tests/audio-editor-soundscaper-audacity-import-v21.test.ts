@@ -49,10 +49,10 @@ test('Audacity interchange promotes exact V17 output into the baseline without w
 	assert.equal(imported.updatedAt, decoded.updatedAt)
 	assert.deepEqual(imported.opaqueExtensions, decoded.opaqueExtensions)
 	assert.deepEqual(imported.tracks[0]?.opaqueExtensions, decoded.tracks[0]?.opaqueExtensions)
-	assert.equal(Object.hasOwn(imported.tracks[0]!, 'envelope'), false)
+	assert.equal(Object.hasOwn(imported.tracks[0], 'envelope'), false)
 	assert.equal(imported.automationLanes.length, 1)
-	assert.deepEqual(imported.automationLanes[0]!.address, { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' })
-	assert.deepEqual(imported.automationLanes[0]!.points.map(({ position, value }) => [position, value]), [[0, 0.75]])
+	assert.deepEqual(imported.automationLanes[0].address, { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' })
+	assert.deepEqual(imported.automationLanes[0].points.map(({ position, value }) => [position, value]), [[0, 0.75]])
 	assert.deepEqual(imported.mixer.edges.map(({ id }) => id), [
 		'assignment:track:voice:master',
 		'assignment:master:output:main',
@@ -61,7 +61,7 @@ test('Audacity interchange promotes exact V17 output into the baseline without w
 	const admission = await verifyProjectFallbackIntegrity(imported, {})
 	assert.doesNotThrow(() => admission.assertCurrent(imported))
 	const changedOpaqueState = structuredClone(imported)
-	let opaque = (changedOpaqueState.tracks[0]!.opaqueExtensions as Record<string, unknown>)
+	let opaque = (changedOpaqueState.tracks[0].opaqueExtensions as Record<string, unknown>)
 		.audacity as Record<string, unknown>
 	for (let index = 0; index < 24; index += 1) opaque = opaque.child as Record<string, unknown>
 	opaque.nativeTrackId = 43

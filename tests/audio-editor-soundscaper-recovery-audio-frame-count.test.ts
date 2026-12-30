@@ -62,19 +62,19 @@ for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-par
 		if (damage === 'bad-header' || damage === 'bad-body-digest') assert.ok(damagedPacket);
 		if (damagedPacket) {
 			if (damage === 'bad-header') dataViewOf(damagedPacket).setUint32(0, 7, true);
-			else damagedPacket[4] = damagedPacket[4]! ^ 1;
+			else damagedPacket[4] = damagedPacket[4] ^ 1;
 		}
 		const contradictedDigest = damage === 'bad-header' && damagedPacket ? digestBytes(damagedPacket) : null;
 		let input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: Record<string, unknown>[]; clips: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const target = raw.sources[0]!;
+			const target = raw.sources[0];
 			if (damage === 'explicit-wrong-count') target.frameCount = frameCount - 1;
 			else delete target.frameCount;
 			if (damage === 'missing-digest') delete target.contentSha256;
 			if (damage === 'conflicting-channels') target.channelCount = 1;
 			if (damage === 'duplicate-source') raw.sources.push({ ...target, name: 'Conflicting dialogue owner' });
-			if (damage === 'invalid-clip-extent') raw.clips[0]!.sourceStartFrame = 1;
+			if (damage === 'invalid-clip-extent') raw.clips[0].sourceStartFrame = 1;
 			if (contradictedDigest) target.contentSha256 = contradictedDigest;
 		});
 		if (damagedPacket) {

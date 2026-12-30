@@ -73,7 +73,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		const missingKind = damage.includes('kind-and-anchor') || damage === 'competing-untyped-coordinates';
 		const damaged = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const raw = document as { timelineAnnotations: Record<string, unknown>[] };
-			const annotation = raw.timelineAnnotations[candidate]!;
+			const annotation = raw.timelineAnnotations[candidate];
 			if (damage === 'explicit-invalid-anchor') annotation.anchor = null;
 			else delete annotation.anchor;
 			if (missingKind) delete annotation.kind;

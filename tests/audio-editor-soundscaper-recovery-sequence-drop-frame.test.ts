@@ -71,7 +71,7 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 			const raw = document as { sequences: Record<string, unknown>[]; metadata: Record<string, unknown>; sources: Record<string, unknown>[] };
 			if (damagedMetadata) raw.metadata.year = 2026;
 			if (damage !== 'unrelated-metadata' && damage !== 'valid-drop-clock') {
-				const alternate = raw.sequences[1]!;
+				const alternate = raw.sequences[1];
 				if (damage === 'duplicate-sequence-id' || damage === 'missing-sequence-name-duplicate') {
 					raw.sequences.push({ ...alternate, name: 'Another eligible sequence' });
 				}
@@ -81,11 +81,11 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 				if (damage === 'invalid-rate' || damage === 'missing-sequence-name-invalid-rate') alternate.rate = { num: 4, den: 0 };
 				if (damage === 'invalid-timecode') alternate.startTimecode = { ...originalClock.startTimecode, frames: 4 };
 				if (damage === 'missing-sequence-name-conflicting-owner') {
-					const opening = raw.sequences[0]!;
+					const opening = raw.sequences[0];
 					assert.ok(Array.isArray(opening.trackIds));
-					opening.trackIds.push(entries[1]!.videoTrack.id);
+					opening.trackIds.push(entries[1].videoTrack.id);
 				}
-				if (damage === 'missing-sequence-name-unverified-picture') raw.sources[2]!.contentSha256 = 'f'.repeat(64);
+				if (damage === 'missing-sequence-name-unverified-picture') raw.sources[2].contentSha256 = 'f'.repeat(64);
 			}
 		});
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true });
@@ -98,13 +98,13 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 			const available: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(source => source.id === audio.id);
 			assert.ok(available?.kind === 'audio');
 			const stored: number[] = [];
-			for await (const chunk of recipient.readSourceChunks(available.storageKey)) stored.push(...chunk.channels[0]!);
+			for await (const chunk of recipient.readSourceChunks(available.storageKey)) stored.push(...chunk.channels[0]);
 			assert.deepEqual(stored, [...pcm]);
 		}
-		const independent = entries[0]!.video;
+		const independent = entries[0].video;
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(independent.storageKey)).arrayBuffer()), bytes);
 		assert.equal(reopened.primarySequenceId, primaryId);
-		assert.deepEqual(reopened.clips.find(({ id }) => id === entries[0]!.picture.id), project.clips[0]);
+		assert.deepEqual(reopened.clips.find(({ id }) => id === entries[0].picture.id), project.clips[0]);
 		if (damage === 'drop-capable-clock' || damage === 'invalid-rate' || damage === 'invalid-timecode' || damage === 'explicit-invalid-sequence-name'
 			|| damage === 'missing-sequence-name-invalid-rate' || damage === 'missing-sequence-name-conflicting-owner'
 			|| damage === 'missing-sequence-name-unverified-picture') {
@@ -116,7 +116,7 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 		assert.deepEqual(inventory(reopened), ['opening-camera', 'alternate-camera']);
 		const restoredName = damage.startsWith('missing-sequence-name') && damage !== 'missing-sequence-name-duplicate';
 		const alternateName = damage === 'duplicate-sequence-id' || damage === 'missing-sequence-name-duplicate' ? 'Another eligible sequence'
-			: restoredName ? alternateId : project.sequences[1]!.name;
+			: restoredName ? alternateId : project.sequences[1].name;
 		assert.deepEqual(reopened.sequences, [project.sequences[0], { ...project.sequences[1], name: alternateName }]);
 		assert.deepEqual(reopened.clips, project.clips);
 		if (restoredName && damagedMetadata) {
@@ -125,7 +125,7 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 			assert.deepEqual(reopened.mixer, project.mixer);
 		}
 		assert.equal(sequenceTimecodeLabelAtSample(resolveSequenceTimingView(reopened, alternateId), 12_000, 48_000), originalLabel);
-		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(entries[1]!.video.storageKey)).arrayBuffer()), bytes);
+		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(entries[1].video.storageKey)).arrayBuffer()), bytes);
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), restoredName ? [['sequences[1].name', 'data-reset']]
 			: damage === 'fixed-rate-drop-frame' ? [['sequences[1].dropFrame', 'data-reset']] : []);
 	});

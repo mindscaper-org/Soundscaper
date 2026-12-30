@@ -27,7 +27,7 @@ void test('recovery finds each legacy WAV receipt without rereading the whole sc
 		model: { modelId: 'kokoro-82m-v1.0', modelVersion: '1.0.0', artifactSha256s: ['a'.repeat(64)] },
 		recipe: { id: 'kokoro-text-to-speech', version: 1 },
 	}).reference);
-	const firstReference = references[0]!;
+	const firstReference = references[0];
 	references.unshift({ ...firstReference, id: 'different-artifact', sourceSha256: 'f'.repeat(64) });
 	let indexedReads = 0;
 	const assistanceAssets = new Proxy(references, { get(target, key, receiver) {

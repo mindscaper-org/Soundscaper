@@ -40,7 +40,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 	const pcm = createFixtureBytes(36, (index) => index);
 	const frozen = frozenProject(sha256(pcm));
 	const plain = createSoundscaperProject({ id: 'plain-interview', title: 'Untouched dialogue' });
-	const body = createSoundscaperDesktopProjectLibraryTransferBodies(frozen, sha256(JSON.stringify(frozen)))[0]!;
+	const body = createSoundscaperDesktopProjectLibraryTransferBodies(frozen, sha256(JSON.stringify(frozen)))[0];
 	const publicationId = 'c'.repeat(48);
 	await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project: frozen, bodies: [body] });
 	await session.writePublicationChunk({ publicationId, bodyIndex: 0, offset: 0, bytes: pcm });
@@ -62,7 +62,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 		return { id, relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(id),
 			category: 'audio-freeze' as const, byteLength: 4, sha256: '0'.repeat(64) };
 	});
-	const storedBody = metadata.media[0]!;
+	const storedBody = metadata.media[0];
 	media.push(storedBody);
 	const expanded = { ...metadata, media };
 	const json = JSON.stringify(expanded);
@@ -70,7 +70,7 @@ test('native Opens index the exact Freeze inventory once across warm requests', 
 	write.run(json, sha256(json));
 	try {
 		assert.equal((await session.listProjects()).metadataRevision, savedPlain.metadataRevision);
-		const inventoryVisits = await countInventoryVisits(mediaCount, media[0]!.id, async getVisited => {
+		const inventoryVisits = await countInventoryVisits(mediaCount, media[0].id, async getVisited => {
 			const repeats = 24;
 			for (let index = 0; index < repeats; index++) {
 				assert.deepEqual(await session.readProjectBundle(plain.id), savedPlain);

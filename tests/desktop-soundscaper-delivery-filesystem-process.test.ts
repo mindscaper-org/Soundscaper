@@ -369,7 +369,7 @@ class FakeHelper {
 
 	#request(frame: Buffer): void {
 		assert.equal(frame.subarray(0, 4).toString(), 'SDF1');
-		const opcode = frame[5]!;
+		const opcode = frame[5];
 		const requestId = frame.readUInt32BE(8);
 		const length = frame.readUInt32BE(12);
 		const payload = frame.subarray(16, 16 + length);

@@ -175,7 +175,7 @@ for (const multiplePictures of [false, true]) void test(`keyed selection export 
 		for await (const packet of new EncodedPacketSink(track).packets()) timestamps.push(packet.timestamp);
 		assert.deepEqual(timestamps, [0, 0.25, 0.5, 0.75]);
 	} finally { input.dispose(); }
-	assertPcmChannelsEqual(await readCustodyPcm(store, guides[0]!.source), [pcm], 'untouched guide PCM with signed zero');
+	assertPcmChannelsEqual(await readCustodyPcm(store, guides[0].source), [pcm], 'untouched guide PCM with signed zero');
 	const request = { format: 'webm', range: EXPORT_RANGE, includeAudio: false } as const;
 	const explicitSize = createSoundscaperVideoKeyframeExportPlan(runtime, project, {
 		...request, canvas: { size: { width: 640, height: 360 }, fit: 'cover' },

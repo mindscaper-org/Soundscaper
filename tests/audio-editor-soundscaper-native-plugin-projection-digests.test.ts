@@ -114,14 +114,14 @@ test('native playback and export reuse admitted instance identities while checki
 	}
 	const restoreAudioWorkletNode = captureTestProperty(globalThis, 'AudioWorkletNode');
 	Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: WorkletFixture });
-	const instanceId = instanceIds[0]!;
+	const instanceId = instanceIds[0];
 	try {
 		exactAvailability(false);
 		registerNativePluginRuntimeIdentity(instanceId, 'clap');
 		assert.equal(acceptNativePluginPortOffer({
 			instanceId, purpose: 'plugin-rpc', transport: 'message-port', portContractVersion: 1, generation: 1,
 		}, [{ postMessage() {}, close() {} }]), true);
-		createNativePluginEffectNode({ sampleRate: 48_000 }, effects[0]!);
+		createNativePluginEffectNode({ sampleRate: 48_000 }, effects[0]);
 		await waitForNativePluginRuntime(instanceId);
 		exactAvailability(true);
 		releaseNativePluginRuntime(instanceId);

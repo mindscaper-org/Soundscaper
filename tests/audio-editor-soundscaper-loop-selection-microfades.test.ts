@@ -50,8 +50,8 @@ for (const { scenario, offset, end, reversed, enabled, originalFadeOut = ORIGINA
 		const opening = clipboardProject(controller.project);
 		const frames = GUIDE_START + GUIDE_FRAMES;
 		const before = await fixture.render(frames);
-		assert.ok(before[0]![startFrame]! > 0.1);
-		if (end < DURATION) assert.ok(before[0]![endFrame - 1]! > 0.1);
+		assert.ok(before[0][startFrame] > 0.1);
+		if (end < DURATION) assert.ok(before[0][endFrame - 1] > 0.1);
 
 		await controller.actions.edit.trimOutsideSelection();
 		const result = clipboardProject(controller.project);
@@ -66,7 +66,7 @@ for (const { scenario, offset, end, reversed, enabled, originalFadeOut = ORIGINA
 		assert.deepEqual(readClipLoop(retained), repeats ? { periodFrames: PERIOD, offsetFrames: phase } : null);
 		assert.equal(retained.reversed, reversed);
 		const after = await fixture.render(frames);
-		assert.equal(after[0]![startFrame - 1], 0);
+		assert.equal(after[0][startFrame - 1], 0);
 		const automaticFade = enabled ? Math.min(96, Math.floor(duration / 2)) : 0;
 		const fadeIn = offset > 0 ? automaticFade : 0;
 		const fadeOut = end < DURATION ? automaticFade : originalFadeOut;
@@ -76,10 +76,10 @@ for (const { scenario, offset, end, reversed, enabled, originalFadeOut = ORIGINA
 			before.map(channel => channel.subarray(GUIDE_START)), 'independent guide rendering');
 		assertPcmChannelsEqual(await readCustodyPcm(store, source), [loopPcm], 'original loop source PCM');
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'signed-zero guide source PCM');
-		if (fadeIn > 0) assert.ok(Math.abs(after[0]![startFrame]!) < 0.004, `the new start tapers, got ${after[0]![startFrame]}`);
-		else assert.equal(after[0]![startFrame], before[0]![startFrame]);
-		if (enabled && end < DURATION) assert.ok(Math.abs(after[0]![endFrame - 1]!) < 0.004,
-			`the new ending tapers, got ${after[0]![endFrame - 1]}`);
+		if (fadeIn > 0) assert.ok(Math.abs(after[0][startFrame]) < 0.004, `the new start tapers, got ${after[0][startFrame]}`);
+		else assert.equal(after[0][startFrame], before[0][startFrame]);
+		if (enabled && end < DURATION) assert.ok(Math.abs(after[0][endFrame - 1]) < 0.004,
+			`the new ending tapers, got ${after[0][endFrame - 1]}`);
 		if (end === DURATION && originalFadeOut > 0) assertPcmChannelsEqual(after.map(channel => channel.subarray(endFrame - originalFadeOut, endFrame)),
 			before.map(channel => channel.subarray(endFrame - originalFadeOut, endFrame)), 'exact authored fade at unchanged end');
 		assert.deepEqual([retained.fadeInFrames, retained.fadeOutFrames], [fadeIn, fadeOut]);

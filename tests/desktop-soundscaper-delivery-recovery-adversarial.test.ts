@@ -156,16 +156,16 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	database.exec('UPDATE delivery_writer_lease SET active = 0, expires_at_ms = 0 WHERE singleton = 1');
 	database.close();
 	await writeFile(join(root, 'foreign-target.wav'), Uint8Array.of(8, 8, 8, 8));
-	await symlink(join(root, 'foreign-target.wav'), join(outputRoot, prepared[0]!.finalName));
-	await mkdir(join(outputRoot, prepared[1]!.finalName));
-	const foreignStagePath = join(privateRoot, `${prepared[2]!.recoveryToken}.stage`);
+	await symlink(join(root, 'foreign-target.wav'), join(outputRoot, prepared[0].finalName));
+	await mkdir(join(outputRoot, prepared[1].finalName));
+	const foreignStagePath = join(privateRoot, `${prepared[2].recoveryToken}.stage`);
 	const identityBeforeTamper = await stat(foreignStagePath, { bigint: true });
 	await writeFile(foreignStagePath, Uint8Array.of(9, 9, 9, 9));
 	const identityAfterTamper = await stat(foreignStagePath, { bigint: true });
 	assert.equal(identityAfterTamper.ino, identityBeforeTamper.ino,
 		'the adversary changes sealed bytes in place without changing inode identity');
-	const linked = prepared[4]!;
-	const foreign = prepared[5]!;
+	const linked = prepared[4];
+	const foreign = prepared[5];
 	const authenticStagePath = join(privateRoot, `${linked.recoveryToken}.stage`);
 	const authenticFinalPath = join(outputRoot, linked.finalName);
 	const foreignFinalPath = join(outputRoot, foreign.finalName);
@@ -187,11 +187,11 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	assert.ok(finalInspections >= prepared.length,
 		'crash recovery inspects every final through the authenticated filesystem authority');
 	const entries = new Map(recovered.list().entries.map((entry) => [entry.jobId, entry]));
-	assert.equal(entries.get(prepared[0]!.jobId)?.lastFailureCode, 'publication-conflict');
-	assert.equal(entries.get(prepared[1]!.jobId)?.lastFailureCode, 'publication-conflict');
-	assert.equal(entries.get(prepared[2]!.jobId)?.lastFailureCode, 'staging-ownership-lost');
-	assert.equal(entries.get(prepared[3]!.jobId)?.state, 'waiting-for-project');
-	assert.equal(entries.get(prepared[3]!.jobId)?.lastFailureCode, null);
+	assert.equal(entries.get(prepared[0].jobId)?.lastFailureCode, 'publication-conflict');
+	assert.equal(entries.get(prepared[1].jobId)?.lastFailureCode, 'publication-conflict');
+	assert.equal(entries.get(prepared[2].jobId)?.lastFailureCode, 'staging-ownership-lost');
+	assert.equal(entries.get(prepared[3].jobId)?.state, 'waiting-for-project');
+	assert.equal(entries.get(prepared[3].jobId)?.lastFailureCode, null);
 	assert.equal(entries.get(linked.jobId)?.state, 'completed');
 	assert.deepEqual(entries.get(linked.jobId)?.result, results.get(linked.finalName));
 	assert.deepEqual(entries.get(linked.jobId)?.report, results.get(linked.finalName)?.report);
@@ -207,8 +207,8 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	assert.deepEqual(new Uint8Array(await readFile(authenticFinalPath)), audio);
 	assert.deepEqual(new Uint8Array(await readFile(foreignFinalPath)), audio);
 	await assert.rejects(stat(authenticStagePath), { code: 'ENOENT' });
-	assert.equal((await lstat(join(outputRoot, prepared[0]!.finalName))).isSymbolicLink(), true);
-	assert.equal((await lstat(join(outputRoot, prepared[1]!.finalName))).isDirectory(), true);
+	assert.equal((await lstat(join(outputRoot, prepared[0].finalName))).isSymbolicLink(), true);
+	assert.equal((await lstat(join(outputRoot, prepared[1].finalName))).isDirectory(), true);
 	assert.deepEqual([...await readFile(foreignStagePath)], [9, 9, 9, 9]);
 	await recovered.close();
 	assert.deepEqual(observed, {

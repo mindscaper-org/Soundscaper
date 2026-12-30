@@ -90,7 +90,7 @@ for (const state of ['edited', 'deleted'] as const) {
 		await assert.rejects(recovery.recover(inspection, 0), /saved recovered copy.*changed/iu);
 		assert.deepEqual(opened, []);
 		assert.equal(copyIds.length, 1);
-		assert.deepEqual(await store.loadProject(copyIds[0]!), savedAfterChange);
+		assert.deepEqual(await store.loadProject(copyIds[0]), savedAfterChange);
 		assert.deepEqual(await store.loadProject(original.id), original);
 	});
 }

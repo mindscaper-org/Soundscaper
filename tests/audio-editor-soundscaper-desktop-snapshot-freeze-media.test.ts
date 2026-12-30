@@ -55,11 +55,11 @@ for (const withLiveIdentity of [false, true]) test(`desktop freeze transfer reso
 	assert.equal(upload.byteLength, packet.byteLength);
 	for (const stream of [streamSoundscaperDesktopFreezeBody.bind(undefined, project), upload.stream]) {
 		const uploaded: Uint8Array[] = [];
-		await stream(bodies[0]!, readPort, (_offset, bytes) => { uploaded.push(bytes.slice()); });
+		await stream(bodies[0], readPort, (_offset, bytes) => { uploaded.push(bytes.slice()); });
 		assert.deepEqual(Buffer.concat(uploaded), Buffer.from(packet));
 	}
 	const cancelled = new DOMException('Upload cancelled', 'AbortError');
-	await assert.rejects(upload.stream(bodies[0]!, readPort, () => assert.fail('Cancelled upload cannot deliver bytes.'),
+	await assert.rejects(upload.stream(bodies[0], readPort, () => assert.fail('Cancelled upload cannot deliver bytes.'),
 		AbortSignal.abort(cancelled)), error => error === cancelled);
 
 	const acquired = await acquireSoundscaperDesktopFreezeBodies(snapshot, { readBodyChunk: async () => packet }, {

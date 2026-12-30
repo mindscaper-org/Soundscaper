@@ -48,7 +48,7 @@ test('a live successor settles the same writer’s committed publication without
 		const firstPath = join(paths.projectsRoot, first.project.metadataFile), firstBytes = await readFile(firstPath);
 		const stages = await readdir(stageRoot);
 		assert.equal(stages.length, 1);
-		assert.deepEqual(await readFile(join(stageRoot, stages[0]!)), firstBytes);
+		assert.deepEqual(await readFile(join(stageRoot, stages[0])), firstBytes);
 
 		const next = { publicationId: '2'.repeat(48), expectedMetadataRevision: 1,
 			expectedProject: { projectRevision: first.project.projectRevision, projectSha256: first.project.sha256 },

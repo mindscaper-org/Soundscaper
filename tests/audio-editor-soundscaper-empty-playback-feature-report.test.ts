@@ -45,9 +45,9 @@ void test('reopened dry playback and delivery reuse the empty compatibility repo
 	assert.ok(Object.isFrozen(reports[0]?.items) && Object.isFrozen(reports[0]?.counts));
 	assert.throws(() => playback.projectForPlayback({ ...current, title: 42 }), /title/u);
 	const output = await render(frameCount);
-	const leftOutput = pcm[0]!.slice();
+	const leftOutput = pcm[0].slice();
 	leftOutput[0] = 0;
-	assertPcmChannelsEqual(output, [leftOutput, pcm[1]!], 'exact dry stereo output');
+	assertPcmChannelsEqual(output, [leftOutput, pcm[1]], 'exact dry stereo output');
 	assertPcmChannelsEqual(await readCustodyPcm(store, voice), pcm, 'exact signed-zero source');
 	context.diagnostic(`${policyIdInsertions} capability IDs rebuilt across three dry projections`);
 	assert.equal(policyIdInsertions, 0);

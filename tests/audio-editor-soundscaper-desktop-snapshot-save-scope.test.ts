@@ -43,8 +43,8 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 	const bytes = new Uint8Array(12);
 	const packet = new DataView(bytes.buffer);
 	packet.setUint32(0, pcm.length, true);
-	packet.setFloat32(4, pcm[0]!, true);
-	packet.setFloat32(8, pcm[1]!, true);
+	packet.setFloat32(4, pcm[0], true);
+	packet.setFloat32(8, pcm[1], true);
 	const sha256 = fixtureSha256(bytes);
 	const input = createAudioSource({ id: 'snapshot-input', frameCount: 2, sampleRate: 48_000, channelCount: 1, chunkFrames: 2 });
 	const frozen = createAudioSource({ ...input, id: 'frozen-cue', storageKey: 'rendered:frozen-cue', contentSha256: sha256 });
@@ -101,7 +101,7 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 	assert.equal(projections, 2);
 
 	const damaged = { ...project, metadata: { ...project.metadata, sessionSnapshots: [
-		{ ...alternatives[0]!, sourceIds: ['missing-source'] }, ...alternatives.slice(1),
+		{ ...alternatives[0], sourceIds: ['missing-source'] }, ...alternatives.slice(1),
 	] } };
 	await assert.rejects(adapter.createScapeProjectIfAbsent(damaged), /snapshot references missing/u);
 });

@@ -64,9 +64,9 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
 				const index = damage === 'invalid-first-meter' ? 0 : damage === 'invalid-interior-meter' ? 2 : 3;
-				const event = raw.signatureMap.events[index]!;
+				const event = raw.signatureMap.events[index];
 				if (damage !== 'invalid-final-numerator') event.denominator = 3;
-				if (damage === 'invalid-tail-meters') raw.signatureMap.events[2]!.denominator = 3;
+				if (damage === 'invalid-tail-meters') raw.signatureMap.events[2].denominator = 3;
 				if (damage === 'invalid-tail-numerator' || damage === 'invalid-final-numerator') event.numerator = 0;
 				if (damage === 'duplicate-id') event.id = 'verse';
 				if (damage === 'duplicate-bar') event.bar = 4;
@@ -80,9 +80,9 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 		assert.deepEqual(reopened.tempoMap, project.tempoMap);
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.selection, project.selection);
-		assert.equal(resolveRuntimeClipProjection(reopened, reopened.clips[0]!).timelineStartFrame, 144_000);
+		assert.equal(resolveRuntimeClipProjection(reopened, reopened.clips[0]).timelineStartFrame, 144_000);
 		const samples: number[] = [];
-		for await (const chunk of recipient.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]!);
+		for await (const chunk of recipient.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]);
 		assert.deepEqual(samples, [...pcm]);
 		const actual = snapAudioEditorFrameWithProject(reopened.selection.startFrame, reopened);
 		const slots = damage === 'invalid-final-meter' || damage === 'invalid-final-numerator' ? [3] : damage === 'invalid-tail-meters' ? [2, 3] : [];
@@ -99,7 +99,7 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 		}
 		assert.equal(actual, 348_000, `the established Bar surface changed after ${damage}`);
 		assert.deepEqual(orderRepairs.map(({ reasonCode }) => reasonCode), reordered ? ['data-reset'] : []);
-		if (reordered) assert.match(orderRepairs[0]!.reason, /saved bar positions/u);
+		if (reordered) assert.match(orderRepairs[0].reason, /saved bar positions/u);
 		assert.deepEqual(reopened.signatureMap.events, orig.slice(0, orig.length - slots.length));
 		assert.deepEqual(midiProjectTiming(reopened).signatures, originalSignatures.slice(0, originalSignatures.length - slots.length));
 		assert.equal(stepAudioEditorSnappedFrame(588_000, 'right', reopened.snap, reopened),

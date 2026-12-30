@@ -50,12 +50,12 @@ void test('removing a reopened Auxiliary-only group does not replace its authore
 	const opening = clipboardProject(controller.project);
 	assert.deepEqual(opening.mixer.edges.find(edge => edge.id === reusedId), voiceToGroup);
 	const originalMain = await fixture.render(FRAMES * 2);
-	assert.equal(originalMain[0]![FRAMES / 2], 0, 'dialogue is isolated from Main');
-	assert.ok(Math.abs(originalMain[0]![FRAMES + 1]!) > 0.01, 'guide reaches Main through Master');
+	assert.equal(originalMain[0][FRAMES / 2], 0, 'dialogue is isolated from Main');
+	assert.ok(Math.abs(originalMain[0][FRAMES + 1]) > 0.01, 'guide reaches Main through Master');
 
 	await controller.actions.mixer.removeBus('group', group.id);
 	const editedMain = await fixture.render(FRAMES * 2);
-	assert.equal(editedMain[0]![FRAMES / 2], 0, 'Group removal must not leak dialogue to Main');
+	assert.equal(editedMain[0][FRAMES / 2], 0, 'Group removal must not leak dialogue to Main');
 	assertPcmChannelsEqual(editedMain, originalMain, 'exact Main isolation and guide after removal');
 	const edited = clipboardProject(controller.project);
 	const voiceToAuxiliary: MixerEdgeV21 = { ...voiceToGroup, id: 'assignment:track:voice:output:stems', destination: auxiliaryRef };

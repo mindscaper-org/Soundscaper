@@ -65,7 +65,7 @@ for (const damage of ['unrelated-metadata-disabled', 'unrelated-metadata-enabled
 		const media = reopened.sources[0];
 		assert.ok(media?.kind === 'audio');
 		const stored: number[] = [];
-		for await (const chunk of recipient.readSourceChunks(media.storageKey)) stored.push(...chunk.channels[0]!);
+		for await (const chunk of recipient.readSourceChunks(media.storageKey)) stored.push(...chunk.channels[0]);
 		assert.deepEqual(stored, [...pcm]);
 		if (loop.enabled) {
 			await controller.actions.transport.toggleLoop();

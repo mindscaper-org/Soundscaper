@@ -218,8 +218,8 @@ function closingPeerFrames(refused: boolean): readonly string[] {
 	if (refused) closed.text('Fixture close was refused.');
 	else closed.blob(new Uint8Array());
 	return [nativeFrameHex(opened.value()), nativeFrameHex(closed.value()), String(refused),
-		parameterFrame(PARAMETERS), parameterFrame([{ ...PARAMETERS[0]!, name: `${'🎚'.repeat(128)}x` }]),
-		parameterFrame([{ ...PARAMETERS[0]!, label: 'dB\u0000' }])];
+		parameterFrame(PARAMETERS), parameterFrame([{ ...PARAMETERS[0], name: `${'🎚'.repeat(128)}x` }]),
+		parameterFrame([{ ...PARAMETERS[0], label: 'dB\u0000' }])];
 }
 
 const PARAMETERS = Array.from({ length: 96 }, (_, index) => ({

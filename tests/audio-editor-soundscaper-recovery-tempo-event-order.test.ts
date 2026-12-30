@@ -114,9 +114,9 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equi
 		for (const channel of mixed) {
 			for (const frame of expected.slice(0, 2)) {
 				assert.equal(channel[frame - 1], 0);
-				assert.equal(channel[frame], Math.fround(PCM[0]! * Math.SQRT1_2));
+				assert.equal(channel[frame], Math.fround(PCM[0] * Math.SQRT1_2));
 			}
-			assert.equal(channel[GUIDE_START], Math.fround(GUIDE[0]! * Math.SQRT1_2));
+			assert.equal(channel[GUIDE_START], Math.fround(GUIDE[0] * Math.SQRT1_2));
 		}
 	});
 }

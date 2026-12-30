@@ -91,7 +91,7 @@ function applyImportedBusRoutes(mixer: MixerGraphV21, routes: readonly Dawprojec
 			: { kind: 'mixer-node' as const, id: route.groupId };
 		const width = route.groupId === null ? masterChannels : groups.get(route.groupId)?.channelCount ?? masterChannels;
 		for (const index of assignments.get(source.id) ?? []) {
-			edges[index] = { ...edges[index]!, destination, channelMap: defaultMixerChannelMapV21(source.channelCount, width) };
+			edges[index] = { ...edges[index], destination, channelMap: defaultMixerChannelMapV21(source.channelCount, width) };
 		}
 		for (const [index, send] of route.sends.entries()) {
 			edges.push({
@@ -130,7 +130,7 @@ function applyImportedTrackSendTaps(mixer: MixerGraphV21, taps: readonly TrackSe
 			authored[index] = { ...edge, id: `imported-track-send:${index}`, level, position };
 			replaced = true;
 		}
-		return replaced ? [] : [{ ...edge, position: matching[0]!.position }];
+		return replaced ? [] : [{ ...edge, position: matching[0].position }];
 	});
 	return normalizeMixerGraphV21({ ...mixer, edges: [...retained, ...authored.filter(edge => edge !== undefined)] });
 }

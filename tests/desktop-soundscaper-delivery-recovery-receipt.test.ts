@@ -233,7 +233,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		const staged = await readdir(staging);
 		assert.equal(staged.length, 1);
 		const identity = await stat(file, { bigint: true });
-		assert.equal((await stat(join(staging, staged[0]!), { bigint: true })).ino, identity.ino);
+		assert.equal((await stat(join(staging, staged[0]), { bigint: true })).ino, identity.ino);
 		const update = database.prepare('UPDATE delivery_publication_journal SET result_json = ? WHERE job_id = ?');
 		for (const changed of [{ fileName: 'otherx.wav' }, { byteLength: 5 }, { sha256: 'f'.repeat(64) }]) {
 			const divergent = { ...expected, publication: { ...expected.publication, ...changed } };

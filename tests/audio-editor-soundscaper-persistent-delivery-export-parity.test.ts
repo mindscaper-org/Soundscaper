@@ -94,7 +94,7 @@ test('direct and persistent production exports produce identical bytes and deliv
 				...engine,
 				async renderMixRealtime(request: Readonly<Record<string, unknown>>) {
 					(request.onProgress as ((value: unknown) => void) | undefined)?.({ progress: 0.4 });
-					return engine.renderMixRealtime!(request as never);
+					return engine.renderMixRealtime(request as never);
 				},
 			};
 		},

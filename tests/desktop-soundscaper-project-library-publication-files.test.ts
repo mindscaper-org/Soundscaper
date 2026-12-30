@@ -118,7 +118,7 @@ test('a rename publication reuses PCM and copies only its metadata when hard lin
 	const bodyBytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
 	const project = frozenProject(digest(bodyBytes));
 	const body = createSoundscaperDesktopProjectLibraryTransferBodies(project,
-		digest(new TextEncoder().encode(JSON.stringify(project))))[0]!;
+		digest(new TextEncoder().encode(JSON.stringify(project))))[0];
 	const mediaPath = join(host.paths.managedMediaRoot,
 		createSoundscaperDesktopLibraryFreezeMediaBinding(
 			body.sourceId, body.storageKey, body.byteLength, body.sha256).relativeFile);
@@ -134,7 +134,7 @@ test('a rename publication reuses PCM and copies only its metadata when hard lin
 	};
 	const renamed = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Renamed project' });
 	const renamedBody = createSoundscaperDesktopProjectLibraryTransferBodies(renamed,
-		digest(new TextEncoder().encode(JSON.stringify(renamed))))[0]!;
+		digest(new TextEncoder().encode(JSON.stringify(renamed))))[0];
 	secondPublication = true;
 	const second = await host.publish({
 		lease, expectedMetadataRevision: first.metadataRevision,
@@ -147,8 +147,8 @@ test('a rename publication reuses PCM and copies only its metadata when hard lin
 	assert.equal(noPcmStage, true);
 	assert.deepEqual([...await readFile(mediaPath)], [...bodyBytes]);
 	assert.equal(links.length, 2);
-	assert.match(links[0]![0], /media[/\\]freeze/u);
-	assert.match(links[1]![1], /projects[/\\]/u);
+	assert.match(links[0][0], /media[/\\]freeze/u);
+	assert.match(links[1][1], /projects[/\\]/u);
 });
 
 test('reused-body staging does not swallow collisions, missing files, I/O errors, or content corruption', async (context) => {
@@ -433,7 +433,7 @@ async function pcmPublication(context: test.TestContext) {
 	const pcm = Uint8Array.from({ length: 36 }, (_, index) => index);
 	const project = frozenProject(digest(pcm));
 	const body = createSoundscaperDesktopProjectLibraryTransferBodies(project,
-		digest(new TextEncoder().encode(JSON.stringify(project))))[0]!;
+		digest(new TextEncoder().encode(JSON.stringify(project))))[0];
 	const bodyPath = join(host.paths.managedMediaRoot,
 		createSoundscaperDesktopLibraryFreezeMediaBinding(
 			body.sourceId, body.storageKey, body.byteLength, body.sha256).relativeFile);
@@ -475,7 +475,7 @@ test('native upload rejects a same-length PCM digest mismatch and accepts an exa
 		assert.equal((await session.writePublicationChunk({ publicationId: retryId, bodyIndex: 0, offset: 0, bytes })).complete, true);
 		const saved = await session.finishPublication({ publicationId: retryId });
 		assert.deepEqual(await session.readProjectBundle(project.id), saved);
-		const path = join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(bodies[0]!.bindingId));
+		const path = join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(bodies[0].bindingId));
 		assert.deepEqual(new Uint8Array(await readFile(path)), bytes);
 	} finally { await main.close(); }
 });

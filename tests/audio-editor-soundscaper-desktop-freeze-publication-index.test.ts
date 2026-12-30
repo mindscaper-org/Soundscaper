@@ -68,7 +68,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 				const result = await session.beginPublication(request);
 				requiredBodies.push(result.requiredBodyIndexes.length);
 				streaming = true;
-				Object.assign(mutableInput.sources[1]!, { storageKey: 'mutated-by-caller' });
+				Object.assign(mutableInput.sources[1], { storageKey: 'mutated-by-caller' });
 				return result;
 			},
 			writePublicationChunk(request: unknown) {
@@ -150,7 +150,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 		assert.equal(indexesDuringUpload, 0, 'every admitted Freeze reuses the already indexed source inventory');
 		assert.equal(flatMappedTracks, 0, 'body planning collects bindings without per-track intermediate arrays');
 		context.diagnostic(`Complete project clones during Create and Save: ${projectCopies.join(', ')}`);
-		assert.ok(projectCopies[0]! <= 9 && projectCopies[1]! <= 30,
+		assert.ok(projectCopies[0] <= 9 && projectCopies[1] <= 30,
 			'Freeze planning uses the exact project already detached by publication admission');
 
 		await context.test('warm desktop Reopen uses the already compared shadow while retaining independent refusal', async child => {

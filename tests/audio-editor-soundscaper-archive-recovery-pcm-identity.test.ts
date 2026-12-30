@@ -67,7 +67,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 			const manifest = JSON.parse(decoder.decode(entries.get('manifest.json'))) as {
 				project: { size: number; sha256: string }; assets: { sourceId: string; entry: string; sha256: string }[];
 			};
-			raw.tracks[0]!.gain = -999;
+			raw.tracks[0].gain = -999;
 			const projectBytes = encoder.encode(JSON.stringify(raw));
 			Object.assign(manifest.project, { size: projectBytes.length, sha256: digestBytes(projectBytes) });
 			entries.set('project.json', projectBytes);

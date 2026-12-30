@@ -42,7 +42,7 @@ test('persistent delivery ordinary IPC is closed, pathless and contains only sca
 		},
 		enqueueBatch: async (value: Record<string, unknown>) => {
 			calls.push({ name: 'enqueueBatch', value });
-			const item = (value.items as Record<string, unknown>[])[0]!;
+			const item = (value.items as Record<string, unknown>[])[0];
 			const description = item.description as Record<string, unknown>;
 			summary = {
 				jobId: '2'.repeat(48), label: 'WAV master', state: 'waiting-for-project', attempt: 0,
@@ -64,7 +64,7 @@ test('persistent delivery ordinary IPC is closed, pathless and contains only sca
 		claimNext: async (authority: unknown, jobId: string) => {
 			calls.push({ name: 'claimNext', value: { authority, jobId } });
 			const enqueued = calls.find(({ name }) => name === 'enqueueBatch')!.value as Record<string, unknown>;
-			const description = ((enqueued.items as Record<string, unknown>[])[0]!.description) as Record<string, unknown>;
+			const description = ((enqueued.items as Record<string, unknown>[])[0].description) as Record<string, unknown>;
 			if ((authority as { planFingerprint: string }).planFingerprint !== description.planFingerprint) return null;
 			claim = { jobId, claimId: '3'.repeat(48), description, plan: parseSoundscaperDeliveryPlanV1(description) };
 			return claim;
@@ -182,13 +182,13 @@ test('persistent delivery ordinary IPC is closed, pathless and contains only sca
 	}));
 	await assert.rejects(invoke(CHANNELS.enqueueBatch, enqueueRequest, 'other'), /open project|renderer owner/iu);
 	const queued = await invoke(CHANNELS.list, { currentProjectIdentity: PROJECT });
-	assert.equal((queued as { entries: { state: string }[] }).entries[0]!.state, 'queued');
+	assert.equal((queued as { entries: { state: string }[] }).entries[0].state, 'queued');
 	assertPathless(calls);
 	await assert.rejects(invoke(CHANNELS.enqueueBatch, {
 		...enqueueRequest,
 		items: [{ ...enqueueRequest.items[0], batch: {
-			...enqueueRequest.items[0]!.batch,
-			member: { ...enqueueRequest.items[0]!.batch.member, unsupported: true },
+			...enqueueRequest.items[0].batch,
+			member: { ...enqueueRequest.items[0].batch.member, unsupported: true },
 		} }],
 	}), /unsupported|fields|batch member/iu);
 

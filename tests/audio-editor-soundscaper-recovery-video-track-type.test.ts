@@ -80,12 +80,12 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
-			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'future-picture';
-			else delete raw.tracks[0]!.type;
+			else if (damage === 'explicit-invalid-type') raw.tracks[0].type = 'future-picture';
+			else delete raw.tracks[0].type;
 			if (damage.endsWith('with-metadata')) raw.metadata.year = 2026;
-			if (damage.includes('and-clip-kind')) delete raw.clips[0]!.kind;
-			if (damage === 'competing-clip-owner') raw.tracks[1]!.clipIds = [target.clip.id, guide.clip.id];
-			if (damage === 'contradictory-track-controls') raw.tracks[0]!.hidden = 'apparently hidden';
+			if (damage.includes('and-clip-kind')) delete raw.clips[0].kind;
+			if (damage === 'competing-clip-owner') raw.tracks[1].clipIds = [target.clip.id, guide.clip.id];
+			if (damage === 'contradictory-track-controls') raw.tracks[0].hidden = 'apparently hidden';
 		});
 		const unverified = damage.endsWith('unverified-picture');
 		const archive = unverified ? await rewriteScapeManifest(edited, (manifest: unknown) => {

@@ -217,8 +217,8 @@ function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledV
 	const movieHeader = child(movie, 'mvhd');
 	const tracks = movie.filter(box => box.type === 'trak');
 	if (tracks.length !== 2) throw new Error('Video output requires one picture track and one audio track.');
-	const videoHeader = child(children(tracks[0]!), 'tkhd');
-	const audio = children(tracks[1]!);
+	const videoHeader = child(children(tracks[0]), 'tkhd');
+	const audio = children(tracks[1]);
 	const audioHeader = child(audio, 'tkhd');
 	const media = children(child(audio, 'mdia'));
 	const handler = child(media, 'hdlr');

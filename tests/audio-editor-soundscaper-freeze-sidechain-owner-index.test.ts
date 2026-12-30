@@ -72,8 +72,8 @@ void test('multi-track Freeze playback checks a shared effect ID against each si
 	} finally { observe.mock.restore(); }
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), pcm, 'original signed-zero source');
 	const blocked = createSoundscaperProject({ ...frozen, mixer: { ...frozen.mixer, edges: [...frozen.mixer.edges, {
-		...sidechains[0]!, id: 'new-dialogue-key',
-		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: voices[0]!.track.id }, effectId },
+		...sidechains[0], id: 'new-dialogue-key',
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: voices[0].track.id }, effectId },
 	}] } });
 	assert.deepEqual(playback.projectForPlayback(blocked).requiredAudioSourceIds, media.slice(1));
 	assert.equal(inspectedOwners, 3 * guides.length, 'each plan should index the shared effect ID by its actual track owner');

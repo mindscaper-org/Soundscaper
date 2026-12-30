@@ -46,7 +46,7 @@ test('ordinary Desktop Saves check the staging directories only for actual docum
 			return saved;
 		};
 		await save(0);
-		const watched = new Map<string, number>([[libraryRoot, 0], [projectsRoot, 0], [managedMediaRoot, 0], [stageRoot, 0]]);
+		const watched = new Map([[libraryRoot, 0], [projectsRoot, 0], [managedMediaRoot, 0], [stageRoot, 0]]);
 		const lstat = filesystem.lstat;
 		const probe = context.mock.method(filesystem, 'lstat', (...args: Parameters<typeof lstat>) => {
 			const path = String(args[0]);

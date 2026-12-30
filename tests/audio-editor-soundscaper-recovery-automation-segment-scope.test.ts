@@ -63,7 +63,7 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { automationLanes: { segments: Record<string, unknown>[] }[]; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const segments = raw.automationLanes[0]!.segments;
+			const segments = raw.automationLanes[0].segments;
 			segments[replaceShape] = { kind: discrete ? 'hold' : 'eased', unexpected: true };
 			segments[replaceControl] = discrete ? { kind: 'linear' } : { kind: 'bezier',
 				control1: { position: { num: at(replaceControl) - 1, den: 1 }, value: 0.5 },
@@ -87,8 +87,8 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [pcm], 'the verified dialogue');
 		for (const index of [7, 8, 9, replaceShape, replaceControl, keepBezier, 255]) {
 			const frame = at(index) + 2;
-			assert.equal(evaluateAutomationLaneAtFrameV21(reopened.automationLanes[0]!, frame, { sampleRate }),
-				evaluateAutomationLaneAtFrameV21(project.automationLanes[0]!, frame, { sampleRate }));
+			assert.equal(evaluateAutomationLaneAtFrameV21(reopened.automationLanes[0], frame, { sampleRate }),
+				evaluateAutomationLaneAtFrameV21(project.automationLanes[0], frame, { sampleRate }));
 		}
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.startsWith('automationLanes')) ?? [];

@@ -124,7 +124,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 				assert.equal(request.startFrame, 0);
 				assert.equal(request.endFrame, SAMPLE_RATE);
 				assert.deepEqual(request.sources.map(({ sourceId }) => sourceId), [selected.id]);
-				const bytes = new Uint8Array(await request.sources[0]!.blob.arrayBuffer());
+				const bytes = new Uint8Array(await request.sources[0].blob.arrayBuffer());
 				assert.deepEqual(bytes, selectedBytes);
 				return { bytes, byteLength: bytes.byteLength, format: 'webm', extension: '.webm', mimeType: 'video/webm',
 					videoEncoder: 'webcodecs', frameCount: 4, rgbaChunkCount: 0, outputChunkCount: 1 };

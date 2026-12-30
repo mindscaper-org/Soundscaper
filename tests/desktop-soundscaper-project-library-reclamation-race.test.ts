@@ -63,7 +63,7 @@ test('a replaced native reclaimer preserves a Freeze file republished by the new
 	}
 	const initial = await start('first-writer');
 	const { session, bundle } = await publish(initial, originalProject, '1'.repeat(48));
-	const relativeFile = freezeRelativeFileForSoundscaperDesktopLibraryBinding(bundle.bodies[0]!.bindingId);
+	const relativeFile = freezeRelativeFileForSoundscaperDesktopLibraryBinding(bundle.bodies[0].bindingId);
 	const mediaFile = join(paths.managedMediaRoot, relativeFile);
 	assert.deepEqual(await readFile(mediaFile), pcm);
 	await session.deleteProject({ projectId: originalProject.id, expectedMetadataRevision: bundle.metadataRevision,
@@ -98,8 +98,8 @@ test('a replaced native reclaimer preserves a Freeze file republished by the new
 		assert.equal(current.snapshot().writer.tookOverStaleLease, true);
 		const copy = { ...originalProject, id: 'reclamation-successor' };
 		const republished = await publish(current, copy, '2'.repeat(48));
-		const body = republished.bundle.bodies[0]!;
-		assert.equal(body.bindingId, bundle.bodies[0]!.bindingId);
+		const body = republished.bundle.bodies[0];
+		assert.equal(body.bindingId, bundle.bodies[0].bindingId);
 		assert.deepEqual(await readFile(mediaFile), pcm);
 		resumeReclamation();
 		await assert.rejects(stale, /writer lease no longer owns its fence/u);

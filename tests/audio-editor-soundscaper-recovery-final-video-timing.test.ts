@@ -86,7 +86,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			await sender.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
 			return { bytes, source, timing, clip };
 		}));
-		const target = entries[0]!, sibling = entries[1]!;
+		const target = entries[0], sibling = entries[1];
 		const track = createVideoTrack({ id: 'picture', clipIds: entries.map(({ clip }) => clip.id) });
 		const lostAudio = damage.endsWith('-with-lost-audio');
 		const pcm = Float32Array.of(-0, 0.125, -0.5, 0.25);
@@ -115,7 +115,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 				frameRate?: unknown; timingDecision: { rate?: unknown }; videoCodec?: unknown;
 				timingAsset: Record<string, unknown> }[];
 				metadata: Record<string, unknown>; clips: { sourceInFrame: number }[] };
-			const source = raw.sources[0]!;
+			const source = raw.sources[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-wrong-final-duration') source.timingAsset.finalFrameDurationTicks = '993';
 			else if (damage === 'explicit-wrong-original-digest') source.contentSha256 = sibling.timing.reference.sourceSha256;
@@ -143,24 +143,24 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 				}
 				if (damage === 'missing-picture-kind-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.timing.reference.sourceSha256;
 				if (damage === 'missing-picture-kind-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
-				if (damage === 'missing-picture-kind-clip-extent') raw.clips[0]!.sourceInFrame = 1;
+				if (damage === 'missing-picture-kind-clip-extent') raw.clips[0].sourceInFrame = 1;
 			} else if (damage.startsWith('missing-picture-rate')) {
 				delete source.frameRate;
 				if (damage === 'missing-picture-rate-missing-decision') delete source.timingDecision.rate;
 				if (damage === 'missing-picture-rate-invalid-decision') source.timingDecision.rate = { num: 30, den: 0 };
 				if (damage === 'missing-picture-rate-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.timing.reference.sourceSha256;
 				if (damage === 'missing-picture-rate-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
-				if (damage === 'missing-picture-rate-clip-extent') raw.clips[0]!.sourceInFrame = 1;
+				if (damage === 'missing-picture-rate-clip-extent') raw.clips[0].sourceInFrame = 1;
 			} else if (damage.startsWith('missing-timing-timescale')) {
 				delete source.timingAsset.timescale;
 				if (damage === 'missing-timing-timescale-conflicting-receipt') source.timingAsset.finalFrameDurationTicks = '993';
 				if (damage === 'missing-timing-timescale-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
-				if (damage === 'missing-timing-timescale-clip-extent') raw.clips[0]!.sourceInFrame = 1;
+				if (damage === 'missing-timing-timescale-clip-extent') raw.clips[0].sourceInFrame = 1;
 			} else if (damage.startsWith('missing-source-frame-count')) {
 				delete source.sourceFrameCount;
 				if (damage === 'missing-source-frame-count-conflicting-receipt') source.timingAsset.frameCount = target.timing.reference.frameCount + 1;
 				if (damage === 'missing-source-frame-count-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
-				if (damage === 'missing-source-frame-count-clip-extent' || damage === 'missing-source-frame-count-clip-extent-with-lost-audio') raw.clips[0]!.sourceInFrame = 1;
+				if (damage === 'missing-source-frame-count-clip-extent' || damage === 'missing-source-frame-count-clip-extent-with-lost-audio') raw.clips[0].sourceInFrame = 1;
 			} else if (damage.startsWith('missing-original-digest')) {
 				delete source.contentSha256;
 				if (damage === 'missing-original-digest-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.source.contentSha256;
@@ -188,7 +188,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			const corrupt = entries[badTiming ? targetTiming.entry : audioAsset?.entry ?? targetVideo.entry];
 			assert.ok(corrupt);
 			const offset = badTiming ? 16 : lostAudio ? 4 : 0;
-			corrupt[offset] = corrupt[offset]! ^ 1;
+			corrupt[offset] = corrupt[offset] ^ 1;
 			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))]);
 		}
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
@@ -247,7 +247,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		assert.deepEqual(videoInputs, [target.source.id, sibling.source.id]);
 		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]),
 			repairFields.map(field => [`sources[0].${field}`, 'data-reset']));
-		const reopenedTarget = reopened.sources[0]!;
+		const reopenedTarget = reopened.sources[0];
 		assert.equal(registeredVideoTimingIndex(reopenedTarget)?.timescale, target.timing.reference.timescale);
 		assert.equal(registeredVideoTimingIndex(reopenedTarget)?.finalFrameDurationTicks, 992n);
 		assert.equal(indexedVideoSourceSeekSeconds(reopenedTarget, 0.29), 0.2752);

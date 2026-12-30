@@ -65,14 +65,14 @@ for (const damage of ['unrelated-metadata', 'missing-picture-bin-marker', 'missi
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; metadata: Record<string, unknown>;
 				tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[]; projectBin: { clips: Record<string, unknown>[] } };
-			const target = raw.clips[markerSlot]!;
+			const target = raw.clips[markerSlot];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-foreign-marker') target.binItemId = 'room-bin-item';
 			else {
 				delete target.binItemId;
 				if (damage === 'invalid-picture-placement') target.sourceInFrame = 4;
-				if (damage === 'bad-picture-digest') raw.sources[0]!.contentSha256 = 'f'.repeat(64);
-				if (damage === 'competing-track-owner') raw.tracks[2]!.clipIds.push(sound.id);
+				if (damage === 'bad-picture-digest') raw.sources[0].contentSha256 = 'f'.repeat(64);
+				if (damage === 'competing-track-owner') raw.tracks[2].clipIds.push(sound.id);
 				if (damage === 'competing-bin-owner') raw.projectBin.clips.push({ ...target, avLinkId: null, binItemId: 'competing-bin-item' });
 				if (damage === 'competing-clip-id') raw.clips.push({ ...target, sourceInFrame: 2, binItemId: null });
 			}

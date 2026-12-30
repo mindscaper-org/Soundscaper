@@ -153,7 +153,7 @@ test('a result is closed, report-sealed, bounded, and bound to its description',
 		report,
 	}, expected);
 
-	report.items[0]!.data.bitDepth = 16;
+	report.items[0].data.bitDepth = 16;
 	assert.equal(result.report.items[0]?.data.bitDepth, 24);
 	assert.equal(Object.isFrozen(result), true);
 	assert.equal(Object.isFrozen(result.report), true);

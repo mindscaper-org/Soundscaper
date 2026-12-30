@@ -58,12 +58,12 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'missing-kind-and-fr
 			? unzipSync(new Uint8Array(await exported.blob.arrayBuffer()))[voiceAsset.entry] : undefined;
 		if (damagedPcm) {
 			if (badFraming) new DataView(damagedPcm.buffer, damagedPcm.byteOffset).setUint32(0, CHUNK_FRAMES - 1, true);
-			else damagedPcm[4] = damagedPcm[4]! ^ 1;
+			else damagedPcm[4] = damagedPcm[4] ^ 1;
 		}
 		const changedDigest = badFraming && damagedPcm ? digestBytes(damagedPcm) : null;
 		let input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: Record<string, unknown>[]; metadata: Record<string, unknown>; tracks: { clipIds: string[] }[] };
-			const saved = raw.sources[0]!;
+			const saved = raw.sources[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-kind') saved.kind = 'video';
 			else {
@@ -74,7 +74,7 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'missing-kind-and-fr
 				if (damage === 'wrong-digest') saved.contentSha256 = guide.contentSha256;
 				if (damage === 'wrong-geometry') saved.frameCount = VOICE.length + 1;
 				if (damage === 'duplicate-source') raw.sources.push({ ...saved, name: 'Conflicting source' });
-				if (damage === 'competing-owner') raw.tracks[1]!.clipIds.push(dialogueClip.id);
+				if (damage === 'competing-owner') raw.tracks[1].clipIds.push(dialogueClip.id);
 				if (changedDigest) saved.contentSha256 = changedDigest;
 			}
 		});
@@ -110,8 +110,8 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'missing-kind-and-fr
 		await controller.actions.project.open(reopened);
 		const output = await render(224);
 		for (const channel of output) {
-			assert.ok(channel[160]! > 0.1, 'the independent guide remains audible');
-			if (keepsVoice) assert.ok(channel[48]! > 0.2, 'the recovered original dialogue is audible');
+			assert.ok(channel[160] > 0.1, 'the independent guide remains audible');
+			if (keepsVoice) assert.ok(channel[48] > 0.2, 'the recovered original dialogue is audible');
 			else assert.equal(channel[48], 0, 'unverified or contradictory media remains absent');
 		}
 	});

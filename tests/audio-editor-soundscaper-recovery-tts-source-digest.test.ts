@@ -54,7 +54,7 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 			return { pcm, source, clip, track, script };
 		}));
 		const scripts = entries.flatMap(({ script }) => script ? [script] : []);
-		const target = entries[0]!, targetScript = scripts[0]!, preserved = scripts[1]!;
+		const target = entries[0], targetScript = scripts[0], preserved = scripts[1];
 		const binSources = damage === 'missing-referenced-source-digest' ? createFixtureArray(64, (index) =>
 			createAudioSource({ id: `independent-bin-${index}`, sampleRate, name: `Bin Take ${index}`, channelCount: 1, frameCount: 4 })) : [];
 		const binPcm = Float32Array.of(-0, 0.125, -0.5, 0.25);
@@ -74,20 +74,20 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		const exported = await runtime.exportScapeProject(project, sender);
 		assert.ok(exported.blob);
 		const sourceDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === target.source.id);
-		const otherDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === entries[2]!.source.id);
+		const otherDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === entries[2].source.id);
 		const scriptDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === targetScript.reference.body.storageKey);
 		assert.ok(sourceDescriptor && scriptDescriptor && otherDescriptor);
 		assert.equal(sourceDescriptor.sha256, targetScript.reference.sourceSha256);
 		const foreignScript = damage === 'wrong-script-owner' ? scriptForAnotherSource(targetScript) : null;
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: Record<string, unknown>[]; assistanceAssets: Record<string, unknown>[]; metadata: Record<string, unknown> };
-			const source = raw.sources[0]!;
+			const source = raw.sources[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-wrong-source-digest') source.contentSha256 = 'f'.repeat(64);
 			else {
 				delete source.contentSha256;
-				if (damage === 'conflicting-script-digest') raw.assistanceAssets[0]!.sourceSha256 = 'f'.repeat(64);
-				if (foreignScript) raw.assistanceAssets[0]!.body = foreignScript.reference;
+				if (damage === 'conflicting-script-digest') raw.assistanceAssets[0].sourceSha256 = 'f'.repeat(64);
+				if (foreignScript) raw.assistanceAssets[0].body = foreignScript.reference;
 				if (damage === 'duplicate-source') raw.sources.push({ ...source, name: 'Conflicting source owner' });
 				if (damage === 'duplicate-script-id') raw.assistanceAssets.push({ ...raw.assistanceAssets[0] });
 			}
@@ -111,7 +111,7 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 				const corrupted = files[descriptor.entry];
 				assert.ok(corrupted);
 				const offset = descriptor === scriptDescriptor ? 0 : 4;
-				corrupted[offset] = corrupted[offset]! ^ 1;
+				corrupted[offset] = corrupted[offset] ^ 1;
 			}
 			archive = new Blob([Uint8Array.from(zipSync(files, { level: 0 }))]);
 		}
@@ -137,10 +137,10 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		assert.deepEqual(reopened.clips, retained.map(({ clip }) => clip));
 		for (const { source, pcm } of retained) {
 			const stored: number[] = [];
-			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]!);
+			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]);
 			assert.deepEqual(stored, [...pcm]);
 		}
-		assert.deepEqual(reopened.sources.find(({ id }) => id === 'legacy-tone'), otherAudioOmitted ? undefined : entries[2]!.source);
+		assert.deepEqual(reopened.sources.find(({ id }) => id === 'legacy-tone'), otherAudioOmitted ? undefined : entries[2].source);
 		const preservedBody = canonicalMediaContentBlob(await recipient.loadMediaAsset(preserved.reference.body.storageKey));
 		assert.deepEqual(new Uint8Array(await preservedBody.arrayBuffer()), preserved.bytes);
 		if (damage !== 'unrelated-metadata' && damage !== 'missing-referenced-source-digest' && !otherAudioOmitted) {
@@ -164,7 +164,7 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		assert.deepEqual(reopened.projectBin, project.projectBin);
 		for (const source of binSources) {
 			const stored: number[] = [];
-			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]!);
+			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]);
 			assert.deepEqual(stored, [...binPcm]);
 		}
 		const reexported = await runtime.exportScapeProject(reopened, recipient);

@@ -70,7 +70,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		const candidate = damage === 'marker-kind-missing' ? 2 : 0;
 		const damaged = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const raw = document as { timelineAnnotations: Record<string, unknown>[] };
-			const annotation = raw.timelineAnnotations[candidate]!;
+			const annotation = raw.timelineAnnotations[candidate];
 			if (damage === 'explicit-invalid-kind') annotation.kind = 'future-annotation';
 			else delete annotation.kind;
 			if (damage === 'competing-coordinates') Object.assign(annotation, anchor === 'sample' ? { positionFrame: 20 } : { positionBeat: beat(20) });

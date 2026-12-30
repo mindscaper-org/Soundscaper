@@ -88,7 +88,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		else if (sql.includes('SELECT document_json')) count.latest++;
 		return count;
 	}, { projects: 0, latest: 0, history: 0, selected: 0 }), { projects: 1, latest: 1, history: 1, selected: 1 });
-	Object.assign(main.listProjectRecoverySummaries()[0]!, { title: 'Caller-only title' });
+	Object.assign(main.listProjectRecoverySummaries()[0], { title: 'Caller-only title' });
 	assert.deepEqual(main.listProjectRecoverySummaries(), summary);
 
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);

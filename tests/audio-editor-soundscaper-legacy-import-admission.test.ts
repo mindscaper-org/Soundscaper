@@ -39,7 +39,7 @@ void test('legacy Audacity File Import builds independent project data without c
 	assert.notEqual(project.tracks[0], decoder.project.tracks[0]);
 	assert.notEqual(project.clips[0], decoder.project.clips[0]);
 	assert.notEqual(project.sources[0], decoder.project.sources[0]);
-	Object.assign(decoder.project.tracks[0]!, { name: 'Caller changed decoded track' });
+	Object.assign(decoder.project.tracks[0], { name: 'Caller changed decoded track' });
 	assert.notEqual(project.tracks[0]?.name, decoder.project.tracks[0]?.name);
 	assert.equal(project.timelineAnnotations[0]?.name, 'Repère 日本語 🎵');
 	const source = project.sources[0];

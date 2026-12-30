@@ -72,13 +72,13 @@ void test('reopened clip rename checks only racks addressed by live sidechains',
 	assertPcmChannelsEqual(await fixture.render(GUIDE_START + FRAMES), render, 'same keyed programme and guides after rename');
 	const [removed, retained] = sidechains;
 	assert.ok(removed && retained);
-	await controller.actions.effects.remove('track', dialogue.id, gates[0]!.id);
+	await controller.actions.effects.remove('track', dialogue.id, gates[0].id);
 	const edited = clipboardProject(controller.project);
 	assert.deepEqual(edited.mixer.edges, renamed.mixer.edges.filter(edge => edge.id !== removed.id));
 	assert.deepEqual(edited.automationLanes, renamed.automationLanes.filter(lane => lane.id !== `${removed.id}-level`));
 	assert.deepEqual(edited.mixer.edges.find(edge => edge.id === retained.id), retained);
 	const openedGate = await fixture.render(GUIDE_START + FRAMES);
-	assert.ok(Math.abs(openedGate[0]![160]!) > Math.abs(render[0]![160]!) * 10, 'removing the closed gate leaves signal through the second gate');
+	assert.ok(Math.abs(openedGate[0][160]) > Math.abs(render[0][160]) * 10, 'removing the closed gate leaves signal through the second gate');
 	assertPcmChannelsEqual(openedGate.map(channel => channel.subarray(GUIDE_START)), render.map(channel => channel.subarray(GUIDE_START)), 'unrelated rendered guide');
 	assertPcmChannelsEqual(await readCustodyPcm(store, programme), programmePcm, 'original dialogue PCM');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'original guide PCM');

@@ -137,7 +137,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 	const changed = Uint8Array.from(bytes);
-	changed[0] = changed[0]! ^ 0x80;
+	changed[0] = changed[0] ^ 0x80;
 	const update = database.prepare('UPDATE native_plugin_state_bodies SET bytes = ? WHERE body_id = ?');
 	update.run(changed, stateBody.bodyId);
 	try {
@@ -163,7 +163,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	assert.deepEqual(wireBodies, [bytes.byteLength]);
 	assert.deepEqual(stateReads, [CHANNELS.readNativePluginState]);
 	const alternateBytes = Uint8Array.from(bytes);
-	alternateBytes[0] = alternateBytes[0]! ^ 0x80;
+	alternateBytes[0] = alternateBytes[0] ^ 0x80;
 	const alternate = main.persistNativePluginState(alternateBytes);
 	assert.notEqual(alternate.bodyId, stateBody.bodyId);
 	assert.equal(alternate.byteLength, stateBody.byteLength);

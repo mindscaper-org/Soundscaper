@@ -62,18 +62,18 @@ test('browser freeze actions accept detached controller snapshots through render
 	assert.equal(binding.actions.getStatus('voice'), 'fresh');
 	assert.equal(sourceSequence, 1);
 	assert.equal(renderCalls.length, 1);
-	const renderTrack = (renderCalls[0]!.project.tracks as Record<string, unknown>[])[0]!;
+	const renderTrack = (renderCalls[0].project.tracks as Record<string, unknown>[])[0];
 	assert.deepEqual(
 		{ gain: renderTrack.gain, pan: renderTrack.pan, mute: renderTrack.mute, solo: renderTrack.solo },
 		{ gain: 1, pan: 0, mute: false, solo: false },
 	);
 	// Pre-master capture retains the track width and its existing channel maps.
 	assert.equal(current.masterChannels, 2);
-	assert.equal(renderCalls[0]!.project.masterChannels, 1);
-	assert.deepEqual(renderCalls[0]!.options, {
+	assert.equal(renderCalls[0].project.masterChannels, 1);
+	assert.deepEqual(renderCalls[0].options, {
 		startFrame: 12, endFrame: 20, includeTail: 0, includeMaster: false,
 		includeTrackPan: false, respectMuteSolo: false, outputFrames: 8,
-		preRollFrames: 0, signal: renderCalls[0]!.options.signal,
+		preRollFrames: 0, signal: renderCalls[0].options.signal,
 	});
 	const firstFreeze = freezeTrack(current);
 	assert.equal(firstFreeze.audioFreeze?.derivedSourceId, 'voice-freeze-1');
@@ -149,12 +149,12 @@ test('browser freeze actions accept detached controller snapshots through render
 		durationFrames: committed.durationFrames,
 		gain: committed.gain,
 	}, { sourceId: 'voice-freeze-3', timelineStartFrame: 12, durationFrames: 3_393, gain: 1 });
-	assert.equal(renderCalls[2]!.options.outputFrames, 3_393);
-	assert.equal(renderCalls[2]!.options.includeTail, 3_385 / 48_000);
+	assert.equal(renderCalls[2].options.outputFrames, 3_393);
+	assert.equal(renderCalls[2].options.includeTail, 3_385 / 48_000);
 	const committedPcm = await store.readSourceChunk('voice-freeze-3', 0);
 	assert.equal(committedPcm.frames, 3_393);
-	assert.ok(Math.abs(committedPcm.channels[0]![8]!) > .01, 'the filter release is audible');
-	assert.ok(Math.abs(committedPcm.channels[0]!.at(-1)!) < .0001, 'the captured release settles');
+	assert.ok(Math.abs(committedPcm.channels[0][8]) > .01, 'the filter release is audible');
+	assert.ok(Math.abs(committedPcm.channels[0].at(-1)!) < .0001, 'the captured release settles');
 	assert.deepEqual(playback.projectForPlayback(current).requiredAudioSourceIds, []);
 	assert.doesNotMatch(JSON.stringify(current), /"(?:pcm|channelData|audioBuffer|chunks|bytes|blob|data)"/u);
 
@@ -374,7 +374,7 @@ function fakeRenderEngine(
 				const a1 = -2 * cosine / a0, a2 = (1 - alpha) / a0;
 				let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
 				for (let frame = 0; frame < frames; frame++) {
-					const sample = output[frame]!;
+					const sample = output[frame];
 					const filtered = b0 * sample + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
 					x2 = x1; x1 = sample; y2 = y1; y1 = filtered;
 					output[frame] = filtered;
@@ -486,12 +486,12 @@ class MemoryFreezeStore {
 				if (options.signal?.aborted) throw options.signal.reason;
 				closed = true;
 				if (options.ifAbsent && this.#sources.has(id)) throw new Error('source collision');
-				const channels = chunks[0]!.map((_channel, channelIndex) => {
+				const channels = chunks[0].map((_channel, channelIndex) => {
 					const joined = new Float32Array(framesWritten);
 					let offset = 0;
 					for (const chunk of chunks) {
-						joined.set(chunk[channelIndex]!, offset);
-						offset += chunk[channelIndex]!.length;
+						joined.set(chunk[channelIndex], offset);
+						offset += chunk[channelIndex].length;
 					}
 					return joined;
 				});

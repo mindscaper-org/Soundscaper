@@ -73,7 +73,7 @@ void test('recovery reports a rejected marker without readmitting the same draft
 		assert.deepEqual(result.project.timelineAnnotations.map(marker => marker.id), ['marker-0', 'marker-1', 'marker-3']);
 		const changes = result.changes.filter(change => change.path.startsWith('timelineAnnotations'));
 		assert.deepEqual(changes.map(change => change.path), ['timelineAnnotations[2]']);
-		assert.match(changes[0]!.reason, /^Removed or reset invalid data: .*positionFrame/u);
+		assert.match(changes[0].reason, /^Removed or reset invalid data: .*positionFrame/u);
 		assert.equal(sizes.filter(size => size === 2).length, 2);
 	} finally { restore(); }
 });

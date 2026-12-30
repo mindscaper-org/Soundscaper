@@ -43,7 +43,7 @@ void test('Duplicate current playlist preserves the reopened mix without rescann
 	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const render = await fixture.render(FRAMES * 2);
-	assert.ok(Math.abs(render[0]![FRAMES / 2]!) > 0.001, 'the programme has real rendered PCM');
+	assert.ok(Math.abs(render[0][FRAMES / 2]) > 0.001, 'the programme has real rendered PCM');
 	const guideIds = new Set(guides.flatMap(({ clip, track }) => [clip.id, track.id]));
 	const set = Map.prototype.set;
 	const counts = { detectors: 0, widths: 0 };

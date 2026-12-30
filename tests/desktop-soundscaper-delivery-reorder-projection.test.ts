@@ -49,7 +49,7 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 				admission: { projectIdentity: PROJECT, planFingerprints: descriptions.map(({ planFingerprint }) => planFingerprint), saved: true, clean: true, named: true },
 			});
 			const original = queued.map(({ jobId }) => jobId);
-			const jobId = original[64]!;
+			const jobId = original[64];
 			const reorder = async (position: number, target = jobId) => await handlers.get(CHANNELS.reorder)!(owner, { jobId: target, position });
 			using database = new DatabaseSync(databasePath);
 			const selectOrder = database.prepare('SELECT job_id FROM delivery_queue ORDER BY position');
@@ -84,7 +84,7 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			});
 			try { assert.equal(await reorder(63), true); } finally { readProbe.mock.restore(); }
 			const reordered = [...original];
-			[reordered[63], reordered[64]] = [jobId, original[63]!];
+			[reordered[63], reordered[64]] = [jobId, original[63]];
 			assert.deepEqual(selectOrder.all().map(row => row.job_id), reordered);
 			assert.deepEqual(selectPlans.all(), originalPlans);
 			const events = service.events().events;
@@ -92,7 +92,7 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			await assert.rejects(reorder(original.length), /position is outside/u);
 			await assert.rejects(reorder(0, 'f'.repeat(48)), /job does not exist/u);
 			assert.deepEqual(service.events().events, events);
-			const claim = await service.claimNext({ projectIdentity: PROJECT, planFingerprint: descriptions[0]!.planFingerprint }, original[0]);
+			const claim = await service.claimNext({ projectIdentity: PROJECT, planFingerprint: descriptions[0].planFingerprint }, original[0]);
 			assert.ok(claim);
 			const claimedEvents = service.events().events;
 			await assert.rejects(reorder(1, claim.jobId), /Only an unstarted delivery/u);

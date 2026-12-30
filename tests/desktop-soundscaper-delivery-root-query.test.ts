@@ -24,7 +24,7 @@ test('ordinary delivery reuses the destination grant query while reading live gr
 	try {
 		const grants = await Promise.all(outputDirectories.map(path => service.authorizeRoot(path)));
 		const requests = grants.map(({ grantId }) => deliveryDescription(grantId));
-		const first = requests[0]!;
+		const first = requests[0];
 		const warmed = await service.enqueue(first, null, admission(first));
 		using database = new DatabaseSync(databasePath);
 		const probe = database.prepare('SELECT 1');
@@ -45,7 +45,7 @@ test('ordinary delivery reuses the destination grant query while reading live gr
 		try {
 			for (let index = 0; index < 6; index++) {
 				const destinationIndex = index % outputDirectories.length;
-				const request = requests[destinationIndex]!;
+				const request = requests[destinationIndex];
 				const queued = index === 0 ? warmed : await service.enqueue(request, null, admission(request));
 				const current = authority(request);
 				const claim = await service.claimNext(current, queued.jobId);
@@ -59,10 +59,10 @@ test('ordinary delivery reuses the destination grant query while reading live gr
 					report: result(claim.description, bytes.byteLength, undefined, fileName).report,
 					currentAuthority: current, revalidateAuthority: () => current });
 				assert.equal(completed.state, 'completed');
-				assert.deepEqual(new Uint8Array(await readFile(join(outputDirectories[destinationIndex]!, fileName))), bytes);
+				assert.deepEqual(new Uint8Array(await readFile(join(outputDirectories[destinationIndex], fileName))), bytes);
 			}
-			assert.equal((await readdir(outputDirectories[0]!)).length, 3);
-			assert.equal((await readdir(outputDirectories[1]!)).length, 3);
+			assert.equal((await readdir(outputDirectories[0])).length, 3);
+			assert.equal((await readdir(outputDirectories[1])).length, 3);
 			assert.ok(reads >= 6 * 4, 'both grants are read at live claim, stage, and publication boundaries');
 			assert.equal(preparations, 0, `one warm statement serves ${reads} live grant reads`);
 		} finally {
@@ -70,11 +70,11 @@ test('ordinary delivery reuses the destination grant query while reading live gr
 			preparation.mock.restore();
 		}
 
-		database.prepare('UPDATE delivery_roots SET revoked_at_ms = authorized_at_ms + 1 WHERE grant_id = ?').run(grants[0]!.grantId);
+		database.prepare('UPDATE delivery_roots SET revoked_at_ms = authorized_at_ms + 1 WHERE grant_id = ?').run(grants[0].grantId);
 		await assert.rejects(service.enqueue(first, null, admission(first)), /needs authorization/u);
-		const second = requests[1]!;
+		const second = requests[1];
 		assert.ok(await service.enqueue(second, null, admission(second)));
-		database.prepare('UPDATE delivery_roots SET revoked_at_ms = NULL WHERE grant_id = ?').run(grants[0]!.grantId);
+		database.prepare('UPDATE delivery_roots SET revoked_at_ms = NULL WHERE grant_id = ?').run(grants[0].grantId);
 		assert.ok(await service.enqueue(first, null, admission(first)));
 	} finally { await service.close(); }
 });

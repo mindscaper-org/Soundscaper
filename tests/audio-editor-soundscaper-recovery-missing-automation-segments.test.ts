@@ -60,13 +60,13 @@ for (const damage of ['unrelated-metadata', 'missing-discrete-segments', 'missin
 		const input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { metadata: Record<string, unknown>;
 				automationLanes: { segments?: unknown; address: unknown; points: Record<string, unknown>[] }[] };
-			const target = raw.automationLanes[0]!;
+			const target = raw.automationLanes[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-null-segments') target.segments = null;
 			else {
 				delete target.segments;
-				if (damage === 'invalid-point') target.points[1]!.value = 2;
-				if (damage === 'duplicate-point') target.points[1]!.id = target.points[0]!.id;
+				if (damage === 'invalid-point') target.points[1].value = 2;
+				if (damage === 'duplicate-point') target.points[1].id = target.points[0].id;
 				if (damage === 'missing-target') target.address = { kind: 'strip', strip: { kind: 'track', id: 'missing' }, parameterId: 'mute' };
 				if (conflicts) raw.automationLanes.push({ ...competitor, points: competitor.points.map(point => ({ ...point })) });
 			}
@@ -93,10 +93,10 @@ for (const damage of ['unrelated-metadata', 'missing-discrete-segments', 'missin
 			await controller.actions.project.open(reopened);
 			const output = await render(640);
 			for (const channel of output) {
-				assert.ok(channel[560]! > 0.1, 'the independent guide retains its audible level');
-				if (singleton) assert.ok(channel[144]! > 0.02 && channel[144]! < 0.08, 'the fixed gain remains audible at its authored level');
+				assert.ok(channel[560] > 0.1, 'the independent guide retains its audible level');
+				if (singleton) assert.ok(channel[144] > 0.02 && channel[144] < 0.08, 'the fixed gain remains audible at its authored level');
 				else {
-					assert.ok(channel[30]! > 0.1 && channel[240]! > 0.1, 'the voice plays before and after the authored break');
+					assert.ok(channel[30] > 0.1 && channel[240] > 0.1, 'the voice plays before and after the authored break');
 					assert.equal(channel[144], 0, 'the authored mute gate still silences the saved break');
 				}
 			}

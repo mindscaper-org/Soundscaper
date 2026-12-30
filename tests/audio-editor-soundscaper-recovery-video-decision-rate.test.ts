@@ -29,7 +29,7 @@ for (const damage of ['missing picture rate', 'missing decision rate', 'missing 
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
 		const timed = damage !== 'missing decision rate on an untimed source';
-		const fixture = timed ? endEditedMp4TimingProbeMedia : videoTimingProbeMedia[0]!;
+		const fixture = timed ? endEditedMp4TimingProbeMedia : videoTimingProbeMedia[0];
 		const body = new Blob([Uint8Array.from(fixture.file.buffer)], { type: fixture.file.mimeType });
 		const probe = await probeVideoTiming(body, { probes: [createContainerVideoTimingProbe()] });
 		assert.ok(probe.decision === 'timing-asset');
@@ -125,7 +125,7 @@ for (const damage of ['intact', 'missing rate', 'both rates missing', 'explicit 
 		let archive = exported.blob;
 		if (damage !== 'intact') archive = await rewriteScapeProjectDocument(archive, (document: unknown) => {
 			const raw = document as { sources: { name: string; frameRate?: unknown; timingDecision: { rate?: unknown } }[] };
-			const source = raw.sources[0]!;
+			const source = raw.sources[0];
 			if (damage === 'explicit invalid rate') source.timingDecision.rate = { num: 30, den: 0 };
 			else if (damage === 'explicit conflicting rate') source.timingDecision.rate = { num: 13, den: 1 };
 			else delete source.timingDecision.rate;
@@ -139,7 +139,7 @@ for (const damage of ['intact', 'missing rate', 'both rates missing', 'explicit 
 			const bodies = unzipSync(new Uint8Array(await archive.arrayBuffer()));
 			const bytes = bodies[descriptor.entry];
 			assert.ok(bytes && bytes.length);
-			bytes[0] = bytes[0]! ^ 1;
+			bytes[0] = bytes[0] ^ 1;
 			archive = new Blob([Uint8Array.from(zipSync(bodies, { level: 0 }))]);
 		}
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,

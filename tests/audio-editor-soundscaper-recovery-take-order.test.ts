@@ -49,7 +49,7 @@ for (const damage of [
 		};
 		const broken = damage === 'conflicting-lanes' ? { ...withoutOrder, lanes: [...group.lanes].reverse() }
 			: damage === 'explicit-invalid-order' ? { ...group, laneOrder: [] } : withoutOrder;
-		const missingSource = { ...project.sources[0]!, id: 'missing-take-source', storageKey: 'missing-take-source' };
+		const missingSource = { ...project.sources[0], id: 'missing-take-source', storageKey: 'missing-take-source' };
 		const earlier = { ...group, id: 'earlier-take-group', startSample: 88, endSample: 96,
 			laneOrder: ['earlier-lane'], lanes: [{ id: 'earlier-lane' }], takes: [{ ...a, id: 'earlier-take',
 				laneId: 'earlier-lane', sourceId: missingSource.id, startSample: 88, endSample: 96 }],
@@ -88,7 +88,7 @@ for (const damage of [
 		assert.deepEqual(planTakeCompFlatten(projectTakeCompDocumentGroupToCore(reopenedGroup), request), authoredPlan);
 		for (const { source, channels } of fixture.pcm) {
 			const available: number[] = [];
-			for await (const chunk of store.readSourceChunks(source.storageKey)) available.push(...chunk.channels[0]!);
+			for await (const chunk of store.readSourceChunks(source.storageKey)) available.push(...chunk.channels[0]);
 			assert.deepEqual(available, channels[0]);
 		}
 		const slot = damage === 'earlier-omitted-group' ? 1 : 0;

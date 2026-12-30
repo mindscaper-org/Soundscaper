@@ -51,15 +51,15 @@ for (const { scenario, input, returned, dry, restores, audible } of [
 		await fixture.open(project, new Map([[speech.id, speechPcm], [guide.id, guidePcm]]));
 		const opening = clipboardProject(controller.project);
 		const before = await fixture.render(FRAMES * 2);
-		const speechBefore = before[0]![FRAMES / 2]!;
+		const speechBefore = before[0][FRAMES / 2];
 		if (audible) assert.ok(speechBefore > 0.1, 'speech reaches Main through an authored route');
 		else assert.equal(speechBefore, 0, 'authored channel maps silence speech');
-		assert.ok(Math.abs(before[0]![FRAMES + 1]!) > 0.01, 'independent guide reaches Main');
+		assert.ok(Math.abs(before[0][FRAMES + 1]) > 0.01, 'independent guide reaches Main');
 
 		await controller.actions.mixer.removeBus('send', send.id);
 		const edited = clipboardProject(controller.project);
 		const after = await fixture.render(FRAMES * 2);
-		assert.equal(after[0]![FRAMES / 2], speechBefore, 'Send removal preserves the intended speech sample');
+		assert.equal(after[0][FRAMES / 2], speechBefore, 'Send removal preserves the intended speech sample');
 		assertPcmChannelsEqual(after, before, 'exact programme and independent guide after removal');
 		assert.deepEqual(edited.mixer.sends, []);
 		const fallback = { ...defaultRoute, id: `${defaultRoute.id}:1` };

@@ -86,8 +86,8 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	assert.ok(exported.blob);
 	const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 		const { sources } = document as { sources: Record<string, unknown>[] };
-		sources[missingSlot]!.contentSha256 = 'f'.repeat(64);
-		delete sources[repairedSlot]!.storageKey;
+		sources[missingSlot].contentSha256 = 'f'.repeat(64);
+		delete sources[repairedSlot].storageKey;
 	});
 	let partiallyAdmittedSources = 0;
 	const clone = globalThis.structuredClone;
@@ -104,7 +104,7 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	const expected = media.filter((_, index) => index !== missingSlot);
 	assert.deepEqual(reopened.sources, expected.map(({ source }) => source));
 	assert.deepEqual(reopened.clips, expected.map(({ clip }) => clip));
-	assert.equal(await recipient.getSourceMetadata(media[missingSlot]!.source.storageKey), null);
+	assert.equal(await recipient.getSourceMetadata(media[missingSlot].source.storageKey), null);
 	for (const { pcm, source } of expected) assert.deepEqual(await readCustodyPcm(recipient, source), [pcm]);
 	const changes = result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
 	assert.deepEqual(changes?.filter(({ path }) => path.endsWith('.storageKey')).map(({ path, reasonCode }) => [path, reasonCode]),

@@ -20,7 +20,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		const recorded = cycle.project.takeGroups[0];
 		assert.ok(recorded);
 		const makeGroup = (index: number, offset = 0) => {
-			const savedTake = recorded.takes[index % recorded.takes.length]!;
+			const savedTake = recorded.takes[index % recorded.takes.length];
 			const prefix = `comp-${index}`;
 			const startSample = recorded.startSample + index * 16 + offset;
 			const endSample = startSample + (recorded.endSample - recorded.startSample);
@@ -45,9 +45,9 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		const input = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const raw = document as { metadata: Record<string, unknown>; takeGroups: Record<string, unknown>[] };
 			if (healthy) { raw.metadata.year = 2026; return; }
-			if (deferred) delete raw.takeGroups[deferredSlot]!.laneOrder;
-			if (damage === 'missing-owner') raw.takeGroups[damagedSlot]!.trackId = 'unavailable-track';
-			if (damage === 'duplicate-id') raw.takeGroups[damagedSlot]!.id = raw.takeGroups[2]!.id;
+			if (deferred) delete raw.takeGroups[deferredSlot].laneOrder;
+			if (damage === 'missing-owner') raw.takeGroups[damagedSlot].trackId = 'unavailable-track';
+			if (damage === 'duplicate-id') raw.takeGroups[damagedSlot].id = raw.takeGroups[2].id;
 			if (damage === 'overlap' || damage === 'overlap-only') raw.takeGroups[damagedSlot] = makeGroup(damagedSlot, -12);
 		});
 		let partialDrafts = 0;
@@ -101,7 +101,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		const [output] = await readCustodyPcm(store, source);
 		assert.ok(output);
 		assertPcmSamplesEqual(output.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample),
-			Float32Array.from(original.channels[0]!), 'native Flatten output');
+			Float32Array.from(original.channels[0]), 'native Flatten output');
 		assert.ok(partialDrafts <= (healthy ? 0 : 25), `cloned ${partialDrafts} partial take group drafts`);
 		assert.equal(takeCopies, 0, 'media recovery should reuse take lists when every source is available');
 	});

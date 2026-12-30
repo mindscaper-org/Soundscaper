@@ -36,7 +36,7 @@ void test('Touch automation records positive zero when the reopened Pan knob rou
 			timebase: 'absolute-samples', points: [{ id: 'opening', position: 0, value: PAN }], segments: [] }],
 	});
 	const voicePcm = [new Float32Array(voice.frameCount).fill(0.125), new Float32Array(voice.frameCount).fill(0.375)];
-	voicePcm[0]![0] = -0;
+	voicePcm[0][0] = -0;
 	const guidePcm = [createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);

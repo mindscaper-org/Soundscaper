@@ -71,18 +71,18 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 	assert.ok(exported.blob);
 	const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 		const raw = document as { sources: Record<string, unknown>[] };
-		delete raw.sources[19]!.thumbnailStorageKey;
-		raw.sources[20]!.width = 0;
+		delete raw.sources[19].thumbnailStorageKey;
+		raw.sources[20].width = 0;
 	});
-	const corruptId = cameras[46]!.source.id;
+	const corruptId = cameras[46].source.id;
 	const corruptAsset = exported.manifest.assets.find(({ sourceId }) => sourceId === corruptId);
 	assert.ok(corruptAsset);
 	const contents = unzipSync(new Uint8Array(await edited.arrayBuffer()));
 	const corrupted = contents[corruptAsset.entry];
 	assert.ok(corrupted?.length);
-	corrupted[0] = corrupted[0]! ^ 1;
+	corrupted[0] = corrupted[0] ^ 1;
 	const archive = new Blob([Uint8Array.from(zipSync(contents, { level: 0 }))]);
-	const omitted = new Set([cameras[20]!.source.id, corruptId]);
+	const omitted = new Set([cameras[20].source.id, corruptId]);
 	const expectedSources = project.sources.filter(({ id }) => !omitted.has(id));
 	const clone = globalThis.structuredClone;
 	let partialDrafts = 0;
@@ -117,7 +117,7 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 		if (source.kind !== 'video') continue;
 		const stored = canonicalMediaContentBlob(await recipient.loadMediaAsset(source.storageKey));
 		assert.deepEqual(new Uint8Array(await stored.arrayBuffer()), original);
-		if (source.id === cameras[19]!.source.id || source.id === cameras[63]!.source.id) {
+		if (source.id === cameras[19].source.id || source.id === cameras[63].source.id) {
 			const visual = await visuals.activateVideoSource(source);
 			assert.ok(visual?.mediaUrl);
 			assert.deepEqual(new Uint8Array(await (await fetch(visual.mediaUrl)).arrayBuffer()), original);

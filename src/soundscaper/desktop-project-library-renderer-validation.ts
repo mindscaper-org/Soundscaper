@@ -31,7 +31,7 @@ export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: n
 		const index: unknown = entry?.value;
 		if (!isEnumerableDataPropertyDescriptor(entry)
 			|| typeof index !== 'number' || !isSafeIntegerInRange(index, 0) || index >= bodyCount
-			|| position > 0 && index <= requiredBodyIndexes[position - 1]!) {
+			|| position > 0 && index <= requiredBodyIndexes[position - 1]) {
 			throw new TypeError('The Soundscaper desktop required body indexes changed.');
 		}
 		requiredBodyIndexes.push(index);

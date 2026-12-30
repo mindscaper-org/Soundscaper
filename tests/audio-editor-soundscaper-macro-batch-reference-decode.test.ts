@@ -53,7 +53,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 				await streamWavBlobPcm(new Blob([bytes]), {
 					onChunk(channels: readonly Float32Array[]) { pcm = converter.push(channels)[0]; },
 				});
-				const tail = converter.finish(original.length * sampleRate / rate)[0]!;
+				const tail = converter.finish(original.length * sampleRate / rate)[0];
 				assert.ok(pcm);
 				const channel = pcm.length ? pcm : tail;
 				return { sampleRate, numberOfChannels: 1, getChannelData: () => channel };
@@ -62,7 +62,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 	} as unknown as BindingParent;
 	let sessionIndex = 0;
 	const createController = () => {
-		const sampleRate = rates[sessionIndex++]!;
+		const sampleRate = rates[sessionIndex++];
 		const project = createSoundscaperProject({ id: 'reference-session', sampleRate,
 			tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
 			clips: [{ id: 'clip', sourceId: 'source', durationFrames: original.length }],
@@ -75,7 +75,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 			async findRepeatedSound(_options, _signal, audio) {
 				assert.ok(audio);
 				observed.push({ ...audio, channels: audio.channels.map(channel => channel.slice()) });
-				audio.channels[0]!.fill(1);
+				audio.channels[0].fill(1);
 				return { matches: [] };
 			},
 		});
@@ -119,7 +119,7 @@ void test('a desktop macro batch reuses alternating reference decodes and gives 
 			return { name: 'Supplied', sampleRate, channels: [Float32Array.of(++customCalls)] };
 		} })).every(row => row.status === 'completed'));
 	assert.equal(customCalls, 2);
-	assert.deepEqual(observed.slice(12).map(input => input.channels[0]![0]), [1, 2]);
+	assert.deepEqual(observed.slice(12).map(input => input.channels[0][0]), [1, 2]);
 	assert.equal(picks, 4);
 	await binding.drain();
 });

@@ -61,17 +61,17 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 			const raw = document as { clips: Record<string, unknown>[]; sources: Record<string, unknown>[]; sampleRate?: number;
 				metadata: Record<string, unknown>; tempoMap: { events: Record<string, unknown>[] }; tracks: { clipIds: string[] }[];
 				projectBin: { clips: Record<string, unknown>[] } };
-			const saved = raw.clips[0]!;
+			const saved = raw.clips[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			if (damage === 'explicit-anchor') saved.anchor = 'future-anchor';
 			if (damage === 'explicit-audio-kind') saved.kind = 'future-clip';
 			if (missingAnchor) delete saved.anchor;
 			if (missingKind) delete saved.kind;
-			if (damage.endsWith('changed-tempo')) raw.tempoMap.events[0]!.bpm = { num: 180, den: 0 };
+			if (damage.endsWith('changed-tempo')) raw.tempoMap.events[0].bpm = { num: 180, den: 0 };
 			if (damage === 'missing-sample-clock') delete raw.sampleRate;
 			if (damage === 'mixed-domain') saved.musicalStartBeat = { num: 3, den: 500 };
-			if (damage === 'bad-source-digest' || damage === 'missing-audio-kind-with-bad-digest') raw.sources[0]!.contentSha256 = 'f'.repeat(64);
-			if (damage === 'competing-track-owner' || damage === 'missing-audio-kind-with-competing-owner') raw.tracks[1]!.clipIds.push(clip.id);
+			if (damage === 'bad-source-digest' || damage === 'missing-audio-kind-with-bad-digest') raw.sources[0].contentSha256 = 'f'.repeat(64);
+			if (damage === 'competing-track-owner' || damage === 'missing-audio-kind-with-competing-owner') raw.tracks[1].clipIds.push(clip.id);
 			if (damage === 'competing-bin-owner') raw.projectBin.clips.push({ ...authored, binItemId: 'distinct-bin-owner' });
 		});
 		const result = await archive.importScapeProject(input, store, { recover: true });
@@ -102,9 +102,9 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 		await controller.actions.project.open(reopened);
 		const output = await render(352);
 		for (const channel of output) {
-			assert.ok(channel[288]! > 0.1, 'the independent bed remains audible');
+			assert.ok(channel[288] > 0.1, 'the independent bed remains audible');
 			assert.equal(channel[expectedStart - 4], 0);
-			if (keepsDialogue) assert.ok(channel[expectedStart + 24]! > 0.2, 'the original dialogue plays at its saved position');
+			if (keepsDialogue) assert.ok(channel[expectedStart + 24] > 0.2, 'the original dialogue plays at its saved position');
 			else assert.equal(channel[expectedStart + 24], 0, 'unverified or contradictory placement remains absent');
 		}
 	});

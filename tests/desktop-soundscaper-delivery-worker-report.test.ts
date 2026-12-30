@@ -17,7 +17,7 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 test('native private-port settlement admits the full report envelope once', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	const [completedJob, failedJob] = fixture.jobs;
-	const { projectIdentity, planFingerprint } = fixture.service.list().entries[0]!;
+	const { projectIdentity, planFingerprint } = fixture.service.list().entries[0];
 	const current = { projectIdentity, planFingerprint };
 	const owner = {};
 	const listeners = new Map<string, (event: unknown, value?: unknown) => void>();

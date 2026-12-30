@@ -416,7 +416,7 @@ function openStore(context: TestContext) {
 		loadNativePluginStateBody(id) {
 			state.reads.push(id);
 			const body = bodies.read(id)?.bytes;
-			if (body && state.changeRead) body[0] = body[0]! ^ 0x80;
+			if (body && state.changeRead) body[0] = body[0] ^ 0x80;
 			return body ?? null;
 		},
 		persistNativePluginStateBody(bytes, expected) {

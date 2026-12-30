@@ -26,7 +26,7 @@ export function groupInheritedCommandChildren(commands: readonly AudioEditorComm
 	const grouped: AudioEditorCommand[] = [];
 	let run: AudioEditorCommand[] = [];
 	const flush = (): void => {
-		if (run.length === 1) grouped.push(run[0]!);
+		if (run.length === 1) grouped.push(run[0]);
 		else if (run.length) grouped.push({ type: 'batch', commands: run });
 		run = [];
 	};

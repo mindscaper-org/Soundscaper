@@ -45,8 +45,8 @@ for (const damage of ['unrelated-metadata', 'region-color', 'region-timing', 'du
 		const originalPlan = resolveMasteringSequenceExport(project, request);
 		assert.ok(originalPlan);
 		assert.deepEqual(originalPlan.cues.map(({ sampleOffset }) => sampleOffset), [7, 126]);
-		const region = project.timelineAnnotations[0]!;
-		const sibling = project.timelineAnnotations[1]!;
+		const region = project.timelineAnnotations[0];
+		const sibling = project.timelineAnnotations[1];
 		const broken = { ...region, color: 'rgb(9,8,7)', ...(damage === 'region-timing' && { endFrame: -1 }),
 			...(damage === 'missing-owner' && { sequenceId: 'missing' }) };
 		const duplicate = { ...region, color: 'orange', name: 'Another production region', startFrame: 10 };
@@ -70,7 +70,7 @@ for (const damage of ['unrelated-metadata', 'region-color', 'region-timing', 'du
 		assert.deepEqual(reopened.clips, [clip]);
 		assert.deepEqual(reopened.masteringSequences, project.masteringSequences);
 		const storedSamples: number[] = [];
-		for await (const chunk of store.readSourceChunks(source.storageKey)) storedSamples.push(...chunk.channels[0]!);
+		for await (const chunk of store.readSourceChunks(source.storageKey)) storedSamples.push(...chunk.channels[0]);
 		assert.deepEqual(storedSamples, [...pcm]);
 		assert.deepEqual(resolveMasteringSequenceExport(reopened, alternate), resolveMasteringSequenceExport(project, alternate));
 		const next = nextTimelineAnnotation(resolveRuntimeTimelineAnnotationsProjection(reopened), { sequenceId, playheadFrame: 0 });

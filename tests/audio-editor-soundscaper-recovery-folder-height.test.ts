@@ -43,19 +43,19 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'missing-collapse',
 			for (const source of value.sources) {
 				assert.equal(source.kind, 'audio');
 				const pcm: number[] = [];
-				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]!);
+				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]);
 				assert.deepEqual(pcm, [...entries.find(entry => entry.source.id === source.id)!.pcm]);
 				const buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: source.sampleRate });
 				buffer.copyToChannel(Float32Array.from(pcm), 0);
 				buffers.set(source.id, buffer);
 			}
 			engine.loadProject(projectForRuntimeConsumers(value), buffers);
-			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 192, includeTail: false }))[0]!.slice();
+			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 192, includeTail: false }))[0].slice();
 		};
 		const expected = await render(project);
 		assert.ok(expected.slice(0, 64).every(sample => sample === 0));
-		assert.ok(expected[140]! < -0.1);
-		const folder = project.trackFolders[0]!;
+		assert.ok(expected[140] < -0.1);
+		const folder = project.trackFolders[0];
 		const invalidCollapse = damage === 'invalid-collapse' || damage === 'invalid-collapse-and-mute';
 		const corruptedFolder: Record<string, unknown> = invalidCollapse ? { ...folder, collapsed: 'expanded' }
 			: damage === 'missing-collapse' ? { ...folder } : { ...folder, height: 1 };

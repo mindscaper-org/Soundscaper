@@ -141,7 +141,7 @@ test('batch enqueue reuses destination and insert results for its fresh summarie
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
 	const summaries = await service.enqueueBatch({
 		items: descriptions.map((description) => ({ description, batch: null })),
-		admission: { ...admission(descriptions[0]!), planFingerprints: descriptions.map(({ planFingerprint }) => planFingerprint) },
+		admission: { ...admission(descriptions[0]), planFingerprints: descriptions.map(({ planFingerprint }) => planFingerprint) },
 	});
 	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => sql);
 	prepare.mock.restore();
@@ -189,7 +189,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 			batch: { batchId, member: { memberId, presetId, label, target, mode, settings } },
 		};
 	});
-	const first = items[0]!;
+	const first = items[0];
 	const expected = items.map(({ batch }) => structuredClone(batch));
 	const admission = { projectIdentity, planFingerprints: items.map(item => item.description.planFingerprint),
 		saved: true as const, clean: true as const, named: true as const };
@@ -255,7 +255,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	} finally { memberObserver.mock.restore(); }
 	assert.equal(memberParses, 0, `warm queue refreshes reparsed ${parsedBytes} batch member bytes`);
 
-	const firstJob = summaries[0]!;
+	const firstJob = summaries[0];
 	const settings = list()[0]?.batchMember?.settings;
 	assert.ok(settings && typeof settings === 'object');
 	Reflect.set(settings, 'programmeNotes', 'changed by a summary caller');
@@ -268,7 +268,7 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(original));
 	write.run(changed, firstJob.jobId);
 	try {
-		const member = expected[0]!.member;
+		const member = expected[0].member;
 		assert.deepEqual(list()[0]?.batchMember, {
 			...member, settings: { ...member.settings, programmeNotes: member.settings.programmeNotes.replace('checked', 'updated') },
 		});
@@ -469,7 +469,7 @@ test('Main queue refresh reuses sealed reports while persisted text stays identi
 					assert.deepEqual(entries.map(row => row.jobId), [...expected.keys()]);
 					for (const row of entries) {
 						assert.deepEqual(row.report, expected.get(row.jobId));
-						assert.equal(Reflect.set(row.report.items[0]!.data, 'details', 'changed by caller'), false);
+						assert.equal(Reflect.set(row.report.items[0].data, 'details', 'changed by caller'), false);
 						assert.deepEqual(row.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: expected.get(row.jobId) }]);
 						assert.equal(row.result, null);
 					}

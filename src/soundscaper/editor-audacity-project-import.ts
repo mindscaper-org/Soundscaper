@@ -65,7 +65,7 @@ function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresse
 			id: `${id}:${index + 1}`, position: point.frame, value: owner.gain * point.value,
 		}));
 		// A legacy envelope ramps from unity when its first point is after zero.
-		if (points[0]!.position > 0) points.unshift({ id: `${id}:start`, position: 0, value: owner.gain });
+		if (points[0].position > 0) points.unshift({ id: `${id}:start`, position: 0, value: owner.gain });
 		const lane = {
 			id, address, timebase: 'absolute-samples', points,
 			segments: points.slice(1).map(() => ({ kind: 'linear' })),

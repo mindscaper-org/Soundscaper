@@ -21,7 +21,7 @@ for (const format of ['mp4', 'mov'] as const) test(`Soundscaper V29 keyed strate
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const project = createSoundscaperProject(framescaperV20Options());
 	const canonicalJson = JSON.stringify(project);
-	const canonicalSource = project.sources[0]!;
+	const canonicalSource = project.sources[0];
 	const canonicalTempoMap = project.tempoMap;
 	assert.equal(Object.isFrozen(canonicalSource), false);
 	assert.equal(Object.isFrozen(canonicalTempoMap), false);
@@ -141,7 +141,7 @@ test('video export accepts a reopened project containing portable binary extensi
 
 test('Soundscaper V29 keyed strategy renders the delivery effect-bypass projection', () => {
 	const options = framescaperV20Options();
-	const audioTrack = (options.tracks as Record<string, unknown>[])[1]!;
+	const audioTrack = (options.tracks as Record<string, unknown>[])[1];
 	audioTrack.effects = [{
 		id: 'audio-limiter', type: 'limiter', enabled: true, bypassed: false,
 		params: { ceiling: -1, lookahead: 0.005, release: 0.1 },
@@ -162,7 +162,7 @@ test('Soundscaper V29 keyed strategy renders the delivery effect-bypass projecti
 	});
 	const exportedTrack = (exportProject.tracks as readonly Readonly<Record<string, unknown>>[])
 		.find(({ id }) => id === 'audio-track')!;
-	const exportedEffect = (exportedTrack.effects as readonly Readonly<Record<string, unknown>>[])[0]!;
+	const exportedEffect = (exportedTrack.effects as readonly Readonly<Record<string, unknown>>[])[0];
 	assert.equal(exportedEffect.bypassed, true);
 	assert.doesNotThrow(() => strategy.createPlan({
 		canonicalProject: project, exportProject, format: 'webm', range: 'project',

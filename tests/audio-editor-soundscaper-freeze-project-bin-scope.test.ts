@@ -42,7 +42,7 @@ void test('reopened Track Freeze projects only the selected track’s clips', as
 		project: { ...opening, projectBin: { clips: [] } }, trackId: track.id, sampleRate: SAMPLE_RATE,
 		renderStartFrame: START_FRAME, renderFrameCount: FRAME_COUNT,
 	});
-	assert.ok(reference.body.channels[0]!.some(sample => Math.abs(sample) > 0.1));
+	assert.ok(reference.body.channels[0].some(sample => Math.abs(sample) > 0.1));
 
 	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine,
 		prepareTimePitchCaches: (snapshot, signal) => controller.prepareCommittedTimePitchCaches(snapshot, signal),

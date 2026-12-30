@@ -59,7 +59,7 @@ void test('mixer edits reconcile the same track effect rack once for all automat
 	const singleLaneReads = editAndCount({ ...project, automationLanes: project.automationLanes.slice(0, 1) });
 	assert.equal(editAndCount(project), singleLaneReads);
 
-	const removedEffect = effects[7]!;
+	const removedEffect = effects[7];
 	const removed = applySoundscaperProjectCommand(project, {
 		type: 'effect/remove', scope: 'track', trackId: track.id, effectId: removedEffect.id,
 	});

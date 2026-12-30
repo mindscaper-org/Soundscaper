@@ -49,11 +49,11 @@ for (const replacementChannels of [1, 2] as const) {
 		const groupIds = createFixtureArray(16, (index) => `playlist-group-${index}`);
 		const base = applySoundscaperProjectCommand(session, { type: 'batch', commands: [
 			...groupIds.map(id => ({ type: 'mixer/bus-add' as const, busType: 'group' as const, bus: { id, name: id } })),
-			{ type: 'mixer/route-update', trackId: voice.id, changes: { groupId: groupIds[0]! } },
+			{ type: 'mixer/route-update', trackId: voice.id, changes: { groupId: groupIds[0] } },
 		] });
 		const incoming = sidechain('key-to-voice', key.id, voice.id, 'voice-gate', [0, 0]);
 		const outgoing = sidechain('voice-to-bed', voice.id, bed.id, 'bed-gate', [0, 1, -1]);
-		const peer = base.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === guides[0]!.track.id);
+		const peer = base.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === guides[0].track.id);
 		assert.ok(peer);
 		const routed = createSoundscaperProject({ ...base,
 			mixer: { ...base.mixer, edges: [...base.mixer.edges.map(edge => edge.id === peer.id ? { ...edge, channelMap: [1, 0] } : edge), incoming, outgoing] },
@@ -220,7 +220,7 @@ void test('Scape playlist recall leaves an implicit channel map to the playback 
 	assert.deepEqual(recalled.mixer, opening.mixer);
 	assert.deepEqual(recalled.clips.find(({ id }) => id === alternate.id), alternate);
 	const after = await render(FRAMES * 2);
-	const centre = Math.fround(AUDIO[15]! * Math.SQRT1_2);
+	const centre = Math.fround(AUDIO[15] * Math.SQRT1_2);
 	assert.deepEqual(after.map(channel => channel[15]), [centre, centre]);
 	assertPcmChannelsEqual(after.map(channel => channel.subarray(FRAMES)), before.map(channel => channel.subarray(FRAMES)), 'exact independent routed guide');
 	assertPcmChannelsEqual(await readCustodyPcm(store, mono), [AUDIO], 'original signed-zero mono take');

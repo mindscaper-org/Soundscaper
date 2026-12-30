@@ -132,7 +132,7 @@ test('transient project-authority read failure is never recorded as permanent st
 	assert.equal(service.list().entries[0]?.state, 'running');
 	await service.fail(claim!.claimId, 'authority-read-failed');
 	assert.equal(service.list().entries[0]?.state, 'failed');
-	service.retry(service.list().entries[0]!.jobId);
+	service.retry(service.list().entries[0].jobId);
 	assert.equal(service.list().entries[0]?.state, 'waiting-for-project');
 	await service.close();
 });
@@ -230,7 +230,7 @@ function authority(value: ReturnType<typeof descriptionFor>) {
 
 function admission(...values: ReturnType<typeof descriptionFor>[]) {
 	return Object.freeze({
-		projectIdentity: values[0]!.projectIdentity,
+		projectIdentity: values[0].projectIdentity,
 		planFingerprints: Object.freeze(values.map(({ planFingerprint }) => planFingerprint)),
 		saved: true as const, clean: true as const, named: true as const,
 	});

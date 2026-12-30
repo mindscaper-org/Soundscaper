@@ -57,15 +57,15 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 		const damaged = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; sources: Record<string, unknown>[];
 				metadata: Record<string, unknown>; tracks: { clipIds: string[] }[]; projectBin: { clips: Record<string, unknown>[] } };
-			const saved = raw.clips[0]!;
+			const saved = raw.clips[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-invalid-title') saved.title = null;
 			else {
 				delete saved.title;
 				if (damage === 'earlier-omitted-clip') raw.clips.unshift({ ...saved, id: 'lost-clip', sourceId: 'lost-source' });
-				if (damage === 'bad-source-digest') raw.sources[0]!.contentSha256 = 'f'.repeat(64);
+				if (damage === 'bad-source-digest') raw.sources[0].contentSha256 = 'f'.repeat(64);
 				if (damage === 'bad-source-extent') saved.sourceStartFrame = 72;
-				if (damage === 'competing-track-owner') raw.tracks[1]!.clipIds.push(clip.id);
+				if (damage === 'competing-track-owner') raw.tracks[1].clipIds.push(clip.id);
 				if (damage === 'competing-bin-owner') raw.projectBin.clips.push({ ...authored, binItemId: 'competing-bin-item' });
 				if (damage === 'competing-source-owner') raw.sources.push({ ...raw.sources[0], name: 'Conflicting source owner.wav' });
 			}
@@ -104,10 +104,10 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 		await controller.actions.project.open(reopened);
 		const output = await render(256);
 		for (const channel of output) {
-			assert.ok(channel[184]! < -0.1, 'the independent music remains audible');
+			assert.ok(channel[184] < -0.1, 'the independent music remains audible');
 			assert.equal(channel[39], 0);
 			assert.equal(channel[104], 0);
-			if (keepsDialogue) assert.ok(channel[64]! > 0.1, 'trimmed dialogue plays at its saved position');
+			if (keepsDialogue) assert.ok(channel[64] > 0.1, 'trimmed dialogue plays at its saved position');
 			else assert.equal(channel[64], 0, 'unverified or contradictory clips remain absent');
 		}
 		if (repairedSlot !== null) {

@@ -51,8 +51,8 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 				items: descriptions.map(description => ({ description, batch: null })),
 				admission: { projectIdentity: PROJECT, planFingerprints: descriptions.map(({ planFingerprint }) => planFingerprint), saved: true, clean: true, named: true },
 			});
-			const first = descriptions[0]!;
-			const claim = await service.claimNext({ projectIdentity: PROJECT, planFingerprint: first.planFingerprint }, enqueued[0]!.jobId);
+			const first = descriptions[0];
+			const claim = await service.claimNext({ projectIdentity: PROJECT, planFingerprint: first.planFingerprint }, enqueued[0].jobId);
 			assert.ok(claim);
 			const list = async () => await handlers.get(CHANNELS.list)!(owner, { currentProjectIdentity: PROJECT }) as { entries: readonly SoundscaperDeliverySummary[] };
 			const initial = await list();
@@ -484,7 +484,7 @@ test('completed queue results parse once while exact persisted result and descri
 		for (let refresh = 0; refresh < 6; refresh++) {
 			const entries = list();
 			assert.deepEqual(entries, completed);
-			assert.equal(Reflect.set(entries[0]!.result!.report.items[0]!.data, 'details', 'mutated by caller'), false);
+			assert.equal(Reflect.set(entries[0].result!.report.items[0].data, 'details', 'mutated by caller'), false);
 		}
 	} finally { observed.mock.restore(); }
 	assert.equal(resultParses, completed.length);

@@ -57,17 +57,17 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { tracks: (Record<string, unknown> & { labels: Record<string, unknown>[] })[];
 				sequences: { trackIds: string[] }[]; metadata: Record<string, unknown> };
-			const captionTrack = raw.tracks[1]!;
+			const captionTrack = raw.tracks[1];
 			if (damage === 'unrelated-metadata') {
 				raw.metadata.year = 2026;
 				return;
 			}
 			if (damage === 'explicit-type') captionTrack.type = null;
 			else delete captionTrack.type;
-			if (damage === 'missing-label-and-audio-type') delete raw.tracks[0]!.type;
-			if (damage.startsWith('conflicting-sequence')) raw.sequences[1]!.trackIds.push(captions.id);
+			if (damage === 'missing-label-and-audio-type') delete raw.tracks[0].type;
+			if (damage.startsWith('conflicting-sequence')) raw.sequences[1].trackIds.push(captions.id);
 			if (damage === 'contradictory-media-fields') captionTrack.clipIds = [clip.id];
-			if (damage === 'invalid-label-extent') captionTrack.labels[0]!.endFrame = -1;
+			if (damage === 'invalid-label-extent') captionTrack.labels[0].endFrame = -1;
 		});
 		const damaged = damagedGuide ? await rewriteScapeManifest(edited, (manifest: unknown) => {
 			const { assets } = manifest as { assets: { sourceId: string; sha256: string }[] };

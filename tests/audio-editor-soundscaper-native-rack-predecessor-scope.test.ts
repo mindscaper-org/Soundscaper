@@ -62,7 +62,7 @@ void test('renaming a reopened project with only first-party inserts skips nativ
 	});
 	const beforeRefusal = clipboardProject(controller.project);
 	await assert.rejects(async () => {
-		await controller.actions.edit.commit({ type: 'effect/add', scope: 'track', trackId: tracks[0]!.id, effect: { ...effect } });
+		await controller.actions.edit.commit({ type: 'effect/add', scope: 'track', trackId: tracks[0].id, effect: { ...effect } });
 	}, /atomic native plug-in binding/iu);
 	assert.deepEqual(clipboardProject(controller.project), beforeRefusal);
 	assert.equal(rackReads, 0, 'a rename preserves the existing native rack topology');

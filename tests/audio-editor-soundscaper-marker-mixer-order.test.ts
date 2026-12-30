@@ -47,8 +47,8 @@ void test('adding a timeline marker keeps the existing order of folder and ordin
 	assert.deepEqual(before.mixer.groups.map(({ id }) => id), [folderId, userGroup]);
 	assert.equal(before.automationLanes.length, 1);
 	const pcm = await render(frames * 2);
-	assert.ok(pcm[0]![frames / 2]! > 0);
-	assert.ok(pcm[0]![frames + frames / 2]! < 0);
+	assert.ok(pcm[0][frames / 2] > 0);
+	assert.ok(pcm[0][frames + frames / 2] < 0);
 
 	const set = Map.prototype.set;
 	let channelWidthEntries = 0;

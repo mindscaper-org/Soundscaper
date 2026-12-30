@@ -66,10 +66,10 @@ for (const damage of ['omitted', 'overlapping-takes', 'partial-cover', 'unavaila
 		const edited = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const raw = document as { takeGroups: Record<string, unknown>[] };
 			const programme = raw.takeGroups[0] as { compRegions: Record<string, unknown>[]; takes: Record<string, unknown>[] };
-			if (damage === 'explicit-foreign-take') programme.compRegions[0]!.takeId = 'other-take';
-			else delete programme.compRegions[0]!.takeId;
-			if (damage === 'partial-cover') programme.takes[0]!.endSample = 98;
-			if (damage === 'invalid-source-window') programme.takes[0]!.sourceStartSample = 16;
+			if (damage === 'explicit-foreign-take') programme.compRegions[0].takeId = 'other-take';
+			else delete programme.compRegions[0].takeId;
+			if (damage === 'partial-cover') programme.takes[0].endSample = 98;
+			if (damage === 'invalid-source-window') programme.takes[0].sourceStartSample = 16;
 			if (damage === 'occupied-group') raw.takeGroups.splice(1, 0, competing);
 		});
 		const damaged = damage === 'unavailable-competitor' ? await rewriteScapeManifest(edited, (manifest: unknown) => {

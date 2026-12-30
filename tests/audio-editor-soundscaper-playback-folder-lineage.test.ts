@@ -27,8 +27,8 @@ for (const staleMap of [false, true]) void test(`reopened Play and delivery reta
 	const base = createSoundscaperProject({ id: 'foldered-playback-lineage', sampleRate, sources: [voice, guide],
 		clips: [voiceClip, guideClip], tracks: [voiceTrack, guideTrack], trackFolders: folders, primarySequenceId: 'programme',
 		sequences: [{ id: 'programme', rate: { num: 30, den: 1 }, trackIds: [voiceTrack.id, guideTrack.id], trackNodes: [
-			{ kind: 'folder', id: folders[0]!.id, parentFolderId: null },
-			{ kind: 'track', id: voiceTrack.id, parentFolderId: folders[0]!.id },
+			{ kind: 'folder', id: folders[0].id, parentFolderId: null },
+			{ kind: 'track', id: voiceTrack.id, parentFolderId: folders[0].id },
 			...folders.slice(1).map(({ id }) => ({ kind: 'folder' as const, id, parentFolderId: null })),
 			{ kind: 'track', id: guideTrack.id, parentFolderId: null },
 		] }],
@@ -77,8 +77,8 @@ for (const staleMap of [false, true]) void test(`reopened Play and delivery reta
 	}).finally(() => URL.revokeObjectURL(exportUrl));
 	const { channels } = readWavePcm(new Uint8Array(exported));
 	assertPcmChannelsEqual(channels.map(channel => channel.slice(0, frames)), [new Float32Array(frames), new Float32Array(frames)], 'the muted folder render');
-	assert.ok(channels[1]![frames + 16]! > 0);
-	assert.equal(channels[0]![frames + 16], staleMap ? 0 : channels[1]![frames + 16]);
+	assert.ok(channels[1][frames + 16] > 0);
+	assert.equal(channels[0][frames + 16], staleMap ? 0 : channels[1][frames + 16]);
 	assert.deepEqual(clipboardProject(controller.project).mixer.edges.find(({ id }) => id === guideRoute.id)?.channelMap, savedMap);
 	assertPcmChannelsEqual(await readCustodyPcm(store, voice), [voicePcm], 'unchanged signed-zero dialogue');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged signed-zero guide');

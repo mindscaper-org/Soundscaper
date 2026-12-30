@@ -60,7 +60,7 @@ for (const damage of ['unrelated-metadata', 'conflicting-body'] as const) {
 		const damaged = await rewriteScapeProjectDocument(saved.blob, (value: unknown) => {
 			const raw = value as { metadata: { year: unknown }; tracks: { audioFreeze: { renderFrameCount: number } }[] };
 			raw.metadata.year = 2026;
-			if (damage === 'conflicting-body') raw.tracks[DAMAGED_TRACK]!.audioFreeze.renderFrameCount = FRAMES - 1;
+			if (damage === 'conflicting-body') raw.tracks[DAMAGED_TRACK].audioFreeze.renderFrameCount = FRAMES - 1;
 		});
 
 		let partialFreezeClones = 0;

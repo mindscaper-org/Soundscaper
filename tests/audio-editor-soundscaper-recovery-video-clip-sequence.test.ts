@@ -63,7 +63,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			});
 			const source = index === 1 && external ? attachExternalMedia(original,
 				{ reference: 'alternate-original', byteLength: bytes.byteLength, sha256: fixture.sourceSha256 }, 'video') : original;
-			const sequence = sequences[index]!;
+			const sequence = sequences[index];
 			const clip = createVideoClip({ id: `${source.id}-clip`, sourceId: source.id, sequenceId: sequence.id,
 				sequenceStartFrame: index, sequenceFrameCount: 1, sourceInFrame: index, sourceFrameCount: 1,
 				...(!!damage.includes('picture-title') && { title: fixture.file.name }),
@@ -95,7 +95,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			await guideWriter.commit();
 		}
 		let project = createSoundscaperProject({ id: 'missing-secondary-picture-sequence', sampleRate: SAMPLE_RATE, metadata: { artist: 'Dialogue archive' },
-			primarySequenceId: sequences[0]!.id, sources: [...(guides.length ? [guide] : []), primary.source, alternate.source, speech],
+			primarySequenceId: sequences[0].id, sources: [...(guides.length ? [guide] : []), primary.source, alternate.source, speech],
 			clips: [...guides.map(({ clip }) => clip), primary.clip, alternate.clip, dialogue],
 			tracks: [...guides.map(({ track }) => track), primary.track, alternate.track, audio],
 			sequences: [{ ...sequences[0], trackIds: [...guides.map(({ track }) => track.id), primary.track.id] },
@@ -110,27 +110,27 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; metadata: Record<string, unknown>;
 				sequences: { trackIds: string[]; rate: unknown }[]; tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[] };
-			const picture = raw.clips[guides.length + 1]!;
-			if (independentRepair) delete raw.clips[guides.length]!.kind;
+			const picture = raw.clips[guides.length + 1];
+			if (independentRepair) delete raw.clips[guides.length].kind;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (granular) { raw.metadata.year = 2026; delete picture.kind; delete picture.sequenceId; }
 			else if (damage === 'invalid-picture-title') picture.title = 0;
 			else if (damage.startsWith('missing-picture-title')) delete picture.title;
 			else if (damage === 'explicit-other-kind') picture.kind = 'audio';
 			else if (damage.startsWith('missing-kind') || damage === 'mixed-missing-kind' || damage === 'mixed-missing-both' || scaled) delete picture.kind;
-			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0]!.id;
+			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0].id;
 			else delete picture.sequenceId;
-			if (damage.endsWith('competing-track') && !mixed) raw.tracks[0]!.clipIds.push(alternate.clip.id);
-			if (damage === 'mixed-competing-track') raw.tracks[1]!.clipIds.push(alternate.clip.id);
-			if (damage === 'mixed-duplicate-clip') raw.clips[0]!.id = alternate.clip.id;
+			if (damage.endsWith('competing-track') && !mixed) raw.tracks[0].clipIds.push(alternate.clip.id);
+			if (damage === 'mixed-competing-track') raw.tracks[1].clipIds.push(alternate.clip.id);
+			if (damage === 'mixed-duplicate-clip') raw.clips[0].id = alternate.clip.id;
 			if (damage === 'missing-kind-wrong-source') picture.sourceId = speech.id;
 			if (damage.startsWith('missing-kind-no-sequence') || damage === 'mixed-missing-both') delete picture.sequenceId;
-			if (damage === 'competing-sequence') raw.sequences[0]!.trackIds.push(alternate.track.id);
-			if (damage === 'damaged-clock' || damage === 'missing-ownership-with-damaged-clock') raw.sequences[1]!.rate = { num: 4, den: 0 };
+			if (damage === 'competing-sequence') raw.sequences[0].trackIds.push(alternate.track.id);
+			if (damage === 'damaged-clock' || damage === 'missing-ownership-with-damaged-clock') raw.sequences[1].rate = { num: 4, den: 0 };
 			if (damage.endsWith('invalid-picture-extent') || damage === 'missing-picture-title-invalid-extent') {
 				picture.sourceInFrame = alternate.timing.reference.frameCount;
 			}
-			if (damage === 'bad-original-digest' || damage === 'missing-picture-title-bad-digest') raw.sources[1]!.contentSha256 = 'f'.repeat(64);
+			if (damage === 'bad-original-digest' || damage === 'missing-picture-title-bad-digest') raw.sources[1].contentSha256 = 'f'.repeat(64);
 		});
 		let archive = edited;
 		if (mixed) {
@@ -139,7 +139,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			const entries = unzipSync(new Uint8Array(await edited.arrayBuffer()));
 			const body = entries[asset.entry];
 			assert.ok(body && body.byteLength > 4);
-			body[4] = body[4]! ^ 0xff;
+			body[4] = body[4] ^ 0xff;
 			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: edited.type });
 		}
 		let resolutions = 0;
@@ -214,8 +214,8 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			assert.ok(changes.some(({ path, reasonCode }) => path === 'clips[0]' && reasonCode === 'clip-media-unavailable'));
 		}
 		if (retainsPicture) {
-			assert.deepEqual(reopened.clips, project.clips.filter(({ id }) => !mixed || id !== guides[0]!.clip.id));
-			assert.deepEqual(reopened.tracks, project.tracks.map(track => mixed && track.id === guides[0]!.track.id ? { ...track, clipIds: [] } : track));
+			assert.deepEqual(reopened.clips, project.clips.filter(({ id }) => !mixed || id !== guides[0].clip.id));
+			assert.deepEqual(reopened.tracks, project.tracks.map(track => mixed && track.id === guides[0].track.id ? { ...track, clipIds: [] } : track));
 			assert.deepEqual(reopened.sequences, project.sequences);
 			assert.deepEqual(reopened.clips.filter(clip => clip.avLinkId === 'alternate-sync').map(clip => {
 				const { timelineStartFrame, timelineEndFrame } = resolveRuntimeClipProjection(reopened, clip);

@@ -32,7 +32,7 @@ for (const damage of [
 			id: 'dialogue-level', address: effect ? { kind: 'effect', strip, effectId: compressor.id, parameterId: 'threshold' }
 				: { kind: 'strip', strip, parameterId: discrete ? 'mute' : 'gain' },
 			timebase: 'absolute-samples', points: ['intro', 'rise', 'ending', 'fade'].map((id, index) => ({
-				id, position: 100 * index, value: values[index]!,
+				id, position: 100 * index, value: values[index],
 			})), segments: discrete ? [{ kind: 'hold' }, { kind: 'hold' }, { kind: 'hold' }]
 				: [{ kind: 'hold' }, { kind: 'eased' }, { kind: 'bezier',
 					control1: { position: { num: 225, den: 1 }, value: effect ? -16 : 1 },
@@ -70,7 +70,7 @@ for (const damage of [
 		assert.deepEqual(reopened.sources, [source]);
 		assert.deepEqual(reopened.clips, [clip]);
 		const loadedPcm: number[] = [];
-		for await (const chunk of store.readSourceChunks(source.storageKey)) loadedPcm.push(...chunk.channels[0]!);
+		for await (const chunk of store.readSourceChunks(source.storageKey)) loadedPcm.push(...chunk.channels[0]);
 		assert.deepEqual(loadedPcm, [...pcm]);
 		const automationReports = copy.changes.filter(({ path }) => path.startsWith('automationLanes'));
 		if (hasDuplicate || damage === 'duplicate-point') {

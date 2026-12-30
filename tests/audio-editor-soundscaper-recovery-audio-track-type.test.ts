@@ -59,34 +59,34 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			for (const source of value.sources) {
 				assert.equal(source.kind, 'audio');
 				const pcm: number[] = [];
-				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]!);
+				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]);
 				assert.deepEqual(pcm, [...entries.find(entry => entry.source.id === source.id)!.pcm]);
 				const buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: source.sampleRate });
 				buffer.copyToChannel(Float32Array.from(pcm), 0);
 				buffers.set(source.id, buffer);
 			}
 			engine.loadProject(projectForRuntimeConsumers(value), buffers);
-			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 224, includeTail: false }))[0]!.slice();
+			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 224, includeTail: false }))[0].slice();
 		};
 		const expected = await render(project, sender);
 		assert.equal(expected[30], 0.15625);
-		assert.ok(expected[150]! < -0.1);
+		assert.ok(expected[150] < -0.1);
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const archive = await runtime.exportScapeProject(project, sender);
 		assert.ok(archive.blob);
 		const damagedDocument = await rewriteScapeProjectDocument(archive.blob, (document: unknown) => {
 			const raw = document as { tracks: Record<string, unknown>[]; clips: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			if (emptyCase) {
-				delete raw.tracks[2]!.type;
-				if (damage === 'empty-competing-label-shape') raw.tracks[2]!.labels = [];
+				delete raw.tracks[2].type;
+				if (damage === 'empty-competing-label-shape') raw.tracks[2].labels = [];
 			} else if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
-			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'opaque-future';
+			else if (damage === 'explicit-invalid-type') raw.tracks[0].type = 'opaque-future';
 			else {
-				delete raw.tracks[0]!.type;
+				delete raw.tracks[0].type;
 				if (damage.endsWith('with-metadata')) raw.metadata.year = 2026;
-				if (missingClipKind) delete raw.clips[0]!.kind;
-				if (damage === 'contradictory-audio-fields') raw.tracks[0]!.labels = [];
-				if (damage === 'conflicting-clip-owner') raw.tracks[1]!.clipIds = ['music-clip', 'dialogue-clip'];
+				if (missingClipKind) delete raw.clips[0].kind;
+				if (damage === 'contradictory-audio-fields') raw.tracks[0].labels = [];
+				if (damage === 'conflicting-clip-owner') raw.tracks[1].clipIds = ['music-clip', 'dialogue-clip'];
 			}
 		});
 		const damaged = unverifiedPcm || lostSibling ? await rewriteScapeManifest(damagedDocument, (manifest: unknown) => {
@@ -143,6 +143,6 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		assert.deepEqual(reopened.automationLanes, project.automationLanes);
 		const repairedType = damage.startsWith('absent-audio-type') ? 'tracks[0].type' : damage === 'empty-audio-type' ? 'tracks[2].type' : null;
 		assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), repairedType ? [[repairedType, 'data-reset']] : []);
-		if (emptyCase) assert.match(typeRepairs[0]!.reason, /saved insert rack and controls/u);
+		if (emptyCase) assert.match(typeRepairs[0].reason, /saved insert rack and controls/u);
 	});
 }

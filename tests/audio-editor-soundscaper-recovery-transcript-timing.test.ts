@@ -66,14 +66,14 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		const exported = await runtime.exportScapeProject(project, sender);
 		assert.ok(exported.blob);
 		assert.equal(exported.manifest.assets.filter(({ kind }) => kind === ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1).length, 2);
-		const targetBody = entries[0]!.published.reference.body;
-		const targetAudio = exported.manifest.assets.find(({ sourceId }) => sourceId === entries[0]!.source.id);
+		const targetBody = entries[0].published.reference.body;
+		const targetAudio = exported.manifest.assets.find(({ sourceId }) => sourceId === entries[0].source.id);
 		assert.ok(targetAudio);
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { assistanceAssets: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
-				const target = raw.assistanceAssets[0]!;
+				const target = raw.assistanceAssets[0];
 				if (damage === 'duplicate-reference') raw.assistanceAssets.push({ ...target, recipeVersion: 2 });
 				delete target.sourceVideoTimingSha256;
 				if (damage === 'conflicting-source-digest') target.sourceSha256 = 'f'.repeat(64);
@@ -100,12 +100,12 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		assert.notEqual(reopened.id, project.id);
 		const expectedEntries = damage === 'corrupt-managed-pcm' ? entries.slice(1) : entries;
 		assert.deepEqual(reopened.clips, expectedEntries.map(({ clip }) => clip));
-		if (damage === 'corrupt-managed-pcm') assert.equal(await recipient.getSourceMetadata(entries[0]!.source.storageKey), null);
+		if (damage === 'corrupt-managed-pcm') assert.equal(await recipient.getSourceMetadata(entries[0].source.storageKey), null);
 		const reports = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.sourceVideoTimingSha256')) ?? [];
 		for (const { source, pcm } of expectedEntries) {
 			const stored: number[] = [];
-			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]!);
+			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]);
 			assert.deepEqual(stored, [...pcm]);
 		}
 		const visible = visibleTranscriptReferences({ ...reopened,
@@ -146,7 +146,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		if (damage === 'unrelated-metadata') {
 			const occupied = createSoundscaperEphemeralProjectStore();
 			context.after(async () => { await occupied.close(); });
-			const original = entries[0]!;
+			const original = entries[0];
 			const held = createAudioSource({ id: original.source.id, sampleRate, channelCount: 1, frameCount: original.pcm.length });
 			const heldWriter = await occupied.beginSourceWrite(held.storageKey, held);
 			const heldPcm = new Float32Array(original.pcm.length).fill(0.75);
@@ -162,9 +162,9 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 			assert.ok(rebound);
 			assert.equal(rebound.sourceId, reboundClip.sourceId);
 			assert.notEqual(rebound.body.storageKey, original.published.reference.body.storageKey);
-			assert.deepEqual(collisionProject.assistanceAssets.find(({ id }) => id === entries[1]!.published.reference.id), entries[1]!.published.reference);
+			assert.deepEqual(collisionProject.assistanceAssets.find(({ id }) => id === entries[1].published.reference.id), entries[1].published.reference);
 			const heldSamples: number[] = [];
-			for await (const chunk of occupied.readSourceChunks(held.storageKey)) heldSamples.push(...chunk.channels[0]!);
+			for await (const chunk of occupied.readSourceChunks(held.storageKey)) heldSamples.push(...chunk.channels[0]);
 			assert.deepEqual(heldSamples, [...heldPcm]);
 		}
 	});
@@ -179,7 +179,7 @@ async function corruptAssetBody(archive: Blob, target: string, offset: number): 
 			let body = await entry.getData(new BlobWriter());
 			if (entry.filename === target) {
 				const altered = new Uint8Array(await body.arrayBuffer());
-				altered[offset] = altered[offset]! ^ 1;
+				altered[offset] = altered[offset] ^ 1;
 				body = new Blob([altered]);
 			}
 			await writer.add(entry.filename, body.stream());

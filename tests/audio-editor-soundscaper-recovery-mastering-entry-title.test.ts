@@ -55,14 +55,14 @@ for (const damage of ['unrelated-metadata', 'numeric-title', 'object-title', 'in
 			const raw = document as { masteringSequences: { id: string; sequenceId: string; entries: Record<string, unknown>[] }[];
 				metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const album = raw.masteringSequences[0]!;
-			const entry = album.entries[1]!;
+			const album = raw.masteringSequences[0];
+			const entry = album.entries[1];
 			entry.title = damage === 'object-title' ? { value: 'Unreliable title' } : 42;
 			if (damage === 'invalid-entry-metadata') entry.metadata = { performer: 1 };
 			if (damage === 'missing-region') entry.annotationId = 'unavailable-region';
 			if (damage === 'wrong-owner') album.sequenceId = otherSequence.id;
 			if (damage === 'duplicate-sequence') raw.masteringSequences.push({ ...album });
-			if (damage === 'duplicate-entry') entry.id = album.entries[0]!.id;
+			if (damage === 'duplicate-entry') entry.id = album.entries[0].id;
 			if (damage === 'fades-exceed-region') entry.fadeOutFrames = 33;
 		});
 		const result = await archive.importScapeProject(input, store, { recover: true });

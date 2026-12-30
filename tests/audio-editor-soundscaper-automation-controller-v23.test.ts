@@ -160,7 +160,7 @@ test('retiring a retargeted Touch gesture does not preview its new parameter', (
 	host.startTransport();
 	binding.actions.beginGesture('voice-gain', 0.75);
 	const project = host.host.project;
-	const lane = project.automationLanes[0]!;
+	const lane = project.automationLanes[0];
 	const retargeted = applySoundscaperProjectCommand(project, {
 		type: 'automation-lane/set', laneId: lane.id, expected: { ...lane },
 		lane: { ...lane, address: { ...ADDRESS, parameterId: 'pan' } },
@@ -206,7 +206,7 @@ test('a revision change on the same host object invalidates the automation lock 
 	const binding = createSoundscaperAutomationControllerBinding(host.host);
 	binding.actions.setMode('touch', 'voice-gain');
 
-	Object.assign(project.tracks[0]!, { locked: true });
+	Object.assign(project.tracks[0], { locked: true });
 	Object.assign(project, { revision: project.revision + 1 });
 	host.replaceProject(project);
 

@@ -175,7 +175,7 @@ export async function recoverSoundscaperScape<Result>(
 					const maximumCapture = timing ? VIDEO_TIMING_ASSET_MAXIMUM_BYTES : external ? MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES
 						: captureScript ? asset.size : 0;
 					const body = maximumCapture && asset.size <= maximumCapture ? new Uint8Array(asset.size) : null;
-					await awaitScapeOperation(entry.getData(new WritableStream<Uint8Array>({ write(bytes) {
+					await awaitScapeOperation(entry.getData(new WritableStream({ write(bytes) {
 						signal?.throwIfAborted();
 						consumeBytes(bytes.byteLength, asset.entry);
 						digest.update(bytes);

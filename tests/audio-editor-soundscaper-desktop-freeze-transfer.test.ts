@@ -109,7 +109,7 @@ test('desktop freeze receipt acquires an absent source create-only and rolls bac
 	const acquired = await acquireSoundscaperDesktopFreezeBodies(fixture.snapshot, bridge, store);
 	assert.equal(acquired.acquiredBodyCount, 1);
 	assert.equal(requested.length, 1);
-	assert.deepEqual(writes.map(([channel]) => [...channel!]), [[...SAMPLES]]);
+	assert.deepEqual(writes.map(([channel]) => [...channel]), [[...SAMPLES]]);
 	assert.deepEqual(commits, [{ ifAbsent: true }]);
 	await acquired.rollback();
 	await acquired.rollback();
@@ -383,7 +383,7 @@ function canonicalPcm(samples: Float32Array): Uint8Array {
 	const view = new DataView(bytes.buffer);
 	view.setUint32(0, samples.length, true);
 	for (let index = 0; index < samples.length; index += 1) {
-		view.setFloat32(4 + index * 4, samples[index]!, true);
+		view.setFloat32(4 + index * 4, samples[index], true);
 	}
 	return bytes;
 }

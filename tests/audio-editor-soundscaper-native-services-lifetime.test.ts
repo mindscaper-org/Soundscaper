@@ -203,7 +203,7 @@ function lifetimeFixture() {
 		selectNativePluginInstallation: async () => ({ entries: [] }),
 		instantiateNativePlugin: async () => {
 			plugins.add('plugin-instance-1');
-			project.tracks[0]!.effects.push({ id: 'effect-1', bypassed: false });
+			project.tracks[0].effects.push({ id: 'effect-1', bypassed: false });
 			return pluginProjection();
 		},
 		runNativePluginOffline: async ({ instanceId }: Readonly<{ instanceId: string }>) => {

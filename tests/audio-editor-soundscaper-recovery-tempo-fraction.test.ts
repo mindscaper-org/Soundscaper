@@ -51,7 +51,7 @@ for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 's
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { tempoMap: { events: Record<string, unknown>[] }; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const event = raw.tempoMap.events[slot]!;
+			const event = raw.tempoMap.events[slot];
 			event.bpm = { num: slot === 0 ? 240 : 180, den: damage === 'zero-denominator' ? 0 : 2,
 				...(damage === 'unexpected-fraction-field' && { override: true }) };
 			if (damage === 'duplicate-event') event.id = 'origin';
@@ -67,7 +67,7 @@ for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 's
 		assertPcmChannelsEqual(await readCustodyPcm(store, audio), [PCM], 'verified stored PCM');
 		const repaired = damage === 'musical-tempo' || damage === 'sample-locked-tempo' || damage === 'initial-tempo';
 		const expectedStart = repaired || damage === 'unrelated-metadata' ? 560 : 480;
-		assert.equal(resolveRuntimeClipProjection(reopened, reopened.clips[0]!).timelineStartFrame, expectedStart);
+		assert.equal(resolveRuntimeClipProjection(reopened, reopened.clips[0]).timelineStartFrame, expectedStart);
 		assert.deepEqual(runtimeTimelineAnnotationContentRange(reopened), { startFrame: expectedStart, endFrame: expectedStart });
 		const notes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)?.filter(change =>
 			change.path.endsWith('.bpm') && change.reason.includes('equivalent')) ?? [];

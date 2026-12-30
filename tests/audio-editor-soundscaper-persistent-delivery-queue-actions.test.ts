@@ -34,12 +34,12 @@ test('enqueue returns the admitted jobs and wakes the worker with the exact deri
 
 	assert.deepEqual(await composition.queue.enqueueBatch(batch()), ['11'.repeat(24)]);
 	assert.equal(fixture.enqueues.length, 1);
-	const admission = fixture.enqueues[0]!;
+	const admission = fixture.enqueues[0];
 	assert.deepEqual(admission.admission.projectIdentity, IDENTITY);
 	assert.deepEqual(admission.admission.planFingerprints,
 		admission.items.map(({ description }) => description.planFingerprint));
-	assert.equal(admission.items[0]!.description.destinationGrantId, GRANT_ID);
-	assert.deepEqual(JSON.parse(admission.items[0]!.description.planPayload), {
+	assert.equal(admission.items[0].description.destinationGrantId, GRANT_ID);
+	assert.deepEqual(JSON.parse(admission.items[0].description.planPayload), {
 		kind: 'soundscaper-persistent-audio-delivery-plan', version: 1,
 		executor: 'ordinary-audio-export-v1',
 		settings: SETTINGS, exportPlan: EXPORT_PLAN,
@@ -55,7 +55,7 @@ test('enqueue returns the admitted jobs and wakes the worker with the exact deri
 	assert.deepEqual(fixture.claims, [{
 		jobId: '11'.repeat(24), currentAuthority: {
 			projectIdentity: IDENTITY,
-			planFingerprint: admission.items[0]!.description.planFingerprint,
+			planFingerprint: admission.items[0].description.planFingerprint,
 		},
 	}]);
 });
@@ -72,7 +72,7 @@ test('retry publishes the queued state and wakes the worker for the requested jo
 
 	await composition.queue.retry(failed.jobId);
 	assert.deepEqual(fixture.controls, [['retry', { jobId: failed.jobId }]]);
-	assert.equal(composition.queue.list().entries[0]!.state, 'queued');
+	assert.equal(composition.queue.list().entries[0].state, 'queued');
 	await setImmediate();
 	assert.deepEqual(fixture.claims.map(({ jobId }) => jobId), [failed.jobId]);
 });
@@ -109,7 +109,7 @@ test('reauthorizing a destination returns the grant and restarts its waiting job
 
 	assert.deepEqual(await composition.queue.reauthorizeDestination(GRANT_ID), { grantId: GRANT_ID });
 	assert.deepEqual(fixture.controls, [['reauthorizeDestination', { grantId: GRANT_ID }]]);
-	assert.equal(composition.queue.list().entries[0]!.state, 'queued');
+	assert.equal(composition.queue.list().entries[0].state, 'queued');
 	await setImmediate();
 	assert.deepEqual(fixture.claims.map(({ jobId }) => jobId), [waiting.jobId]);
 });
@@ -129,7 +129,7 @@ test('a rejected retry preserves its failure and does not wake the worker', asyn
 	await assert.rejects(composition.queue.retry(failed.jobId), (error) => error === failure);
 	await setImmediate();
 	assert.equal(fixture.listReads(), readsBefore);
-	assert.equal(composition.queue.list().entries[0]!.state, 'failed');
+	assert.equal(composition.queue.list().entries[0].state, 'failed');
 	assert.deepEqual(fixture.claims, []);
 });
 

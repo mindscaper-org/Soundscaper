@@ -150,7 +150,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 
 	function admitIndependentRange(start: number, end: number): void {
 		if (end - start <= 8) {
-			for (let index = start; index < end; index += 1) admit([independent[index]!], false);
+			for (let index = start; index < end; index += 1) admit([independent[index]], false);
 			return;
 		}
 		if (admit(independent.slice(start, end), false, false)) return;
@@ -161,7 +161,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 
 	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
-		const accepted = attempt(`clips[${block[0]!.index}]`, draft => {
+		const accepted = attempt(`clips[${block[0].index}]`, draft => {
 			const additions = block.map(({ clip }) => detach ? { ...clip, avLinkId: null } : clip);
 			draft.clips = [...values(draft.clips), ...additions];
 			const additionsByTrack = new Map<unknown, unknown[]>();

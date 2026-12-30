@@ -67,10 +67,10 @@ for (const damage of ['unrelated-metadata', 'conflicting-lane', 'crossed-ownersh
 		const damaged = await rewriteScapeProjectDocument(saved.blob, (value: unknown) => {
 			const document = value as { metadata: Record<string, unknown>; tracks: Record<string, unknown>[] };
 			document.metadata.year = 2026;
-			if (damage === 'conflicting-lane') document.tracks[DAMAGED_PAIR * 2 + 1]!.laneGroupId = 'conflicting-lane';
+			if (damage === 'conflicting-lane') document.tracks[DAMAGED_PAIR * 2 + 1].laneGroupId = 'conflicting-lane';
 			if (damage === 'crossed-ownership') {
-				const left = document.tracks[DAMAGED_PAIR * 2 + 1]!;
-				const right = document.tracks[(DAMAGED_PAIR + 1) * 2 + 1]!;
+				const left = document.tracks[DAMAGED_PAIR * 2 + 1];
+				const right = document.tracks[(DAMAGED_PAIR + 1) * 2 + 1];
 				[left.laneGroupId, right.laneGroupId] = [right.laneGroupId, left.laneGroupId];
 			}
 		});

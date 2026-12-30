@@ -78,8 +78,8 @@ void test('Recover Copy omits malformed source references and preserves their in
 	assert.ok(saved.blob);
 	const damaged = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 		const raw = document as { clips: { sourceId: unknown }[]; projectBin: { clips: { sourceId: unknown }[] } };
-		raw.clips[0]!.sourceId = { toString: null };
-		raw.projectBin.clips[0]!.sourceId = [source.id];
+		raw.clips[0].sourceId = { toString: null };
+		raw.projectBin.clips[0].sourceId = [source.id];
 	});
 
 	const recovered = await runtime.importScapeProject(damaged, recipient, { recover: true });
@@ -137,7 +137,7 @@ void test('Recover Copy skips source comparisons when its report already identif
 	const original = sources.at(-1)!;
 	assert.deepEqual(reopened.sources, [...intended.sources.slice(0, -1), { ...original, name: original.id }]);
 	assert.deepEqual(reopened.clips, intended.clips);
-	for (const source of [sources[0]!, original]) assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [samples], source.id);
+	for (const source of [sources[0], original]) assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [samples], source.id);
 	const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
 	assert.deepEqual(changes.filter(({ path }) => path.startsWith('sources')).map(({ path, reasonCode }) => [path, reasonCode]),
 		[[`sources[${sources.length - 1}].name`, 'media-name-reset']]);

@@ -143,14 +143,14 @@ test('editor commands reuse validation of deeply frozen undo documents', () => {
 	const opened = historyWith(['user-a', 'user-b']);
 	const [entry, ...remaining] = opened.undoStack;
 	let historicalReads = 0;
-	const project = new Proxy(freezeTree(structuredClone(entry!.project)), {
+	const project = new Proxy(freezeTree(structuredClone(entry.project)), {
 		ownKeys(target) {
 			historicalReads += 1;
 			return Reflect.ownKeys(target);
 		},
 	});
 	const runtime = createSoundscaperProjectRuntimeSelection();
-	const history = { ...opened, undoStack: [{ ...entry!, project }, ...remaining] };
+	const history = { ...opened, undoStack: [{ ...entry, project }, ...remaining] };
 	const changed = runtime.executeCommand(history, { type: 'project/rename', title: 'First edit' });
 	const firstReads = historicalReads;
 	assert.ok(firstReads > 0);
@@ -161,12 +161,12 @@ test('editor commands reuse validation of deeply frozen undo documents', () => {
 
 test('an undo document with a mutable descendant is revalidated even when its root is frozen', () => {
 	const opened = historyWith(['user-a']);
-	const entry = opened.undoStack[0]!;
+	const entry = opened.undoStack[0];
 	const project = Object.freeze(structuredClone(entry.project));
 	const history = { ...opened, undoStack: [{ ...entry, project }] };
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	runtime.executeCommand(history, { type: 'project/rename', title: 'First edit' });
-	Object.assign(project.tracks[0]!, { type: 'unsupported-track' });
+	Object.assign(project.tracks[0], { type: 'unsupported-track' });
 	assert.throws(() => runtime.executeCommand(history, { type: 'project/rename', title: 'Second edit' }), /track/iu);
 });
 

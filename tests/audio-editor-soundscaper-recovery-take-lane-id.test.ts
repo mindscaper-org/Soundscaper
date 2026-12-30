@@ -69,12 +69,12 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 			const raw = document as { metadata: Record<string, unknown>;
 				takeGroups: (Record<string, unknown> & { takes: Record<string, unknown>[] })[] };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const group = raw.takeGroups[compSlot]!;
+			const group = raw.takeGroups[compSlot];
 			if (invalidSource) {
-				if (damage === 'invalid-selected-take-source') group.takes[0]!.sourceId = [selected.sourceId];
-				else group.takes[1]!.sourceId = [other.sourceId];
+				if (damage === 'invalid-selected-take-source') group.takes[0].sourceId = [selected.sourceId];
+				else group.takes[1].sourceId = [other.sourceId];
 				if (damage === 'invalid-source-with-competing-take') {
-					raw.takeGroups.push({ ...raw.takeGroups[1]!, id: 'unavailable-competitor',
+					raw.takeGroups.push({ ...raw.takeGroups[1], id: 'unavailable-competitor',
 						startSample: 128, endSample: 136, laneOrder: ['competing-lane'], lanes: [{ id: 'competing-lane' }],
 						takes: [{ ...other, sourceId: 'unavailable-source', laneId: 'competing-lane', startSample: 128, endSample: 136 }],
 						compRegions: [],
@@ -86,7 +86,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 				const value = { toString: null };
 				if (damage === 'malformed-lane-after-media-loss') group.lanes = [{ id: value }, { id: other.laneId }];
 				if (damage === 'malformed-order-entry-after-media-loss') group.laneOrder = [value, other.laneId];
-				if (damage === 'malformed-take-lane-after-media-loss') group.takes[0]!.laneId = value;
+				if (damage === 'malformed-take-lane-after-media-loss') group.takes[0].laneId = value;
 				if (damage === 'malformed-comp-reference-after-media-loss') {
 					group.compRegions = [{ ...authored.compRegions[0], takeId: value }];
 				}
@@ -101,7 +101,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 				delete group.lanes;
 				if (damage === 'missing-lane-inventory-with-incomplete-order') group.laneOrder = [selected.laneId];
 				if (damage === 'missing-lane-inventory-with-unavailable-competitor') {
-					const competitor: (typeof raw.takeGroups)[number] = { ...raw.takeGroups[1]!, id: 'lost-competing-group',
+					const competitor: (typeof raw.takeGroups)[number] = { ...raw.takeGroups[1], id: 'lost-competing-group',
 						startSample: 128, endSample: 136, laneOrder: [selected.laneId],
 						takes: [{ id: 'lost-competing-take', laneId: selected.laneId, sourceId: 'lost-media', startSample: 128, endSample: 136, sourceStartSample: 0 }],
 						compRegions: [],
@@ -112,12 +112,12 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 				return;
 			}
 			if (damage === 'explicit-empty-lane-inventory') { group.lanes = []; return; }
-			const take = group.takes[0]!;
+			const take = group.takes[0];
 			if (damage === 'explicit-invalid-lane-id') take.laneId = 'foreign-lane';
 			else delete take.laneId;
 			if (damage === 'wrong-lane-order') group.laneOrder = ['foreign-lane'];
 			if (damage === 'invalid-audio-extent') take.sourceStartSample = 1;
-			if (damage === 'competing-lane-after-media-loss') raw.takeGroups.push({ ...raw.takeGroups[1]!, id: 'lost-competing-group',
+			if (damage === 'competing-lane-after-media-loss') raw.takeGroups.push({ ...raw.takeGroups[1], id: 'lost-competing-group',
 				startSample: 128, endSample: 136, laneOrder: [selected.laneId], lanes: [{ id: selected.laneId }],
 				takes: [{ id: 'lost-competing-take', laneId: selected.laneId, sourceId: 'lost-media', startSample: 128, endSample: 136, sourceStartSample: 0 }],
 				compRegions: [],
@@ -130,7 +130,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 			const entries = unzipSync(new Uint8Array(await input.arrayBuffer()));
 			const payload = entries[asset.entry];
 			assert.ok(payload && payload.length > 4);
-			payload[4] = payload[4]! ^ 1;
+			payload[4] = payload[4] ^ 1;
 			input = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: input.type });
 		}
 		const recovered = await archive.importScapeProject(input, store, { recover: true });
@@ -176,6 +176,6 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		const [output] = await readCustodyPcm(store, source);
 		assert.ok(output);
 		const samples = output.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample);
-		assertPcmSamplesEqual(samples, Float32Array.from(expected.channels[0]!), 'Flatten output from the recovered take');
+		assertPcmSamplesEqual(samples, Float32Array.from(expected.channels[0]), 'Flatten output from the recovered take');
 	});
 }

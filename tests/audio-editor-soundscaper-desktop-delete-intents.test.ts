@@ -45,7 +45,7 @@ void test('restarting with persisted desktop delete intents verifies field names
 	});
 	try { assert.deepEqual(await intents.list(), expected); }
 	finally { observe.mock.restore(); }
-	await intents.remove(expected[0]!);
+	await intents.remove(expected[0]);
 	assert.deepEqual(await intents.list(), expected.slice(1));
 	const { metadataRevision: _metadataRevision, ...remaining } = validIntent();
 	const invalid = { ...remaining, extra: true };

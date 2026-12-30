@@ -395,7 +395,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			}
 			for (const bodyIndex of admission.requiredBodyIndexes) {
 				assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
-				await this.#uploadBody(publicationId, bodyIndex, bodies[bodyIndex]!, upload.stream, request.signal)
+				await this.#uploadBody(publicationId, bodyIndex, bodies[bodyIndex], upload.stream, request.signal)
 			}
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 			finishEntryId = admission.projectEntryId

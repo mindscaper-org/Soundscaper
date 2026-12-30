@@ -54,7 +54,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 		}
 		for (const candidate of range) accepted.set(candidate.index, candidate.playlist);
 		const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
-		if (admit(range[0]!.slot, surviving, range.length === 1, range.flatMap(({ takeGraph }) => takeGraph ? [takeGraph] : []))) {
+		if (admit(range[0].slot, surviving, range.length === 1, range.flatMap(({ takeGraph }) => takeGraph ? [takeGraph] : []))) {
 			for (const { slot, renamed, changes } of range) {
 				if (renamed) note(`${slot}.name`, 'Reset an invalid dormant playlist name.', 'data-reset');
 				for (const change of changes ?? []) note(change.path, change.reason, change.reasonCode);

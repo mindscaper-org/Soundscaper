@@ -36,7 +36,7 @@ test('bundled video exports matching-clock PCM without loading the sample-rate c
 		assert.equal(sameRate.byteLength, sameRate.bytes.byteLength);
 
 		const converted = await deliver(44_100);
-		assert.ok(converted.streamed[0]!.subarray(0, 5).some(sample => sample !== 0));
+		assert.ok(converted.streamed[0].subarray(0, 5).some(sample => sample !== 0));
 		assert.notDeepEqual(converted.streamed, exact);
 		assert.deepEqual(converted.bytes, sameRate.bytes);
 		context.diagnostic(`Sample-rate modules loaded by a cold 48 kHz export: ${sameRateLoads.length}`);
@@ -66,8 +66,8 @@ test('bundled video exports matching-clock PCM without loading the sample-rate c
 					assert.equal(codec, 'aac-m4a');
 					return { async encode(produce: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
 						await produce(async channels => {
-							streamed.forEach((plane, index) => plane.set(channels[index]!, offset));
-							offset += channels[0]!.length;
+							streamed.forEach((plane, index) => plane.set(channels[index], offset));
+							offset += channels[0].length;
 						});
 						return { blob: encodedAudio, bytes: null, extension: '.m4a', mimeType: 'audio/mp4', async cleanup() { cleaned = true; } };
 					} };

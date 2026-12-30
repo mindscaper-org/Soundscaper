@@ -48,7 +48,7 @@ for (const ripple of [false, true]) {
 		const opening = clipboardProject(controller.project);
 		const renderFrames = GUIDE_START + LENGTH;
 		const before = await render(renderFrames);
-		assert.ok(before[0]![LATER_START]! > 0);
+		assert.ok(before[0][LATER_START] > 0);
 		const scratchEdges = new Set(original.mixer.edges.flatMap(edge => edge.source.kind === 'track'
 			&& edge.source.id.startsWith('scratch-track-') ? [edge.id] : []));
 		assert.equal(scratchEdges.size, SCRATCH_TRACK_COUNT);

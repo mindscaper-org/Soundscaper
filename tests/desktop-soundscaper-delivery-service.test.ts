@@ -144,7 +144,7 @@ test('pause, order, batch authority, events, cancellation, retry and report rema
 	assert.equal(service.list().paused, true);
 	assert.equal(await service.claimNext(authority(first)), null);
 	service.resume();
-	service.reorder(queued[1]!.jobId, 0);
+	service.reorder(queued[1].jobId, 0);
 	assert.deepEqual(service.list().entries.map(({ label }) => label), ['Second', 'First']);
 
 	let claim = await service.claimNext(authority(second));
@@ -167,7 +167,7 @@ test('pause, order, batch authority, events, cancellation, retry and report rema
 		report: result(claim!.description, 4, undefined, 'second.wav').report,
 		currentAuthority: authority(second), revalidateAuthority: () => authority(second),
 	});
-	const completed = service.list().entries[0]!;
+	const completed = service.list().entries[0];
 	assert.equal(completed.state, 'completed');
 	assert.equal(completed.result?.publication.fileName, 'second.wav');
 	assert.deepEqual(completed.batchMember, {
@@ -180,7 +180,7 @@ test('pause, order, batch authority, events, cancellation, retry and report rema
 	assert.equal(firstEvents.hasMore, true);
 	const nextEvents = service.events({ afterSequence: firstEvents.nextSequence, limit: 1_000 });
 	assert.ok(nextEvents.events.length > 0);
-	assert.ok(nextEvents.events[0]!.sequence > firstEvents.events.at(-1)!.sequence);
+	assert.ok(nextEvents.events[0].sequence > firstEvents.events.at(-1)!.sequence);
 	await service.close();
 });
 
@@ -287,7 +287,7 @@ test('publication preserves stale-plan at the final authenticated authority boun
 		report: result(claim!.description, 4, undefined, 'plan-boundary.wav').report,
 		currentAuthority, revalidateAuthority: () => currentAuthority,
 	}), /plan no longer matches/u);
-	const stale = service.list().entries[0]!;
+	const stale = service.list().entries[0];
 	assert.equal(stale.state, 'stale');
 	assert.equal(stale.lastFailureCode, 'stale-plan');
 	assert.equal((await readdir(fixture.outputRoot)).includes('plan-boundary.wav'), false);
@@ -306,7 +306,7 @@ test('publication refuses sealed-byte tampering and a byte-identical foreign fin
 		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName, size: 4 });
 		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 		await service.finishWrite(writer.writeId);
-		const staging = (await readdir(fixture.privateStagingRoot))[0]!;
+		const staging = (await readdir(fixture.privateStagingRoot))[0];
 		if (foreignFinal) await writeFile(join(fixture.outputRoot, fileName), Uint8Array.of(1, 2, 3, 4));
 		else await writeFile(join(fixture.privateStagingRoot, staging), Uint8Array.of(9, 9, 9, 9));
 		await assert.rejects(service.complete({
@@ -358,7 +358,7 @@ test('publication authenticates the linked inode and recovers a crash after link
 	releaseSoundscaperDeliveryWriterLease(takeoverDatabase!, takeoverLease!);
 	takeoverDatabase!.close();
 	const recovered = await fixture.start({ now: () => nowMs });
-	const completed = recovered.list().entries[0]!;
+	const completed = recovered.list().entries[0];
 	assert.equal(completed.state, 'completed');
 	assert.deepEqual(await readdir(fixture.outputRoot), ['linked.wav']);
 	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
@@ -381,7 +381,7 @@ test('tampering after the final staging inspection cannot publish changed bytes'
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'race.wav', size: 4 });
 	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
 	await service.finishWrite(writer.writeId);
-	stagingPath = join(fixture.privateStagingRoot, (await readdir(fixture.privateStagingRoot))[0]!);
+	stagingPath = join(fixture.privateStagingRoot, (await readdir(fixture.privateStagingRoot))[0]);
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId, report: result(claim!.description, 4, undefined, 'race.wav').report,
 		currentAuthority: authority(queuedDescription), revalidateAuthority: () => authority(queuedDescription),
@@ -472,7 +472,7 @@ test('lease loss during an active write leaves successor recovery intact and clo
 	await assert.rejects(service.writeChunk({
 		writeId: writer.writeId, offset: 0, bytes: Uint8Array.of(1, 2),
 	}), /fenced|taken over/u);
-	const partial = (await readdir(fixture.privateStagingRoot))[0]!;
+	const partial = (await readdir(fixture.privateStagingRoot))[0];
 	await service.close();
 	assert.ok((await readdir(fixture.privateStagingRoot)).includes(partial),
 		'the fenced owner leaves only its opaque private recovery state');
@@ -531,7 +531,7 @@ function authority(value: ReturnType<typeof descriptionFor>) {
 
 function admission(...values: ReturnType<typeof descriptionFor>[]) {
 	return Object.freeze({
-		projectIdentity: values[0]!.projectIdentity,
+		projectIdentity: values[0].projectIdentity,
 		planFingerprints: Object.freeze(values.map(({ planFingerprint }) => planFingerprint)),
 		saved: true as const, clean: true as const, named: true as const,
 	});

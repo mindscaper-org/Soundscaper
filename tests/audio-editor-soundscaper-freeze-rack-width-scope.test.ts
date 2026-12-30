@@ -12,8 +12,8 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 void test('Freeze checks rack width only for the selected track in planning and rendering', async context => {
 	const sampleRate = 48_000;
 	const pcm = [Float32Array.of(0.125, -0, -0.5, 0.75)];
-	const voiceSource = createAudioSource({ id: 'voice-source', sampleRate, channelCount: 1, frameCount: pcm[0]!.length });
-	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voiceSource.id, durationFrames: pcm[0]!.length });
+	const voiceSource = createAudioSource({ id: 'voice-source', sampleRate, channelCount: 1, frameCount: pcm[0].length });
+	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voiceSource.id, durationFrames: pcm[0].length });
 	const guides = createFixtureArray(128, (index) => {
 		const source = createAudioSource({ id: `guide-source-${index}`, sampleRate, channelCount: 1, frameCount: 64 });
 		const clip = createAudioClip({ id: `guide-clip-${index}`, sourceId: source.id, durationFrames: 64,
@@ -38,7 +38,7 @@ void test('Freeze checks rack width only for the selected track in planning and 
 	});
 	try {
 		const range = planFreezeRange(project, 'voice');
-		assert.deepEqual(range, { renderStartFrame: 0, renderFrameCount: pcm[0]!.length });
+		assert.deepEqual(range, { renderStartFrame: 0, renderFrameCount: pcm[0].length });
 		const planned = unrelatedWidthEntries;
 		const rendered = await renderFreezeBody(store, { project }, () => ({
 			loadProject(document) {

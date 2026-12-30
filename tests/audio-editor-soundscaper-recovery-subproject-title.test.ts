@@ -20,7 +20,7 @@ for (const damage of ['unrelated-track', 'missing-title', 'long-title', 'invalid
 		const musicPcm = Float32Array.of(0.375, -0.25, 0.125, -0.75);
 		const loadSamples = async (storageKey: string): Promise<Float32Array[]> => {
 			const chunks: Float32Array[] = [];
-			for await (const chunk of store.readSourceChunks(storageKey)) chunks.push(chunk.channels[0]!);
+			for await (const chunk of store.readSourceChunks(storageKey)) chunks.push(chunk.channels[0]);
 			return chunks;
 		};
 		const saveChild = async (id: string, title: string, samples: Float32Array) => {

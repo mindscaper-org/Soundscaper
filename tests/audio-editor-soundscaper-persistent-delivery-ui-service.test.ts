@@ -90,7 +90,7 @@ test('reauthorizing an older job preserves a separately selected destination for
 	const older = { grantId: 'aa'.repeat(24) };
 	assert.deepEqual(await fixture.service.reauthorizeDestination(older.grantId), older);
 	await fixture.service.enqueueBatch(deliveryBatch());
-	assert.equal(fixture.calls.enqueue[0]!.items[0]!.description.destinationGrantId, destination?.grantId);
+	assert.equal(fixture.calls.enqueue[0].items[0].description.destinationGrantId, destination?.grantId);
 });
 
 test('the restart mirror exposes persistent states, reports, control, order, and same-root reauthorization', async () => {

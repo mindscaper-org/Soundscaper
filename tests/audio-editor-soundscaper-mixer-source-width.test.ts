@@ -68,7 +68,7 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	const withGroup = applySoundscaperProjectCommand(base, {
 		type: 'mixer/bus-add', busType: 'group', bus: { id: group, name: 'Dialogue group' },
 	});
-	const firstGuide = guides[0]!.track.id;
+	const firstGuide = guides[0].track.id;
 	const project = createSoundscaperProject({ ...withGroup, mixer: { ...withGroup.mixer, edges: withGroup.mixer.edges.map(edge => (
 		edge.source.kind === 'track' && edge.source.id === firstGuide ? { ...edge, channelMap: [1, 0] } : edge
 	)) } });

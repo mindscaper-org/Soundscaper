@@ -38,7 +38,7 @@ void test('Freeze tail honors a filter lane only on the filter owner', () => {
 	assert.deepEqual(planFreezeRange(automate('guide'), 'voice'), staticVoice);
 	const automatedGuide = automate('guide');
 	let unrelatedPointReads = 0;
-	const observedGuide = { ...automatedGuide, automationLanes: [new Proxy(automatedGuide.automationLanes[0]!, {
+	const observedGuide = { ...automatedGuide, automationLanes: [new Proxy(automatedGuide.automationLanes[0], {
 		getOwnPropertyDescriptor(target, property) {
 			if (property === 'points') unrelatedPointReads += 1;
 			return Reflect.getOwnPropertyDescriptor(target, property);
@@ -88,7 +88,7 @@ for (const rack of ['empty', 'bypassed', 'disabled-insert'] as const) {
 		const renderFrameCount = 7_200;
 		const reference = await renderFreezeBody(store, controller, native.createEngine,
 			{ project: opened, trackId: track.id, sampleRate, renderStartFrame: 0, renderFrameCount });
-		assert.ok(reference.body.channels[0]!.some((sample, frame) => frame >= source.frameCount && sample > 0.25));
+		assert.ok(reference.body.channels[0].some((sample, frame) => frame >= source.frameCount && sample > 0.25));
 		const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine });
 		let guideAddresses = 0;
 		const freezeObject = Object.freeze;

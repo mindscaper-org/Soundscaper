@@ -103,7 +103,7 @@ test('AUP4 rejects unowned binary content in the native plug-in state root', asy
 	const portable = await embedSoundscaperNativePluginStatesInAup4(project, { loadNativePluginStateBody: () => bytes })
 	const carrier = structuredClone(portable)
 	const entries = (carrier.opaqueExtensions as { aup4UnknownNodes: { node: { content: unknown[] } }[] }).aup4UnknownNodes
-	entries[0]!.node.content.push({ kind: 'blob', name: 'unowned', value: bytes })
+	entries[0].node.content.push({ kind: 'blob', name: 'unowned', value: bytes })
 	await assert.rejects(() => recoverSoundscaperNativePluginStatesFromAup4(carrier, {}), /inventory is malformed/u)
 })
 
@@ -237,7 +237,7 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 			await Promise.resolve()
 			loadedStateIds.push(id)
 			Object.assign(caller, { title: 'Edited while state is loading' })
-			Object.assign(caller.nativePluginStates[2]!, { stablePluginId: 'caller-only.plugin' })
+			Object.assign(caller.nativePluginStates[2], { stablePluginId: 'caller-only.plugin' })
 			return originals.get(id) ?? null
 		},
 	}).finally(() => { exportFields.mock.restore() })

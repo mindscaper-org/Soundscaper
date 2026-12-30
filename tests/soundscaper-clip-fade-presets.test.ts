@@ -32,11 +32,11 @@ for (const clearingValue of [undefined, null]) {
 			});
 			const shapeField = edge === 'in' ? 'fadeInShape' : 'fadeOutShape';
 			const otherField = edge === 'in' ? 'fadeOutShape' : 'fadeInShape';
-			const initial = project.clips[0]!;
+			const initial = project.clips[0];
 			const history = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(project), {
 				type: 'clip/update', clipId: 'clip', changes: { [shapeField]: clearingValue },
 			}, { now: NOW });
-			const cleared = history.present.clips[0]!;
+			const cleared = history.present.clips[0];
 			assert.equal(validateSoundscaperProject(history.present), true);
 			assert.equal(Object.hasOwn(cleared, shapeField), false);
 			assert.equal(cleared[otherField], initial[otherField]);
@@ -53,7 +53,7 @@ for (const clearingValue of [undefined, null]) {
 			const restored = parseScapeProjectDocument(serializeScapeProjectDocument(redone.present)) as typeof project;
 			assert.equal(validateSoundscaperProject(restored), true);
 			assert.deepEqual(restored.clips, history.present.clips);
-			const restoredClip = restored.clips[0]!;
+			const restoredClip = restored.clips[0];
 			const fadeFrames = edge === 'in' ? restoredClip.fadeInFrames : restoredClip.fadeOutFrames;
 			const durationFrames = restoredClip.durationFrames;
 			assert.ok(typeof fadeFrames === 'number' && typeof durationFrames === 'number');

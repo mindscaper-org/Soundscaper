@@ -66,7 +66,7 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 			frameCount: pcm.length, sampleRate, channelCount: 1, contentSha256: independentlyHashPcm([pcm]) }));
 		for (const [index, source] of sources.entries()) {
 			const writer = await sender.beginSourceWrite(source.storageKey, source);
-			await writer.write([authoredSamples[index]!]);
+			await writer.write([authoredSamples[index]]);
 			await writer.commit();
 		}
 		const clips = sources.map(({ id }, index) => createAudioClip({ id: `item-${index}`, sourceId: id,
@@ -78,16 +78,16 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 			primarySequenceId: 'programme', sequences: [
 				{ id: 'programme', rate: { num: 25, den: 1 }, trackIds: tracks.slice(0, 24).map(track => track.id) },
 				{ id: 'alternate', rate: { num: 30, den: 1 }, trackIds: tracks.slice(24).map(track => track.id) },
-			], selection: { startFrame: 8, endFrame: 72, trackIds: [tracks[0]!.id], clipIds: [clips[0]!.id] } });
+			], selection: { startFrame: 8, endFrame: 72, trackIds: [tracks[0].id], clipIds: [clips[0].id] } });
 		const exported = await archive.exportScapeProject(saved, sender);
 		assert.ok(exported.blob);
 		const damagedIndex = 23;
-		const damagedId = tracks[damagedIndex]!.id;
-		const originalOwner = tracks[7]!.id;
+		const damagedId = tracks[damagedIndex].id;
+		const originalOwner = tracks[7].id;
 		const damaged = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
-			if (damage === 'invalid-height') raw.tracks[damagedIndex]!.height = 8;
-			else if (damage === 'duplicate-id') raw.tracks[damagedIndex]!.id = originalOwner;
+			if (damage === 'invalid-height') raw.tracks[damagedIndex].height = 8;
+			else if (damage === 'duplicate-id') raw.tracks[damagedIndex].id = originalOwner;
 			else raw.metadata.year = 2026;
 		});
 		const clone = globalThis.structuredClone;
@@ -112,7 +112,7 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 		assert.deepEqual(reopened.clips, saved.clips);
 		assert.deepEqual(reopened.selection, saved.selection);
 		for (const [index, source] of sources.entries()) {
-			assertPcmChannelsEqual(await readCustodyPcm(store, source), [authoredSamples[index]!], source.id);
+			assertPcmChannelsEqual(await readCustodyPcm(store, source), [authoredSamples[index]], source.id);
 		}
 		const changes = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.startsWith('tracks[')) ?? [];
@@ -123,8 +123,8 @@ for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as
 		await controller.actions.project.open(reopened);
 		const actual = await render(192);
 		for (const channel of actual) {
-			assert.ok(channel[32]! > 0.1);
-			assert.ok(channel[128]! < -0.05);
+			assert.ok(channel[32] > 0.1);
+			assert.ok(channel[128] < -0.05);
 		}
 		await controller.actions.project.open(saved);
 		assertPcmChannelsEqual(actual, await render(192), 'the recovered tracks render the original mix');

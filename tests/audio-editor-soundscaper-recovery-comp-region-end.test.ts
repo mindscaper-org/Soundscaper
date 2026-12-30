@@ -44,9 +44,9 @@ for (const damage of ['unrelated-metadata', 'invalid-end', 'duplicate-region-id'
 			const raw = value as { metadata: Record<string, unknown>; takeGroups: { compRegions: Record<string, unknown>[] }[] };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
-				const middle = raw.takeGroups[0]!.compRegions[1]!;
+				const middle = raw.takeGroups[0].compRegions[1];
 				middle.endSample = 200;
-				if (damage === 'duplicate-region-id') middle.id = raw.takeGroups[0]!.compRegions[0]!.id;
+				if (damage === 'duplicate-region-id') middle.id = raw.takeGroups[0].compRegions[0].id;
 				if (damage === 'overlapping-start') middle.startSample = 97;
 				if (damage === 'competing-group') raw.takeGroups.splice(1, 0, competing);
 			}

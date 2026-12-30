@@ -42,7 +42,7 @@ test('a Soundscaper selection edit shares the admitted command view with its dra
 		{ type: 'project/rename', title: 'After tempo change' },
 	] }, { now: LATER });
 	assert.equal(batch.present.title, 'After tempo change');
-	assert.deepEqual(batch.present.tempoMap.events[0]!.bpm, { num: 60, den: 1 });
+	assert.deepEqual(batch.present.tempoMap.events[0].bpm, { num: 60, den: 1 });
 	assert.equal(batch.present.revision, updated.present.revision + 1);
 });
 
@@ -58,7 +58,7 @@ test('Soundscaper history dispatches its retained title command snapshot', conte
 	const edited = executeSoundscaperProjectCommand(history, command, { now: LATER });
 	assert.equal(inspectedCommands.size, 2);
 	assert.ok(inspectedCommands.has(command));
-	assert.ok(inspectedCommands.has(edited.undoStack[0]!.command));
+	assert.ok(inspectedCommands.has(edited.undoStack[0].command));
 	assert.equal(edited.present.title, 'Single snapshot');
 	command.title = 'Caller changed';
 	assert.deepEqual(edited.undoStack[0]?.command, { type: 'project/rename', title: 'Single snapshot' });
@@ -86,7 +86,7 @@ test('ordinary Soundscaper history edits reuse the admitted document and command
 	const edited = executeSoundscaperProjectCommand(history, command, { now: LATER });
 	assert.equal(before.size, 2);
 	assert.ok(before.has(command));
-	assert.ok(before.has(edited.undoStack[0]!.command));
+	assert.ok(before.has(edited.undoStack[0].command));
 	assert.equal(presentInspections, 2);
 	assert.equal(edited.present.selection.endFrame, 27);
 	assert.equal(edited.present.revision, history.present.revision + 1);
@@ -155,7 +155,7 @@ test('renaming through history detaches the successor and Undo with two inventor
 	assert.strictEqual(applySoundscaperProjectCommand(renamed.present, { type: 'project/rename', title: ' After ' }), renamed.present);
 	assert.strictEqual(executeSoundscaperProjectCommand(renamed, { type: 'project/rename', title: ' After ' }), renamed);
 	assert.equal(inventories, 2);
-	const retained = renamed.undoStack[0]!.project.sources;
+	const retained = renamed.undoStack[0].project.sources;
 	assert.notEqual(renamed.present.sources, history.present.sources);
 	assert.notEqual(renamed.present.sources[0], history.present.sources[0]);
 	assert.notEqual(renamed.present.sources[0], retained[0]);
@@ -179,9 +179,9 @@ test('a title change retains the detached, admitted selection arrays', context =
 	});
 	const edited = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'After' }, { now: LATER });
 	assert.equal(selections.length, 1);
-	assert.strictEqual(edited.selection.trackIds, selections[0]!.trackIds);
-	assert.strictEqual(edited.selection.clipIds, selections[0]!.clipIds);
-	assert.strictEqual(edited.selection.annotationIds, selections[0]!.annotationIds);
+	assert.strictEqual(edited.selection.trackIds, selections[0].trackIds);
+	assert.strictEqual(edited.selection.clipIds, selections[0].clipIds);
+	assert.strictEqual(edited.selection.annotationIds, selections[0].annotationIds);
 	assert.deepEqual(edited.selection.annotationIds, ['cue']);
 	assert.notEqual(edited.selection.annotationIds, project.selection.annotationIds);
 });
@@ -207,7 +207,7 @@ test('Soundscaper Undo validates the incoming snapshot and its final stamped clo
 	const project = createSoundscaperProject({ id: 'restore-project', title: 'Before', now: NOW });
 	const opening = createSoundscaperProjectHistory(project);
 	const changed = executeSoundscaperProjectCommand(opening, { type: 'project/rename', title: 'After' }, { now: NOW });
-	const entry = changed.undoStack[0]!;
+	const entry = changed.undoStack[0];
 	const counts = { source: 0, unstamped: 0, stamped: 0 };
 	const ownKeys = Reflect.ownKeys;
 	context.mock.method(Reflect, 'ownKeys', (value: object) => {
@@ -238,10 +238,10 @@ test('Soundscaper history refuses to restore an entry belonging to another proje
 	const foreign = createSoundscaperProject({ id: 'other-project', now: NOW });
 	const history = createSoundscaperProjectHistory(project);
 	const edited = executeSoundscaperProjectCommand(history, { type: 'project/rename', title: 'After' }, { now: LATER });
-	const undoEntry = { ...edited.undoStack[0]!, project: foreign };
+	const undoEntry = { ...edited.undoStack[0], project: foreign };
 	assert.throws(() => undoSoundscaperProjectCommand({ ...edited, undoStack: [undoEntry] }), /history snapshot.*project ID/u);
 	const undone = undoSoundscaperProjectCommand(edited, { now: LATER });
-	const redoEntry = { ...undone.redoStack[0]!, project: foreign };
+	const redoEntry = { ...undone.redoStack[0], project: foreign };
 	assert.throws(() => redoSoundscaperProjectCommand({ ...undone, redoStack: [redoEntry] }), /history snapshot.*project ID/u);
 	assert.equal(edited.present.id, project.id);
 	assert.equal(undone.present.id, project.id);

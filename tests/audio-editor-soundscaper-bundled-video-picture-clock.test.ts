@@ -33,7 +33,7 @@ for (const timing of ['authored', 'shifted', 'duplicate'] as const) {
 		const reopened = await readPicture(new Blob([result]));
 		assert.deepEqual(reopened.packets.map(packet => packet.data), picture.packets.map(packet => packet.data));
 		for (const [index, packet] of reopened.packets.entries()) {
-			assert.ok(Math.abs(packet.timestamp - picture.packets[index]!.timestamp) <= 1 / reopened.timescale);
+			assert.ok(Math.abs(packet.timestamp - picture.packets[index].timestamp) <= 1 / reopened.timescale);
 		}
 	});
 }
@@ -59,7 +59,7 @@ async function createPicture(timing: 'authored' | 'shifted' | 'duplicate') {
 	const blob = new Blob([target.buffer]);
 	const result = await readPicture(blob);
 	assert.equal(result.packets.length, fixture.packets.length);
-	assert.ok(result.packets.some((packet, index) => index > 0 && result.packets[index - 1]!.timestamp > packet.timestamp));
+	assert.ok(result.packets.some((packet, index) => index > 0 && result.packets[index - 1].timestamp > packet.timestamp));
 	assert.ok(Math.abs(Math.max(...result.packets.map(packet => packet.timestamp + packet.duration))
 		- result.packets.length * FRAME_SECONDS) <= 1 / result.timescale);
 	return { blob, packets: result.packets };

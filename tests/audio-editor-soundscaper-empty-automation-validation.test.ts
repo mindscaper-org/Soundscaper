@@ -21,7 +21,7 @@ void test('document admission avoids indexing mixer edges for an empty automatio
 	assert.equal(indexed, 0);
 	assert.throws(() => validateSoundscaperProject({ ...project, automationLanes: Object.assign([], { opaque: true }) }), /arrays cannot carry named or symbol properties/u);
 	const lane = {
-		id: 'route-curve', timebase: 'absolute-samples', address: { kind: 'edge', edgeId: project.mixer.edges[0]!.id, parameterId: 'level' },
+		id: 'route-curve', timebase: 'absolute-samples', address: { kind: 'edge', edgeId: project.mixer.edges[0].id, parameterId: 'level' },
 		points: [{ id: 'start', position: 0, value: 1 }], segments: [],
 	};
 	const automated = createSoundscaperProject({ id: project.id, tracks, automationLanes: [lane] });

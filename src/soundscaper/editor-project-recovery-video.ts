@@ -80,7 +80,7 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 		? indexSavedCandidates(tracks, trackIds) : null;
 	const repairs: SoundscaperRecoveryVideoClipRepair[] = [];
 	for (const { index, clip, missingKind, missingSequence } of candidates) {
-		const savedIndex = clipSlots[index]!;
+		const savedIndex = clipSlots[index];
 		// A lost body may remove a competing clip from the retained project.
 		if (typeof clip.id !== 'string' || clipsById.get(clip.id) !== savedClips[savedIndex]) continue;
 		const trackId = tracksByClip.get(clip.id)?.ownerId;

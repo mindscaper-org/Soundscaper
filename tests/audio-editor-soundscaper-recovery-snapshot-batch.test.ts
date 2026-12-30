@@ -50,10 +50,10 @@ for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const)
 			const { metadata } = document as { metadata: { sessionSnapshots: {
 				id: string; name: unknown; state: { clips: { durationFrames: number }[] };
 			}[] } };
-			const entry = metadata.sessionSnapshots[damagedSlot]!;
+			const entry = metadata.sessionSnapshots[damagedSlot];
 			if (damage === 'invalid-name') entry.name = null;
-			if (damage === 'invalid-state') entry.state.clips[0]!.durationFrames = -1;
-			if (damage === 'duplicate-id') entry.id = snapshots[0]!.id;
+			if (damage === 'invalid-state') entry.state.clips[0].durationFrames = -1;
+			if (damage === 'duplicate-id') entry.id = snapshots[0].id;
 		});
 		const copy = globalThis.structuredClone;
 		let partialDrafts = 0;

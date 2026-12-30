@@ -42,7 +42,7 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 			for (const source of value.sources) {
 				assert.equal(source.kind, 'audio');
 				const pcm: number[] = [];
-				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]!);
+				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]);
 				assert.deepEqual(pcm, source.id === voiceSource.id ? [...voicePcm] : [...tonePcm]);
 				const buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: source.sampleRate });
 				buffer.copyToChannel(Float32Array.from(pcm), 0);
@@ -50,11 +50,11 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 			}
 			engine.loadProject(projectForRuntimeConsumers(value), buffers);
 			const audio = await engine.renderMix({ startFrame: 0, endFrame: 192, includeTail: false });
-			return audioBufferChannels(audio)[0]!.slice();
+			return audioBufferChannels(audio)[0].slice();
 		};
 		const originalRender = await render(project);
-		assert.ok(originalRender[start + 32]! > 0);
-		assert.ok(originalRender[140]! < 0);
+		assert.ok(originalRender[start + 32] > 0);
+		assert.ok(originalRender[140] < 0);
 		const tail = { frame: 65, value: damage === 'malformed-envelope' ? 'unknown' : 0.5 };
 		const broken = { ...dialogue, envelope: [...(damage === 'all-points-outside' ? [] : dialogue.envelope), tail,
 			...(damage === 'duplicate-frame' ? [{ frame: 65, value: 0.25 }] : []),

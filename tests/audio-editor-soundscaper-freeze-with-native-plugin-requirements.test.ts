@@ -298,7 +298,7 @@ test('the Soundscaper route composes its native plug-in hook in the shared proje
 void test('unavailable native clip inserts are bypassed for Playback and both delivery projections', () => {
 	const base = fixture().project;
 	const original = binding();
-	const liveClip = base.clips[0]!;
+	const liveClip = base.clips[0];
 	const nativeInsert = applySoundscaperProjectCommand(base, {
 		type: 'effect/add', scope: 'clip', trackId: liveClip.id, effect: original.effect,
 	}, { now: NOW });

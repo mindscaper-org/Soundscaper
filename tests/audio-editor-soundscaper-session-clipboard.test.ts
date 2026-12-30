@@ -166,7 +166,7 @@ void test('track duplication checks the source owner and fresh target during one
 	assert.deepEqual(prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, request), expected);
 	assert.deepEqual(prepareSoundscaperTrackDuplicateCarrierV8(counted, clipboard, request), expected);
 	assert.equal(trackVisits, 2 * tracks.length);
-	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, { ...request, targetTrackId: tracks[0]!.id }),
+	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, { ...request, targetTrackId: tracks[0].id }),
 		/fresh target track identity/u);
 	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, { ...request, sourceTrackId: 'unknown-track' }),
 		/source track is unavailable/u);

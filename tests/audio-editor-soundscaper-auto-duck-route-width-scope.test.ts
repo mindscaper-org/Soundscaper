@@ -52,7 +52,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [quiet.id, quietPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const before = await fixture.render(FRAMES * 2);
-	const attenuated = Math.abs(before[0]![FRAMES / 2]!);
+	const attenuated = Math.abs(before[0][FRAMES / 2]);
 	assert.ok(attenuated > 0.01 && attenuated < 0.04, 'the authored stereo key attenuates the programme');
 	const audioTrackIds = new Set(base.tracks.map(({ id }) => id));
 	const stringify = JSON.stringify;
@@ -104,7 +104,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	assert.deepEqual(retargeted.mixer.edges.filter(edge => edge.id.startsWith('detector-guide-track-')), guideRoutes);
 	assert.deepEqual(retargeted.automationLanes, opening.automationLanes);
 	const after = await fixture.render(FRAMES * 2);
-	assert.ok(Math.abs(after[0]![FRAMES / 2]!) > 3 * attenuated, 'the silent mono key restores the programme');
+	assert.ok(Math.abs(after[0][FRAMES / 2]) > 3 * attenuated, 'the silent mono key restores the programme');
 	assertPcmChannelsEqual(after.map(channel => channel.subarray(FRAMES)), before.map(channel => channel.subarray(FRAMES)), 'independent guide after retarget');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'original signed-zero guide PCM');
 	assert.equal(renameWidthReads.length, 0, 'unrelated rename should read no Auto Duck track widths');

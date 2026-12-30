@@ -156,7 +156,7 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 	const { controller, playback, store } = fixture;
 	const frames = 128;
 	const pcm = [new Float32Array(frames).fill(0.125), new Float32Array(frames).fill(0.375)];
-	pcm[0]![0] = -0;
+	pcm[0][0] = -0;
 	const source = createAudioSource({ id: 'plain-dialogue', frameCount: frames, channelCount: 2 });
 	const clip = createAudioClip({ id: 'plain-selection', sourceId: source.id, durationFrames: frames });
 	const tracks = [createAudioTrack({ id: 'unfrozen-voice', clipIds: [clip.id] }),
@@ -181,7 +181,7 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 		const reopened = clipboardProject(controller.project);
 		await controller.actions.transport.playPause();
 		assert.equal(controller.engine.getState().state, 'playing');
-		assert.equal(playback.getFreezeStatus(reopened, tracks[0]!.id), 'none');
+		assert.equal(playback.getFreezeStatus(reopened, tracks[0].id), 'none');
 		for (const delivery of [playback.projectForAudioRenderedFallbackDelivery(reopened),
 			playback.projectForVideoRenderedFallbackDelivery(reopened)]) {
 			assert.deepEqual(delivery.requiredAudioSourceIds, []);

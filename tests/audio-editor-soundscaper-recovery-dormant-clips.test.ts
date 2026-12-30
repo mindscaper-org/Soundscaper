@@ -77,7 +77,7 @@ for (const damage of ['unrelated-track', 'clip-duration', 'beat-sibling', 'confl
 		assert.deepEqual(recalled.sources, surviving.map(({ source }) => source));
 		for (const { source, pcm } of surviving) {
 			const samples: number[] = [];
-			for await (const chunk of store.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]!);
+			for await (const chunk of store.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]);
 			assert.deepEqual(samples, [...pcm]);
 		}
 		assert.deepEqual(clipChanges.map(({ path, reasonCode }) => [path, reasonCode]), durationDamaged

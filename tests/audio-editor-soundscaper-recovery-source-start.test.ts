@@ -48,24 +48,24 @@ for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earl
 			for (const source of value.sources) {
 				assert.equal(source.kind, 'audio');
 				const pcm: number[] = [];
-				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]!);
+				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]);
 				assert.deepEqual(pcm, [...entries.find(entry => entry.source.id === source.id)!.pcm]);
 				const buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: source.sampleRate });
 				buffer.copyToChannel(Float32Array.from(pcm), 0);
 				buffers.set(source.id, buffer);
 			}
 			engine.loadProject(projectForRuntimeConsumers(value), buffers);
-			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 224, includeTail: false }))[0]!.slice();
+			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 224, includeTail: false }))[0].slice();
 		};
 		const expected = await render(project, sender);
 		assert.equal(expected[30], 0.16796875);
-		assert.ok(expected[150]! < -0.1);
+		assert.ok(expected[150] < -0.1);
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const archive = await runtime.exportScapeProject(project, sender);
 		assert.ok(archive.blob);
 		const damagedDocument = await rewriteScapeProjectDocument(archive.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
-			const clip = raw.clips[0]!;
+			const clip = raw.clips[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-invalid-source-start') clip.sourceStartFrame = -1;
 			else {
@@ -77,7 +77,7 @@ for (const damage of ['unrelated-metadata', 'missing-proven-source-start', 'earl
 					}
 				}
 				if (damage === 'impossible-trim-bounds') clip.trimEndFrames = 24;
-				if (damage === 'competing-owner') raw.tracks[1]!.clipIds = ['music-clip', 'dialogue-clip'];
+				if (damage === 'competing-owner') raw.tracks[1].clipIds = ['music-clip', 'dialogue-clip'];
 				if (damage === 'unadmitted-owner') raw.tracks.push({ ...raw.tracks[1], id: 'unadmitted-owner', type: 'opaque-future', clipIds: ['dialogue-clip'] });
 				if (damage === 'filtered-duplicate') raw.clips.push({ ...clip, sourceId: 'unavailable-duplicate-source' });
 				if (damage === 'earlier-omitted-clip') raw.clips.unshift({ ...clip, id: 'unavailable-clip', sourceId: 'unavailable-source' });

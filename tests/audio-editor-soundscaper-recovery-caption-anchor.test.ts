@@ -65,15 +65,15 @@ for (const damage of ['unrelated-metadata', 'sample-anchor', 'musical-anchor', '
 				sequences: { trackIds: string[] }[]; sampleRate: number; tempoMap: { events: Record<string, unknown>[] } };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
-				const labels = raw.tracks[2]!.labels;
-				const label = labels[targetIsMusical ? 1 : 0]!;
+				const labels = raw.tracks[2].labels;
+				const label = labels[targetIsMusical ? 1 : 0];
 				if (damage === 'duplicate-label-id') labels.push({ ...label, title: 'Alternative cue.', startFrame: 6_000 });
 				delete label.anchor;
 				if (damage === 'competing-anchors') { label.startBeat = { num: 1, den: 1 }; label.endBeat = { num: 3, den: 2 }; }
 				if (damage === 'invalid-beat') label.endBeat = { num: 3, den: 0 };
-				if (damage === 'changed-tempo') raw.tempoMap.events[0]!.bpm = { num: 100, den: 0 };
+				if (damage === 'changed-tempo') raw.tempoMap.events[0].bpm = { num: 100, den: 0 };
 				if (damage === 'changed-sample-rate') raw.sampleRate = 0;
-				if (damage === 'competing-track-owner') raw.sequences[1]!.trackIds.push(primary.id);
+				if (damage === 'competing-track-owner') raw.sequences[1].trackIds.push(primary.id);
 				if (damage === 'explicit-invalid-anchor') label.anchor = 'unknown';
 			}
 		});
@@ -83,7 +83,7 @@ for (const damage of ['unrelated-metadata', 'sample-anchor', 'musical-anchor', '
 		assert.notEqual(reopened.id, project.id);
 		assert.deepEqual(reopened.clips, project.clips);
 		const stored: number[] = [];
-		for await (const chunk of recipient.readSourceChunks(audio.storageKey)) stored.push(...chunk.channels[0]!);
+		for await (const chunk of recipient.readSourceChunks(audio.storageKey)) stored.push(...chunk.channels[0]);
 		assert.deepEqual(stored, [...pcm]);
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(video.storageKey)).arrayBuffer()), bytes);
 		assert.equal(await staged(reopened, alternate.id), originalAlternate);

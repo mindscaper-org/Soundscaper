@@ -237,7 +237,7 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 	const admittedSlots: number[] = [];
 	const admitRange = (start: number, end: number, reportFailure: boolean): boolean => {
 		if (!attempt(`projectBin.clips[${slots[start]}]`, draft => { append(draft, clips.slice(start, end)); }, false, reportFailure)) return false;
-		if (repairs.size) for (let index = start; index < end; index += 1) admittedSlots.push(slots[index]!);
+		if (repairs.size) for (let index = start; index < end; index += 1) admittedSlots.push(slots[index]);
 		return true;
 	};
 	if (repairs.size === 0) {
@@ -247,7 +247,7 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 	const handled = new Set<number>();
 	let runStart = 0;
 	for (const [position] of clips.entries()) {
-		const slot = slots[position]!;
+		const slot = slots[position];
 		const item = repairs.get(slot);
 		if (!item && !handled.has(slot)) continue;
 		restoreRange(runStart, position, true);
@@ -266,7 +266,7 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 		admitRange(position, position + 1, true);
 	}
 	restoreRange(runStart, clips.length, true);
-	if (!admittedSlots.some((slot, position) => position > 0 && admittedSlots[position - 1]! > slot)) return;
+	if (!admittedSlots.some((slot, position) => position > 0 && admittedSlots[position - 1] > slot)) return;
 	const originalOrder = admittedSlots.map((slot, position) => ({ slot, position })).sort((left, right) => left.slot - right.slot);
 	attempt('projectBin.clips', draft => {
 		const current = record(draft.projectBin)?.clips as readonly unknown[];
@@ -306,7 +306,7 @@ function recoverableBinItems(saved: readonly unknown[], availableSlots: Readonly
 		const item = members.map<BinItemMember>(member => Object.hasOwn(member.clip, 'avLinkId') ? member : {
 			...member, clip: { ...member.clip, avLinkId: null }, restoredLink: true,
 		});
-		repairs.set(members[0]!.index, item);
+		repairs.set(members[0].index, item);
 	}
 	return repairs;
 }
@@ -379,9 +379,9 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, project: Sou
 			if (resetTitles.length && !validateProjectMasteringSequence(project, canonical).valid) return false;
 		} catch { return false; }
 		for (const index of resetGaps) {
-			repaired[index] = { ...record(repaired[index]), gapBeforeFrames: canonical.entries[index]!.gapBeforeFrames };
+			repaired[index] = { ...record(repaired[index]), gapBeforeFrames: canonical.entries[index].gapBeforeFrames };
 		}
-		for (const index of resetTitles) repaired[index] = { ...record(repaired[index]), title: canonical.entries[index]!.title };
+		for (const index of resetTitles) repaired[index] = { ...record(repaired[index]), title: canonical.entries[index].title };
 		if (!admit({ ...sequence, entries: repaired })) return false;
 		for (const index of resetGaps) note(`${path}.entries[${index}].gapBeforeFrames`, 'Reset an invalid mastering gap to its default.');
 		for (const index of resetTitles) note(`${path}.entries[${index}].title`, 'Cleared an invalid mastering cue title so it uses the region name.');

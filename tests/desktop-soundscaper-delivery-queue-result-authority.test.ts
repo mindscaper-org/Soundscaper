@@ -97,7 +97,7 @@ test('completed results reuse exact plan authority on Main queue refresh and sti
 	} finally { observation.mock.restore(); }
 
 	using database = new DatabaseSync(databasePath);
-	const first = initial.entries[0]!;
+	const first = initial.entries[0];
 	assert.ok(first.result);
 	const exact = JSON.stringify(first.result);
 	const update = database.prepare('UPDATE delivery_queue SET result_json = ? WHERE job_id = ?');
@@ -112,8 +112,8 @@ test('completed results reuse exact plan authority on Main queue refresh and sti
 		await assert.rejects(list, refusal);
 	}
 	update.run(exact, first.jobId);
-	const firstDescription = descriptions[0]!;
-	const otherDescription = descriptions[1]!;
+	const firstDescription = descriptions[0];
+	const otherDescription = descriptions[1];
 	const updateDescription = database.prepare('UPDATE delivery_queue SET description_json = ? WHERE job_id = ?');
 	updateDescription.run(JSON.stringify({
 		...firstDescription, planPayload: otherDescription.planPayload, planFingerprint: otherDescription.planFingerprint,

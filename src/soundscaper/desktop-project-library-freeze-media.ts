@@ -264,7 +264,7 @@ async function assertStoredBody(
 			if (!channels?.length || channels.length !== layout.channelCount || !channels.every(channel => channel instanceof Float32Array)) {
 				throw new Error(`Stored PCM for ${source.id} is invalid.`)
 			}
-			const count = channels[0]!.length
+			const count = channels[0].length
 			if (!channels.every(channel => channel.length === count)) throw new Error(`Stored PCM for ${source.id} is not aligned.`)
 			const expected = Math.min(layout.chunkFrames, layout.frameCount - frames)
 			if (expected < 1 || count !== expected) throw new Error(`Stored PCM for ${source.id} has noncanonical PCM chunk geometry.`)

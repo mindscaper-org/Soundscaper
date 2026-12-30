@@ -98,7 +98,7 @@ test('ordinary Freeze saves reuse verified completed body inventories across ret
 	assert.deepEqual(await session.readProjectBundle(project.id), saved.at(-1));
 	assert.deepEqual(main.readProjectRecoveryCandidates(project.id).map(({ revision }) => revision), [8, 7, 6, 5, 4, 3, 2, 1, 0]);
 	const latest = saved.at(-1)!;
-	const body = latest.bodies[0]!;
+	const body = latest.bodies[0];
 	assert.deepEqual(Buffer.from(await session.readBodyChunk({ projectId: project.id, metadataRevision: latest.metadataRevision,
 		projectRevision: latest.project.projectRevision, projectSha256: latest.project.sha256, body, offset: 0, length: pcm.byteLength })), pcm);
 

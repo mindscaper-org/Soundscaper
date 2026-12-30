@@ -60,7 +60,7 @@ void test('reopened rack effect replacement checks automation descriptors only o
 	assert.deepEqual(edited.automationLanes, opening.automationLanes.filter(({ id }) => id !== `${voice.id}:cutoff`));
 	assert.deepEqual(edited.tracks.slice(1), opening.tracks.slice(1));
 	const after = await fixture.render(GUIDE_START + FRAMES);
-	assert.ok(after[0]!.slice(0, FRAMES).some((sample, frame) => Math.abs(sample - before[0]![frame]!) > 0.01));
+	assert.ok(after[0].slice(0, FRAMES).some((sample, frame) => Math.abs(sample - before[0][frame]) > 0.01));
 	assert.deepEqual(edited.clips, opening.clips);
 	assertPcmChannelsEqual(await readCustodyPcm(store, programme), [programmePcm], 'unchanged programme source PCM');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged signed-zero guide source PCM');

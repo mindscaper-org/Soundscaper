@@ -139,7 +139,7 @@ test('folder-owned groups and canonical assignments remain selectable without gr
 		const folderNode = dom.one('[data-routing-node="mixer-node:dialogue"]').querySelector('button')!;
 		await act(async () => reactProps(folderNode).onClick?.({}));
 		const nodeInspector = dom.one('[data-routing-inspector="node"]');
-		const nodeForm = nodeInspector.querySelectorAll('form')[0]!;
+		const nodeForm = nodeInspector.querySelectorAll('form')[0];
 		for (const control of nodeForm.querySelectorAll('input,button')) {
 			assert.ok(control.disabled || control.hasAttribute('disabled'), `${control.tagName}:${control.name} must be disabled`);
 		}

@@ -45,12 +45,12 @@ export function repairRecoveryIxml(value: unknown): Readonly<{
 		if (trackRows && parsed.tracks.length !== trackRows.length) return null;
 		const syncPoints = points?.slice() ?? [...parsed.syncPoints];
 		for (const { index, missing } of repairs) {
-			const original = parsed.syncPoints[index]!;
+			const original = parsed.syncPoints[index];
 			syncPoints[index] = missing ? original : { ...record(points?.[index]), sampleCount: original.sampleCount };
 		}
 		const repairedTracks = trackRepairs.length ? trackRows?.slice() : undefined;
 		if (repairedTracks) for (const { index, missing } of trackRepairs) {
-			const original = parsed.tracks[index]!;
+			const original = parsed.tracks[index];
 			repairedTracks[index] = missing ? original : { ...record(repairedTracks[index]), channelIndex: original.channelIndex };
 		}
 		const metadata = { ...saved, syncPoints, tracks: restoredTracks ? parsed.tracks : repairedTracks ?? tracks };

@@ -37,11 +37,11 @@ for (const damage of ['unrelated-metadata', 'negative-unused-offset', 'another-t
 				takes: Record<string, unknown>[]; lanes: Record<string, unknown>[]; compRegions: Record<string, unknown>[];
 			})[] };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const group = raw.takeGroups[0]!;
-			const take = group.takes[1]!;
+			const group = raw.takeGroups[0];
+			const take = group.takes[1];
 			take.sourceStartSample = -1;
-			if (damage === 'negative-used-offset') group.compRegions[0]!.takeId = unused.id;
-			if (damage === 'duplicate-lane-id') group.lanes[1]!.id = selected.laneId;
+			if (damage === 'negative-used-offset') group.compRegions[0].takeId = unused.id;
+			if (damage === 'duplicate-lane-id') group.lanes[1].id = selected.laneId;
 			if (damage === 'competing-group') raw.takeGroups.splice(1, 0, structuredClone(competing));
 			if (damage === 'wrong-sequence') group.sequenceId = 'different-sequence';
 			if (damage === 'other-invalid-range') take.endSample = 95;

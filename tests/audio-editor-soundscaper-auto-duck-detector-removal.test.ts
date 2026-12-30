@@ -61,7 +61,7 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [guide.id, guidePcm]]));
 	const opening = clipboardProject(controller.project);
 	const beforeRender = await fixture.render(FRAMES * 2);
-	const attenuated = Math.abs(beforeRender[0]![FRAMES / 2]!);
+	const attenuated = Math.abs(beforeRender[0][FRAMES / 2]);
 	assert.ok(attenuated > 0.01 && attenuated < 0.04, 'the authored bus detector attenuates the programme');
 	const some = Array.prototype.some;
 	let inspectedTracks = 0;
@@ -113,7 +113,7 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	assert.ok(!withoutDetector.mixer.edges.some(edge => edge.id === busDetector.id));
 	assert.deepEqual(withoutDetector.automationLanes, []);
 	const dryRender = await fixture.render(FRAMES * 2);
-	assert.ok(Math.abs(dryRender[0]![FRAMES / 2]!) > 3 * attenuated);
+	assert.ok(Math.abs(dryRender[0][FRAMES / 2]) > 3 * attenuated);
 	assertPcmChannelsEqual(dryRender.map(channel => channel.subarray(FRAMES)), beforeRender.map(channel => channel.subarray(FRAMES)), 'guide after detector removal');
 	context.diagnostic(`${inspectedTracks} prior track records inspected to retire a shared selector`);
 	assert.equal(inspectedTracks, 1 + opening.tracks.findIndex(track => track.id === oldSelectorTrack.id));

@@ -44,8 +44,8 @@ for (const scope of ['track', 'send'] as const) {
 		const base = createSoundscaperProject({ id: `native-mixer-${scope}`, sampleRate: RATE, sources: [voice, guide],
 			clips: [speech, reference], tracks: [programme, control, ...otherTracks], nativePluginStates: [state] });
 		const groups = mixerStrips('group'), sends = mixerStrips('send'), cues = mixerStrips('cue');
-		if (scope === 'send') sends[0] = { ...sends[0]!, effects: [insert] };
-		const send = { kind: 'mixer-node', id: sends[0]!.id } as const;
+		if (scope === 'send') sends[0] = { ...sends[0], effects: [insert] };
+		const send = { kind: 'mixer-node', id: sends[0].id } as const;
 		const edges = base.mixer.edges.map((edge): MixerEdgeV21 => scope === 'send' && edge.source.kind === 'track'
 			&& edge.source.id === programme.id ? { ...edge, kind: 'send', destination: send } : edge);
 		if (scope === 'send') edges.push({ id: 'send-to-master', kind: 'assignment', source: send,
@@ -79,7 +79,7 @@ for (const scope of ['track', 'send'] as const) {
 		const expected = voicePcm.map((samples, index) => {
 			const pcm = new Float32Array(FRAMES * 2);
 			pcm.set(samples);
-			pcm.set(guidePcm[index]!, FRAMES);
+			pcm.set(guidePcm[index], FRAMES);
 			pcm[FRAMES] = 0;
 			return pcm;
 		});

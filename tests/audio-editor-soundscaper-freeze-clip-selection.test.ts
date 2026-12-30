@@ -92,7 +92,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 	unrelatedLaneReads = 0;
 	unrelatedEffectsReads = 0;
 	assignmentReads = 0;
-	const foreign = entries[0]!;
+	const foreign = entries[0];
 	playback.admitVerifiedFreeze({ project: { ...project, id: 'foreign-freeze-project' }, trackId: foreign.track.id,
 		freeze: foreign.freeze, derivedSource: foreign.derivedSource, sourceContentIdentities });
 	sourceReads = 0;
@@ -129,7 +129,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 
 	assert.equal(extraSourceReads, 0,
 		'playback should skip indexing additional sources when no Freeze admission matches');
-	const first = entries[0]!.track;
+	const first = entries[0].track;
 	const projectWithDetector = (enabled: boolean) => createSoundscaperProject({
 		...project,
 		clips: project.clips.map(clip => clip.id === 'unrelated-31' ? createAudioClip({
@@ -165,7 +165,7 @@ void test('Freeze projection checks clips and automation once per operation', co
 	const reorderedManifest = reconcileSoundscaperProjectFeatureRequirements(reordered, emptyManifest);
 	assert.equal(reorderedManifest.requirements.find(entry => entry.id === soundscaperAudioTrackFreezeRequirementId(first.id))
 		?.disposition, 'bypass');
-	const duplicate = { ...project, clips: [...project.clips, unrelated[0]!] };
+	const duplicate = { ...project, clips: [...project.clips, unrelated[0]] };
 	assert.equal(playback.getFreezeStatus(duplicate, first.id), 'stale');
 	const duplicateManifest = reconcileSoundscaperProjectFeatureRequirements(duplicate, emptyManifest);
 	assert.equal(duplicateManifest.requirements.filter(entry => entry.disposition === 'bypass').length, entries.length);

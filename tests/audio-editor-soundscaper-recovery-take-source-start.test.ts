@@ -54,17 +54,17 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 				takes: Record<string, unknown>[]; compRegions: Record<string, unknown>[];
 			}[] };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const group = raw.takeGroups[0]!;
-			const take = group.takes[0]!;
+			const group = raw.takeGroups[0];
+			const take = group.takes[0];
 			if (damage === 'explicit-invalid-source-start') take.sourceStartSample = -1;
 			else delete take.sourceStartSample;
-			if (damage === 'absent-both-source-starts' || damage === 'ambiguous-second-source-start') delete group.takes[1]!.sourceStartSample;
+			if (damage === 'absent-both-source-starts' || damage === 'ambiguous-second-source-start') delete group.takes[1].sourceStartSample;
 			if (damage === 'ambiguous-source-start') {
 				take.endSample = 103;
-				group.compRegions[0]!.endSample = 103;
+				group.compRegions[0].endSample = 103;
 			}
-			if (damage === 'ambiguous-second-source-start') group.takes[1]!.endSample = 103;
-			if (damage === 'duplicate-take-owner') group.takes[1]!.id = take.id;
+			if (damage === 'ambiguous-second-source-start') group.takes[1].endSample = 103;
+			if (damage === 'duplicate-take-owner') group.takes[1].id = take.id;
 		});
 		let input = edited;
 		if (damage === 'corrupt-selected-body') {
@@ -73,7 +73,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 			const entries = unzipSync(new Uint8Array(await edited.arrayBuffer()));
 			const payload = entries[body.entry];
 			assert.ok(payload && payload.length > 4);
-			payload[4] = payload[4]! ^ 0xff;
+			payload[4] = payload[4] ^ 0xff;
 			input = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: edited.type });
 		}
 		const originalFind = Array.prototype.find;

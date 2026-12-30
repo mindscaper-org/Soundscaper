@@ -73,7 +73,7 @@ for (const { name, effectId, collide } of [
 		await controller.actions.effects.update('track', 'voice', effectId, { enabled: true });
 		const mixAfter = await fixture.render(FRAMES * 2);
 		const attenuation = Math.fround(0.125 * (10 ** (-12 / 20)));
-		assert.ok(Math.abs(mixAfter[0]![FRAMES / 2]! - attenuation) < 0.000001);
+		assert.ok(Math.abs(mixAfter[0][FRAMES / 2] - attenuation) < 0.000001);
 		assertPcmChannelsEqual(mixAfter.map(channel => channel.subarray(FRAMES)),
 			mixBefore.map(channel => channel.subarray(FRAMES)), 'independent guide mix');
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'unchanged signed-zero guide PCM');

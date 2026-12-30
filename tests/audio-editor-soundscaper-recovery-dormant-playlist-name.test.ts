@@ -37,7 +37,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 			await writer.commit();
 		}
 		const [publishedClip, alternateClip, hostClip] = sources.map((source, index) => createAudioClip({
-			id: `${source.id}-clip`, sourceId: source.id, durationFrames: source.frameCount, timelineStartFrame: CLIP_STARTS[index]!,
+			id: `${source.id}-clip`, sourceId: source.id, durationFrames: source.frameCount, timelineStartFrame: CLIP_STARTS[index],
 		}));
 		assert.ok(publishedClip && alternateClip && hostClip);
 		const voice = createAudioTrack({ id: 'voice', clipIds: [publishedClip.id] });
@@ -71,8 +71,8 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 			const raw = document as { sources: Record<string, unknown>[]; metadata: { year?: unknown;
 				trackPlaylists: { trackId: string; activeId: string;
 					playlists: { id?: unknown; name?: unknown; state?: { clips: readonly Record<string, unknown>[] } | null }[] }[] } };
-			const playlists = raw.metadata.trackPlaylists[0]!.playlists;
-			const target = playlists[0]!;
+			const playlists = raw.metadata.trackPlaylists[0].playlists;
+			const target = playlists[0];
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
 				if (damage === 'invalid-name') target.name = '  ';
@@ -81,7 +81,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 				if (damage === 'large-duplicate-id') playlists.splice(22, 0, { ...competitor, id: alternate.id });
 				if (damage === 'duplicate-collection') raw.metadata.trackPlaylists.push({ ...saved, playlists: [competitor, working] });
 				if (damage === 'missing-state') delete target.state;
-				if (damage === 'invalid-placement') target.state!.clips[0]!.timelineStartFrame = -1;
+				if (damage === 'invalid-placement') target.state!.clips[0].timelineStartFrame = -1;
 				if (damage === 'bad-source-digest') raw.sources.find(source => source.id === publishedAudio.id)!.contentSha256 = 'f'.repeat(64);
 			}
 		});
@@ -124,9 +124,9 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 		assert.deepEqual(active.clips.filter(clip => clip.id !== hostClip.id), [keepsPublished ? publishedClip : alternateClip]);
 		const output = await render(320);
 		for (const channel of output) {
-			assert.ok(channel[272]! > 0.1, 'the unaffected host remains audible');
-			if (keepsPublished) assert.ok(channel[40]! > 0.2 && channel[176] === 0, 'ordinary recall plays the verified published arrangement');
-			else assert.ok(channel[40] === 0 && channel[176]! < -0.1, 'ordinary recall plays the verified sibling arrangement');
+			assert.ok(channel[272] > 0.1, 'the unaffected host remains audible');
+			if (keepsPublished) assert.ok(channel[40] > 0.2 && channel[176] === 0, 'ordinary recall plays the verified published arrangement');
+			else assert.ok(channel[40] === 0 && channel[176] < -0.1, 'ordinary recall plays the verified sibling arrangement');
 		}
 		if (large) assert.ok(recoveryCopies <= (damage === 'large-duplicate-id' ? 20 : 8), `copied ${recoveryCopies} playlist documents`);
 	});

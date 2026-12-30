@@ -64,12 +64,12 @@ void test('programme automation compares large replacement batches without seria
 	assert.deepEqual(fullEdit.automationLanes[0]?.points.map(({ position }) => position), [0, 20, 40, 80]);
 	assert.deepEqual(programme.automationLanes, fullEdit.automationLanes);
 	assert.equal(fullEdit.clips.filter(clip => clip.id.endsWith('-replacement') && clip.durationFrames === 20).length, 24);
-	const secondTrack = trackIds[1]!;
+	const secondTrack = trackIds[1];
 	const incompatible = prepareRangeReplacementCommand(document, {
 		trackId: secondTrack, startFrame: 20, endFrame: 60,
 		source: { name: 'different.wav', storageKey: 'different-processed', frameCount: 21, channelCount: 1 },
 	}, stableIds(`${secondTrack}-other-result`, `${secondTrack}-other-replacement`, `${secondTrack}-other-tail`)) as AudioEditorCommand;
-	assert.throws(() => applySoundscaperProjectCommand(project, { type: 'batch', commands: [commands[0]!, incompatible, ...commands.slice(2)] }),
+	assert.throws(() => applySoundscaperProjectCommand(project, { type: 'batch', commands: [commands[0], incompatible, ...commands.slice(2)] }),
 		/All-track automation cannot reconcile distinct sequence interval maps/u);
 	assert.deepEqual(project.automationLanes[0]?.points.map(({ position }) => position), [0, 50, 100]);
 	context.diagnostic(`${serializedMaps} interval map serializations and ${serializedBytes} serialized bytes`);

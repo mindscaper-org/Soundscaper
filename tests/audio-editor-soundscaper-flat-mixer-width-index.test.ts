@@ -75,7 +75,7 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 		{ kind: 'mixer-node', id: 'group-0' });
 	const fixture = await audioRenderCustody(context);
 	const pcm = [new Float32Array(frames).fill(0.125), new Float32Array(frames).fill(0.375)];
-	pcm[0]![0] = -0;
+	pcm[0][0] = -0;
 	await fixture.open(imported, new Map([[source.id, pcm]]));
 	assert.deepEqual((await fixture.render(frames)).map(channel => channel[frames - 1]), [0.0625, 0.1875]);
 	context.diagnostic(`${extraGraphAdmissions} extra graph admissions across 48 imported buses`);
@@ -103,7 +103,7 @@ void test('legacy foldered import discovers shared mixer ancestors once', async 
 		sequences: [{ id: 'main-sequence', trackNodes: [
 			...chain.map((id, index) => ({ kind: 'folder' as const, id, parentFolderId: chain[index - 1] ?? null })),
 			...[voice, ...peers].map(({ id }) => ({ kind: 'track' as const, id, parentFolderId: chain.at(-1)! })),
-			{ kind: 'folder', id: branching, parentFolderId: chain[3]! },
+			{ kind: 'folder', id: branching, parentFolderId: chain[3] },
 			{ kind: 'track', id: guide.id, parentFolderId: branching },
 			{ kind: 'folder', id: empty, parentFolderId: null },
 		] }],
@@ -128,8 +128,8 @@ void test('legacy foldered import discovers shared mixer ancestors once', async 
 	assert.deepEqual(bySource.get(branching), { kind: 'mixer-node', id: chain[3] });
 	const samples = [new Float32Array(frames).fill(0.125), new Float32Array(frames).fill(-0.25)];
 	const guidePcm = [new Float32Array(frames).fill(0.375), new Float32Array(frames).fill(-0.5)];
-	samples[0]![0] = -0;
-	guidePcm[1]![0] = -0;
+	samples[0][0] = -0;
+	guidePcm[1][0] = -0;
 	const fixture = await audioRenderCustody(context);
 	await fixture.open(imported, new Map([[dialogue.id, samples], [reference.id, guidePcm]]));
 	assert.deepEqual(clipboardProject(fixture.controller.project).mixer, imported.mixer);

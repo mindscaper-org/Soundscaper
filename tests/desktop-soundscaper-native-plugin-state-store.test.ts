@@ -343,7 +343,7 @@ test('desktop startup scans each retained project once when completed journals m
 
 test('desktop startup retains state from divergent and journal-only project revisions', async context => {
 	const fixture = await publishedPluginHistory(context, 3)
-	const original = fixture.documents[0]!
+	const original = fixture.documents[0]
 	const changed = original.replaceAll(fixture.retained.sha256, fixture.journalOnly.sha256)
 	assert.notEqual(changed, original)
 	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(original))
