@@ -38,6 +38,7 @@ import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
+import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
 
 export interface SoundscaperProjectCommandOptions {
 	readonly now?: Date | string;
@@ -85,7 +86,7 @@ export function applyPreparedSoundscaperProjectFoundationCommand(
 	const fieldChanged = applied[field] !== project[field]
 		&& (field === 'automationLanes' || command.type.startsWith('mixer/') || command.type === 'mixer-graph/set')
 		&& JSON.stringify(applied[field]) !== JSON.stringify(project[field]);
-	if (applied === project || (!fieldChanged && applied.title === project.title && JSON.stringify(applied) === JSON.stringify(project))) return project;
+	if (applied === project || (!fieldChanged && applied.title === project.title && sameJsonRepresentation(applied, project))) return project;
 	const draft = structuredClone(applied) as Record<string, unknown>;
 	stampSoundscaperProjectEdit(draft, project.revision, options.now);
 	// The completed command tree reconciles features before the revision stamp.

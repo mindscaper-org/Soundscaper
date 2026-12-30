@@ -38,6 +38,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { stringOr } from '../src/common/foundation/scalar-admission.ts';
 
 export type SoundscaperDesktopProjectLibraryPublicationCheckpoint =
 	| 'prepared'
@@ -131,7 +132,7 @@ export function soundscaperDesktopProjectLibraryPublicationRefusalCode(
 	error: unknown,
 ): SoundscaperDesktopProjectLibraryPublicationRefusalCode | null {
 	if (error instanceof SoundscaperDesktopProjectLibraryPublicationRefusal) return error.code;
-	const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+	const message = error instanceof Error ? error.message : stringOr(error, '');
 	const code = REFUSAL_MARKER.exec(message)?.[1];
 	return REFUSAL_CODES.some((candidate) => candidate === code)
 		? code as SoundscaperDesktopProjectLibraryPublicationRefusalCode

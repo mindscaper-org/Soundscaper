@@ -20,6 +20,7 @@ import {
 	soundscaperProfessionalLinuxLoaderName,
 	type SoundscaperProfessionalLinuxTarget,
 } from './soundscaper-professional-linux-system-libraries.ts';
+import { sameJsonRepresentation } from '../src/common/foundation/json-representation.ts';
 
 const MAXIMUM_ARTIFACT_BYTES = 128 * 1024 * 1024;
 const MAXIMUM_COMMAND_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -137,7 +138,7 @@ export async function resolveSoundscaperProfessionalLinuxSystemRuntime(
 	}
 	const defaultBindings = rowBindings(defaultRows, firstByRequestedPath);
 	const exactBindings = rowBindings(exactRows, firstByRequestedPath);
-	if (JSON.stringify(defaultBindings) !== JSON.stringify(exactBindings)) {
+	if (!sameJsonRepresentation(defaultBindings, exactBindings)) {
 		throw new Error('The exact ELF library path resolves a different runtime closure.');
 	}
 	const unique = uniqueArtifacts([...first, ...packagedRuntimeClosure]);

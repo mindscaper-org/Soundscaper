@@ -20,6 +20,7 @@ import { repairRecoveryIxml } from './editor-project-recovery-ixml.ts';
 import { repairSignatureEvents, repairTempoEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
 
 type DataRecord = Record<string, unknown>;
 type RecoveryNote = (path: string, reason: string) => void;
@@ -424,7 +425,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 			const entryPath = `${path}[${index}]`;
 			const append = (draft: DataRecord, entry: unknown): void => {
 				const current = record(draft.metadata)?.[key];
-				install(draft, [...(Array.isArray(current) ? current : []), entry]);
+				install(draft, [...(arrayOrEmpty(current)), entry]);
 			};
 			const retitled = recoverSubprojectTitle?.(entry);
 			if (retitled && attempt(entryPath, draft => { append(draft, retitled); }, false, false)) {

@@ -12,6 +12,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { arrayOrEmpty } from '../src/common/foundation/array-admission.ts';
 
 const RATE = 48_000;
 const FRAMES = 256;
@@ -64,7 +65,7 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 		return set.call(this, id, value);
 	});
 	Array.prototype.map = new Proxy(map, { apply(target, receiver: unknown, args) {
-		const rows: readonly unknown[] = Array.isArray(receiver) ? receiver : [];
+		const rows: readonly unknown[] = arrayOrEmpty(receiver);
 		const first = rows[0];
 		if (rows.length === tracks.length && first && typeof first === 'object' && 'id' in first && first.id === programme.id
 			&& new Error().stack?.includes('getFreezeStatus')) copiedTracks += rows.length;

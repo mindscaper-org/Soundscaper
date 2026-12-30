@@ -26,6 +26,7 @@ import {
 	reconcileSoundscaperNativePluginRequirements,
 } from './editor-native-plugin-playback.ts';
 import { isNonEmptyString } from '../common/foundation/scalar-admission.ts';
+import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
 
 export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX =
 	'soundscaper.audio-track-freeze.' as const;
@@ -142,7 +143,7 @@ function validateFreezeRequirements(
 		return { context, reconciled: observed };
 	}
 	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, () => expected, context));
-	if (JSON.stringify(observed) !== JSON.stringify(reconciled)) {
+	if (!sameJsonRepresentation(observed, reconciled)) {
 		throw new RangeError(`${label} audio-freeze requirements are not in exact reconciled form.`);
 	}
 	return { context, reconciled };
@@ -200,7 +201,7 @@ export function validateSoundscaperProjectFeatureRequirements(project: DataRecor
 	const empty = manifest.schemaVersion === 2 && Array.isArray(manifest.requirements)
 		&& manifest.requirements.length === 0 && reconciled.requirements.length === 0;
 	const canonical = empty ? reconciled : reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected, context));
-	if (JSON.stringify(manifest) !== JSON.stringify(canonical)) {
+	if (!sameJsonRepresentation(manifest, canonical)) {
 		throw new RangeError('Soundscaper native plug-in requirements are not in exact reconciled form.');
 	}
 	return true;
@@ -348,7 +349,7 @@ function exactRecordById(values: ReadonlyMap<unknown, DataRecord | null>, id: st
 }
 
 function sameRequirement(left: ProjectFeatureRequirement, right: ProjectFeatureRequirement): boolean {
-	return JSON.stringify(left) === JSON.stringify(right);
+	return sameJsonRepresentation(left, right);
 }
 
 function dataArray(value: unknown, name: string): readonly DataRecord[] {

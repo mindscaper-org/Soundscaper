@@ -13,6 +13,7 @@ import {
 	type SoundscaperNativePluginFormat,
 	type SoundscaperNativePluginState,
 } from './editor-native-plugin-state.ts'
+import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX = 'soundscaper.native-plugin.'
 export const SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX = 'org.soundscaper.native-plugin.'
@@ -187,7 +188,7 @@ function projectMixerRacks(value: unknown, bypassRack: (rack: DataRecord) => Dat
 }
 
 function projectRackCollection(value: unknown, project: (rack: DataRecord) => DataRecord): readonly DataRecord[] {
-	const owners: readonly unknown[] = Array.isArray(value) ? value : []
+	const owners: readonly unknown[] = arrayOrEmpty(value)
 	let projected: DataRecord[] | undefined
 	for (const [index, candidate] of owners.entries()) {
 		const owner = dataRecord(candidate)

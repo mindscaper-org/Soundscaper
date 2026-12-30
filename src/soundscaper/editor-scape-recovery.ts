@@ -37,6 +37,7 @@ import { repairSoundscaperProject, type SoundscaperProjectRepair } from './edito
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { createTtsSourceDigestRecovery } from './editor-scape-recovery-tts.ts';
+import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
 	readonly signal?: AbortSignal;
@@ -340,7 +341,7 @@ function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>
 	if (!source || !body) return false;
 	const expected = externalMediaForSource(source);
 	const actual = normalizeExternalMedia(JSON.parse(externalDescriptorDecoder.decode(body)) as unknown);
-	return expected !== null && JSON.stringify(expected) === JSON.stringify(actual);
+	return expected !== null && sameJsonRepresentation(expected, actual);
 }
 
 /** Propose the only frame count the managed PCM layout can encode at this byte length. */

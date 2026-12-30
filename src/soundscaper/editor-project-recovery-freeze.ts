@@ -7,6 +7,7 @@ import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../com
 import { createFreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
+import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -28,7 +29,7 @@ type FreezeMetadataEdit = Readonly<{ index: number; field: FreezeMetadataField; 
 export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks: ReadonlySet<string>, attempt: Admission,
 	repairs: ReadonlyMap<number, FreezeMetadataRepair>, note: (path: string, reason: string) => void,
 ): void {
-	const tracks: readonly unknown[] = Array.isArray(saved) ? saved : [];
+	const tracks: readonly unknown[] = arrayOrEmpty(saved);
 	const freezes = tracks.flatMap((value, index) => {
 		const track = record(value);
 		return track && Object.hasOwn(track, 'audioFreeze') && acceptedTracks.has(String(track.id))

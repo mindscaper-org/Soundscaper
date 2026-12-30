@@ -39,6 +39,7 @@ import {
 	validateSoundscaperProject,
 	type SoundscaperProject,
 } from './editor-project-validation.ts';
+import { sameJsonRepresentation } from '../common/foundation/json-representation.ts';
 
 export type SoundscaperProjectCommandOptions = SoundscaperProjectFoundationCommandOptions;
 type SoundscaperNativePluginStateMutationCommand =
@@ -489,7 +490,7 @@ function applyAssistanceCommand(
 	}
 	const draft = structuredClone(project) as Record<string, unknown>;
 	draft.assistanceAssets = assistanceAssets;
-	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
+	if (sameJsonRepresentation(draft, project)) return project;
 	return finalize(draft, project, options);
 }
 

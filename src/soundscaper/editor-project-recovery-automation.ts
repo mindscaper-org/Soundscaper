@@ -13,6 +13,7 @@ import { mixerNodeEffectsV21 } from '../common/editor/mixer-graph-v21.ts';
 import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../common/editor/parameter-address.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import type { SoundscaperProject } from './editor-project.ts';
+import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -88,7 +89,7 @@ function recoveryParameterDescriptor(project: SoundscaperProject, address: Param
 	const strip = address.strip;
 	const ownedEffects = strip.kind === 'master' ? project.master.effects : strip.kind === 'track'
 		? project.tracks.find(({ id }) => id === strip.id)?.effects : effectsForMixerNode(strip.id);
-	const effects: readonly unknown[] = Array.isArray(ownedEffects) ? ownedEffects : [];
+	const effects: readonly unknown[] = arrayOrEmpty(ownedEffects);
 	const effect = record(effects.find(candidate => record(candidate)?.id === address.effectId));
 	return effect ? effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(candidate => candidate.id === key) : undefined;
 }
