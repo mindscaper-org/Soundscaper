@@ -16,7 +16,7 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'missing-collapse',
 	'duplicate-folder-id', 'missing-parent', 'mixer-owner'] as const) {
 	void test(`A reopened Recover Copy respects a muted folder after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
 		const entries = await Promise.all(['voice', 'music'].map(async (name, index) => {
 			const pcm = new Float32Array(64).fill(index === 0 ? 0.5 : -0.25);

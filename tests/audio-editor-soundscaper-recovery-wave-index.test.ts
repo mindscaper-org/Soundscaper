@@ -12,7 +12,7 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('recovery finds each legacy WAV receipt without rereading the whole script list', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const channels = [Float32Array.of(0, -0.5, 0.25, 0.5)];
 	const wav = encodeWav(channels, { sampleRate: 24_000, bitDepth: 16, dither: false });
 	const contentSha256 = digestBytes(wav);

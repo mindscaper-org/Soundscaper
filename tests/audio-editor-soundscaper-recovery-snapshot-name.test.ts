@@ -15,7 +15,7 @@ const NOW = '2026-12-11T12:00:00.000Z';
 for (const damage of ['unrelated-track', 'snapshot-name', 'long-id', 'invalid-state', 'duplicate-id'] as const) {
 	void test(`session snapshot recovery with ${damage} keeps exactly the supported editing state`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const previous = createAudioSource({ id: 'previous-take', frameCount: 4, sampleRate: 48_000, channelCount: 1 });
 		const live = createAudioSource({ id: 'live-take', frameCount: 4, sampleRate: 48_000, channelCount: 1 });
 		const previousPcm = Float32Array.of(0.25, 0.375, 0, 0);

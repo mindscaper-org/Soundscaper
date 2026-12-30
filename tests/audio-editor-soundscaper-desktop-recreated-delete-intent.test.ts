@@ -39,7 +39,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
 			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	await store.ready();
 	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
 	const source = createAudioSource({ id: 'retained-local-audio', sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });

@@ -14,7 +14,7 @@ for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'outgoing-fad
 	'missing-source', 'invalid-duration', 'duplicate-id'] as const) {
 	void test(`A recovered clip renders its surviving fade after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
 		const voiceSource = createAudioSource({ id: 'dialogue-source', frameCount: 96, sampleRate: 48_000, channelCount: 1 });
 		const toneSource = createAudioSource({ id: 'tone-source', frameCount: 64, sampleRate: 48_000, channelCount: 1 });

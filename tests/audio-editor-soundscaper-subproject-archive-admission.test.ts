@@ -21,7 +21,7 @@ import { isObjectValue } from '../src/common/foundation/object-value.ts';
 void test('Insert Scape Subproject admits private decoded documents without duplicating opaque media', async context => {
 	const archive = createSoundscaperScapeNativeRuntime();
 	const donor = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await donor.close(); });
+	context.after(async () => donor.close());
 	const sampleRate = 48_000;
 	const samples = [-0.15625, 0.15625, -0];
 	const pcm = createFixtureSamples(128, (frame) => samples[frame % samples.length]);
@@ -114,7 +114,7 @@ void test('Insert Scape Subproject admits private decoded documents without dupl
 void test('a staged linked-original subproject detaches source records used by the writer', async context => {
 	const archive = createSoundscaperScapeNativeRuntime();
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const sampleRate = 48_000;
 	const pcm = Float32Array.of(0.25, -0.5, -0, 0.125);
 	const wav = Uint8Array.from(encodeWav([pcm], { sampleRate, bitDepth: 32, float: true }));

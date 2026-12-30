@@ -131,7 +131,7 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
 			projectDurationFrames: () => 96_000, url: URL,
 		});
-		context.after(async () => { await visuals.dispose(); });
+		context.after(async () => visuals.dispose());
 		for (const original of retainsPicture ? pictures : [guide]) {
 			const source: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(({ id }) => id === original.source.id);
 			assert.ok(source?.kind === 'video' && source.timingAsset);

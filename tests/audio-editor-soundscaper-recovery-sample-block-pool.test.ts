@@ -103,7 +103,7 @@ void test('Recover Copy retains exact healthy audio beside a sample-block range 
 
 async function setup(context: TestContext, partialPool = false) {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const audio = { frameCount: 4, channelCount: 1, sampleRate: SAMPLE_RATE, chunkFrames: 4 };
 	for (const [id, pcm] of [['first-pool', FIRST_POOL], ['second-pool', SECOND_POOL], ['managed-peer', PEER_PCM]] as const) {
 		const chunkFrames = partialPool && id === 'first-pool' ? 8 : audio.chunkFrames;

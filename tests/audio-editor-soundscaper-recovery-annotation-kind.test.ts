@@ -24,7 +24,7 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 	void test(`A real Recover Copy restores exact ${anchor} annotation kinds after ${damage}`, async context => {
 		const { archive, controller, open, store } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await donor.close(); });
+		context.after(async () => donor.close());
 		const pcm = createFixtureSamples(128, (frame) => frame === 7 ? -0 : (frame % 17 - 8) / 16);
 		const source = createAudioSource({ id: 'performance-body', frameCount: pcm.length, sampleRate, channelCount: 1,
 			contentSha256: independentlyHashPcm([pcm]) });

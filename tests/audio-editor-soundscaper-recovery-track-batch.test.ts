@@ -56,7 +56,7 @@ void test('repair individually restores surviving controls and track identity wh
 for (const damage of ['unrelated-metadata', 'invalid-height', 'duplicate-id'] as const) {
 	void test(`Recover Copy batches the intact tracks of a reopened two-sequence project after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const sampleRate = 48_000;
 		const dialogue = createFixtureSamples(64, (position) => position === 0 ? -0 : 0.5);

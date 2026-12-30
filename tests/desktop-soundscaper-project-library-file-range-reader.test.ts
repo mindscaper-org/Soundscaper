@@ -3,13 +3,12 @@
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem from 'node:fs/promises';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { allocateTestTempDirectory, createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 	verifySoundscaperDesktopProjectLibraryFile,
@@ -185,7 +184,7 @@ for (const mode of ['shared signal', 'separate signals', 'one cancelled reader']
 });
 
 test('cancelling the last immutable range releases authentication for a new reader', { timeout: 5_000 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-cancelled-range-'));
+	const root = await allocateTestTempDirectory('soundscaper-cancelled-range-');
 	const relativeFile = 'body.scaf';
 	const bytes = Uint8Array.of(1, 2, 3, 4, 5, 6);
 	const sha256 = fixtureSha256(bytes);
@@ -221,7 +220,7 @@ test('cancelling the last immutable range releases authentication for a new read
 });
 
 test('a late read of the replaced file cannot evict newer authenticated evidence', { timeout: 5_000 }, async context => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-replaced-ranges-'));
+	const root = await allocateTestTempDirectory('soundscaper-replaced-ranges-');
 	const relativeFile = 'body.scaf';
 	const path = join(root, relativeFile);
 	const original = Uint8Array.of(1, 2, 3, 4, 5, 6);

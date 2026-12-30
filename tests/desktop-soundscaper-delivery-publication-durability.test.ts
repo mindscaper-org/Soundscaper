@@ -48,7 +48,7 @@ test('publication durably syncs the destination directory before advancing its j
 	const root = await allocateTestTempDirectory('soundscaper-delivery-durability-');
 	const outputRoot = join(root, 'outputs');
 	await mkdir(outputRoot);
-	context.after(async () => { await rm(root, { recursive: true, force: true }); });
+	context.after(async () => rm(root, { recursive: true, force: true }));
 	let permitDurability = false;
 	let durabilityAttempts = 0;
 	const databasePath = join(root, 'delivery.sqlite');

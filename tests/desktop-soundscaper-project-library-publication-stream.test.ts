@@ -4,9 +4,8 @@ import assert from 'node:assert/strict';
 import { createHash, type Hash } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem from 'node:fs/promises';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -33,6 +32,7 @@ import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soun
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('publication chunk admission refuses oversized buffers before copying them', (context) => {
 	const bytes = new ArrayBuffer(MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES + 2);
@@ -528,7 +528,7 @@ async function openPublicationFixture(
 	context: test.TestContext,
 	checkpoint: ((phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void) | null = null,
 ) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-publication-admission-'));
+	const root = await allocateTestTempDirectory('soundscaper-publication-admission-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'early-finish' },

@@ -12,7 +12,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 void test('recovery preserves a dormant playlist with both readable and missing clips', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const retained = createAudioSource({ id: 'retained', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
 	const missing = createAudioSource({ id: 'missing', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
 	const clips = [retained, missing].map((source, index) => createAudioClip({
@@ -43,7 +43,7 @@ void test('recovery preserves a dormant playlist with both readable and missing 
 
 void test('recovery preserves playable alternatives when only the active playlist name is damaged', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const source = createAudioSource({ id: 'reed', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
 	const clip = createAudioClip({ id: 'retained-clip', sourceId: source.id, durationFrames: 2 });
 	const track = createAudioTrack({ id: 'arrangement', clipIds: [clip.id] });
@@ -77,7 +77,7 @@ void test('recovery preserves playable alternatives when only the active playlis
 for (const activeId of ['absent', 'original']) {
 	void test(`recovery uses the live playlist marker when the saved active ID names ${activeId}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const { project, source, track } = playlistWithLiveAndDormantEdits(activeId);
 		const collection = readTrackPlaylists(project)[0];
 		assert.ok(collection);
@@ -106,7 +106,7 @@ for (const activeId of ['absent', 'original']) {
 
 void test('recovery restores a missing live playlist marker without discarding playable alternatives', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const { project, source, track } = playlistWithLiveAndDormantEdits('missing-marker');
 	const collection = readTrackPlaylists(project)[0];
 	assert.ok(collection);

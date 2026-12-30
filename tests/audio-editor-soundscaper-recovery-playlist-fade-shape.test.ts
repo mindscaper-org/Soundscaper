@@ -22,7 +22,7 @@ for (const damage of ['incoming', 'outgoing', 'invalid-fade-length', 'competing-
 	void test(`recalled Recover Copy playlist preserves its saved clips after ${damage} fade-shape damage`, async context => {
 		const { archive, controller, store, render } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await donor.close(); });
+		context.after(async () => donor.close());
 		const pcm = createFixtureSamples(96, (index) => index === 0 ? -0 : 0.5);
 		const tone = createFixtureSamples(64, (index) => index === 0 ? -0 : -0.25);
 		const source = createAudioSource({ id: 'performance-body', frameCount: pcm.length, sampleRate: SAMPLE_RATE,

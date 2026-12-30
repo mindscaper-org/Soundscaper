@@ -22,7 +22,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 	'invalid-source-with-competing-take'] as const) {
 	void test(`A real Recover Copy can flatten the exact comp after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
-		context.after(async () => { await cycle.store.close(); });
+		context.after(async () => cycle.store.close());
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const recorded = cycle.project.takeGroups[0];
 		assert.ok(recorded);

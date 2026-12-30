@@ -69,7 +69,7 @@ export function changedState(bypassed = false) {
 
 export async function nativeFreezeFixture(context: TestContext, bypassed = false) {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const makePlayback = () => createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	const playback = makePlayback();
 	const seeds = fixture();

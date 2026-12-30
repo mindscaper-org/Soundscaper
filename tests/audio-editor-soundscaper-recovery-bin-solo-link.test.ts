@@ -18,7 +18,7 @@ import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 for (const damage of ['omitted', 'invalid-link', 'invalid-extent', 'competing-item', 'unverified-picture', 'unavailable-pair'] as const) {
 	void test(`A real Recover Copy only restores an intact standalone Project Bin picture after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const sampleRate = 48_000;
 		const videoBytes = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
 		const video = createVideoSource({ id: 'camera', mimeType: 'video/webm', width: 1280, height: 720,

@@ -31,7 +31,7 @@ void test('the offline Freeze projection reuses admitted automation without reco
 		})),
 	});
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const writer = await store.beginSourceWrite(source.storageKey, source);
 	await writer.write([samples]);
 	await writer.commit();

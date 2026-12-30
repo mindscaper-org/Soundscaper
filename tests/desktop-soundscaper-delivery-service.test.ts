@@ -561,9 +561,7 @@ async function createFixture(context: test.TestContext) {
 	const privateStagingRoot = join(root, 'private-staging');
 	await import('node:fs/promises').then(({ mkdir }) => mkdir(outputRoot));
 	const filesystem = createSoundscaperDeliveryFilesystemFixture(privateStagingRoot);
-	context.after(async () => {
-		await import('node:fs/promises').then(({ rm }) => rm(root, { recursive: true, force: true }));
-	});
+	context.after(async () => import('node:fs/promises').then(({ rm }) => rm(root, { recursive: true, force: true })));
 	return {
 		root,
 		outputRoot,

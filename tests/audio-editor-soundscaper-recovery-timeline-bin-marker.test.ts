@@ -101,7 +101,7 @@ for (const damage of ['unrelated-metadata', 'missing-picture-bin-marker', 'missi
 				sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
 				projectDurationFrames: () => SAMPLE_RATE, url: URL,
 			});
-			context.after(async () => { await visuals.dispose(); });
+			context.after(async () => visuals.dispose());
 			const preview = await visuals.activateVideoSource(camera);
 			assert.ok(preview?.mediaUrl);
 			assert.deepEqual(new Uint8Array(await (await fetch(preview.mediaUrl)).arrayBuffer()), videoBytes);

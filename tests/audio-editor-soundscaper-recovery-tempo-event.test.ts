@@ -15,7 +15,7 @@ for (const damage of [
 ] as const) {
 	void test(`Recover Copy reopens intact musical positions after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const pcm = Float32Array.of(0.125, -0.5, 0.75, -0);
 		const source = createAudioSource({ id: 'song', frameCount: pcm.length, sampleRate: 48_000, channelCount: 1 });
 		const writer = await store.beginSourceWrite(source.storageKey, source);

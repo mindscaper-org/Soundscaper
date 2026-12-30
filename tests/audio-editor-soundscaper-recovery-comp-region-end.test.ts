@@ -17,7 +17,7 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 for (const damage of ['unrelated-metadata', 'invalid-end', 'duplicate-region-id', 'overlapping-start', 'competing-group'] as const) {
 	void test(`A real Recover Copy retains admitted recorded comp regions after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
-		context.after(async () => { await cycle.store.close(); });
+		context.after(async () => cycle.store.close());
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const saved = cycle.project;
 		const recorded = saved.takeGroups[0];

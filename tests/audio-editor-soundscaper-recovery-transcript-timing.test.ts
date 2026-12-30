@@ -145,7 +145,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 			? [['assistanceAssets[0].sourceVideoTimingSha256', 'data-reset']] : []);
 		if (damage === 'unrelated-metadata') {
 			const occupied = createSoundscaperEphemeralProjectStore();
-			context.after(async () => { await occupied.close(); });
+			context.after(async () => occupied.close());
 			const original = entries[0];
 			const held = createAudioSource({ id: original.source.id, sampleRate, channelCount: 1, frameCount: original.pcm.length });
 			const heldWriter = await occupied.beginSourceWrite(held.storageKey, held);

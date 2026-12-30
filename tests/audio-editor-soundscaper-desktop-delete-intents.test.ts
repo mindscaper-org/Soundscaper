@@ -27,7 +27,7 @@ const PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
 
 void test('restarting with persisted desktop delete intents verifies field names without serializing them', async context => {
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	await store.ready();
 	const expected = createFixtureArray(128, (index) => ({
 		...validIntent(), projectId: `pending-${String(index).padStart(3, '0')}`,

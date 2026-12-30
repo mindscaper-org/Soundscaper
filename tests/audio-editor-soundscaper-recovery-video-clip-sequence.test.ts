@@ -178,7 +178,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
 			projectDurationFrames: () => SAMPLE_RATE, url: URL,
 		});
-		context.after(async () => { await visuals.dispose(); });
+		context.after(async () => visuals.dispose());
 		for (const picture of retainsPicture ? pictures : [primary]) {
 			const preview = await visuals.activateVideoSource(picture.source);
 			assert.ok(preview?.mediaUrl);

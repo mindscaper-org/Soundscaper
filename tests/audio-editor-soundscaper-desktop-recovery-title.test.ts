@@ -170,7 +170,7 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 
 void test('browser Scape collision copies retain their full original title and suffix', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = createSoundscaperProject({ id: 'browser-collision-title', title: LONG_TITLE });
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const { blob: archive } = await runtime.exportScapeProject(original, store);

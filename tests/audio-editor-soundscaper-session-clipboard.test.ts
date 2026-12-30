@@ -29,7 +29,7 @@ void test('Duplicate Track keeps a saved effect identity when it contains signif
 		store: createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: 'duplicate-spaced-effect' }),
 		engine: createMemoryEngine() as unknown as Options['engine'], ffmpeg: createMemoryFfmpeg() as unknown as Options['ffmpeg'],
 	});
-	context.after(async () => { await controller.dispose(); });
+	context.after(async () => controller.dispose());
 	await controller.ready;
 	await controller.actions.generators.generate('tone', { amplitude: .25, channelCount: 1, durationSeconds: .01, frequency: 440 });
 	const trackId = controller.getSnapshot().selectedTrackId!;

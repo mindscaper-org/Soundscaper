@@ -63,7 +63,7 @@ for (const ripple of [false, true]) {
 			engine: createMemoryEngine() as unknown as ControllerOptions['engine'],
 			ffmpeg: createMemoryFfmpeg() as unknown as ControllerOptions['ffmpeg'],
 		});
-		context.after(async () => { await controller.dispose(); });
+		context.after(async () => controller.dispose());
 		await controller.ready;
 		await controller.actions.project.openScapeFile(new File([archive.blob], 'Camera scene.sscape'), () => 'copy');
 		assert.equal(controller.getSnapshot().readOnly, false);

@@ -28,7 +28,7 @@ void test('legacy Audacity File Import builds independent project data without c
 		}, projectRuntime: runtime, sessionController: runtime.createSessionController(),
 		engine: createMemoryEngine() as unknown as Options['engine'], ffmpeg: createMemoryFfmpeg() as unknown as Options['ffmpeg'],
 	});
-	context.after(async () => { await controller.dispose(); });
+	context.after(async () => controller.dispose());
 	await controller.ready;
 	const { projectFile, dataFile } = legacyAupFiles('utf-8');
 	await controller.actions.project.importFiles([projectFile, dataFile]);

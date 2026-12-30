@@ -19,7 +19,7 @@ const NOW = '2026-12-13T04:00:00.000Z';
 for (const damage of ['invalid-name', 'invalid-state', 'duplicate-id'] as const) {
 	void test(`Recover Copy admits intact snapshot runs in saved order after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const media = await Promise.all(([['earlier', 0.5], ['current', -0.25]] as const).map(async ([id, sample]) => {
 			const pcm = createFixtureSamples(64, (frame) => frame === 0 ? -0 : sample);

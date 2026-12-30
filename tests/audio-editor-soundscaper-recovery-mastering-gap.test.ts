@@ -12,7 +12,7 @@ import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 for (const damage of ['unrelated-metadata', 'negative-gap', 'duplicate-entry', 'duplicate-sequence', 'missing-owner'] as const) {
 	void test(`Recover Copy reopens the authored mastering order after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const source = createAudioSource({ id: 'album-mix', frameCount: 400, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'album-clip', sourceId: source.id, durationFrames: 400 });
 		const track = createAudioTrack({ id: 'album-track', clipIds: [clip.id] });

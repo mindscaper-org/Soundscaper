@@ -8,9 +8,8 @@ import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { once } from 'node:events';
 import { lstatSync, readdirSync } from 'node:fs';
 import filesystem from 'node:fs/promises';
-import { lstat, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -40,6 +39,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('unchanged freeze PCM keeps one content identity across project saves', () => {
 	const first = frozenProject();
@@ -68,7 +68,7 @@ test('unchanged freeze PCM keeps one content identity across project saves', () 
 test('startup retires only uncommitted freeze stages after an interrupted renderer upload', {
 	skip: process.platform !== 'linux', timeout: 15_000,
 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-interrupted-freeze-'));
+	const root = await allocateTestTempDirectory('soundscaper-interrupted-freeze-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const stageRoot = join(paths.libraryRoot, 'stage');
 	const stagedProjectPath = join(root, 'project.json');
@@ -214,7 +214,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 });
 
 test('a repeated offset cannot enter while its prior publication chunk awaits acknowledgement', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-overlapping-upload-'));
+	const root = await allocateTestTempDirectory('soundscaper-overlapping-upload-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const bytes = Uint8Array.from({ length: 36 }, (_, index) => index);
@@ -253,7 +253,7 @@ test('a repeated offset cannot enter while its prior publication chunk awaits ac
 });
 
 test('a chunk arriving before Begin acknowledges cannot enter the staged audio', { timeout: 5_000 }, async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-early-chunk-'));
+	const root = await allocateTestTempDirectory('soundscaper-early-chunk-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const releaseStage = deferred<void>();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -297,7 +297,7 @@ test('a chunk arriving before Begin acknowledges cannot enter the staged audio',
 });
 
 test('a metadata save negotiates existing frozen PCM without upload or a temporary copy', async (context) => {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-reused-freeze-'));
+	const root = await allocateTestTempDirectory('soundscaper-reused-freeze-');
 	const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
 	const digest = fixtureSha256(bytes);
 	const { tracks, clips, sources, ...baseline } = frozenProject(digest);

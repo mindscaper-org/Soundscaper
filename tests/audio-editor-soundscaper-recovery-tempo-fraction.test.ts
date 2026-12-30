@@ -20,7 +20,7 @@ for (const damage of ['unrelated-metadata', 'musical-tempo', 'initial-tempo', 's
 	'duplicate-event', 'contradictory-sample-position', 'unexpected-fraction-field'] as const) {
 	void test(`A real Recover Copy preserves exact playback after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const audio = createAudioSource({ id: 'checked-audio', sampleRate: 48_000, frameCount: PCM.length, channelCount: 1 });
 		const writer = await sender.beginSourceWrite(audio.storageKey, audio);

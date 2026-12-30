@@ -20,7 +20,7 @@ for (const damage of ['reordered-takes', 'reordered-same-lane', 'duplicate-take'
 	void test(`Recover Copy retains the recorded comp only when the saved take rows can be reordered after ${damage}`, async context => {
 		const { archive, controller, store } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await donor.close(); });
+		context.after(async () => donor.close());
 		const media = await Promise.all(['lead', 'pickup', 'guide'].map(async (id, index) => {
 			const pcm = createFixtureSamples(16, (frame) => frame === 0 ? -0 : (index + 1) * (frame - 10) / 32);
 			const source = createAudioSource({ id, sampleRate: SAMPLE_RATE, frameCount: pcm.length, channelCount: 1,

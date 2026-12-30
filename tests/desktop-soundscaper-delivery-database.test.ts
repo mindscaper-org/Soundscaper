@@ -103,7 +103,7 @@ test('delivery startup retries a transient SQLite lock and restores the existing
 
 test('delivery migration rechecks versions after another SQLite connection finishes initialization', async context => {
 	const parent = await allocateTestTempDirectory('soundscaper-delivery-schema-race-');
-	context.after(async () => { await rm(parent, { recursive: true, force: true }); });
+	context.after(async () => rm(parent, { recursive: true, force: true }));
 	const path = join(parent, 'delivery.sqlite');
 	using earlier = new DatabaseSync(path);
 	using later = new DatabaseSync(path);
@@ -125,7 +125,7 @@ test('delivery migration rechecks versions after another SQLite connection finis
 
 test('checking an up-to-date delivery schema requires no SQLite writer lock', async context => {
 	const parent = await allocateTestTempDirectory('soundscaper-delivery-schema-check-');
-	context.after(async () => { await rm(parent, { recursive: true, force: true }); });
+	context.after(async () => rm(parent, { recursive: true, force: true }));
 	const path = join(parent, 'delivery.sqlite');
 	using writer = new DatabaseSync(path);
 	using reader = new DatabaseSync(path);

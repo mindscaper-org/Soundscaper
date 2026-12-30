@@ -35,7 +35,7 @@ function fixture(id: string) {
 
 test('recovery keeps legacy model WAV identities only when stored PCM reconstructs exact reviewed audio', async context => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const enhancement = createFixtureArray(6, (channel) => Float32Array.of(0.5 - channel / 16, -0, -0.25, 0));
 	const speech = [Float32Array.of(32767 / 32768, -1, 0, 0.5)];
 	const waveIdentity = (channels: Float32Array[], sampleRate: number, float: boolean) => {
@@ -88,7 +88,7 @@ test('recovery keeps legacy model WAV identities only when stored PCM reconstruc
 
 void test('recovery reuses media checks only for the same stored audio generation', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const samples = Float32Array.of(0, 0.5, -0.5, 0.25);
 	const packet = new DataView(new ArrayBuffer(4 + samples.byteLength));
 	packet.setUint32(0, samples.length, true);
@@ -256,7 +256,7 @@ test('repair preserves valid bin media, folder routing and mixer automation thro
 
 test('recovery bypasses corrupt current loading, restores retained revision as a copy, and rejects forged receipts', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const good = createSoundscaperProject({ id: 'recovery-history', title: 'Saved work', now: NOW });
 	await store.saveProject(good);
 	const corrupt = { ...good, revision: 2, tracks: 'broken' };
@@ -276,7 +276,7 @@ test('recovery bypasses corrupt current loading, restores retained revision as a
 
 test('healthy project listing survives a damaged sibling while raw summaries still include it', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const good = createSoundscaperProject({ id: 'recovery-healthy', now: NOW });
 	await store.saveProject(good);
 	store.memory.projects.set('recovery-broken', { id: 'recovery-broken', title: null, schemaFamily: 'soundscaper', schemaVersion: 1 });
@@ -286,7 +286,7 @@ test('healthy project listing survives a damaged sibling while raw summaries sti
 
 void test('concurrent recovery of one inspection publishes one copy', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = createSoundscaperProject({ id: 'concurrent-recovery', now: NOW });
 	await store.saveProject(original);
 	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
@@ -306,7 +306,7 @@ void test('concurrent recovery of one inspection publishes one copy', async cont
 test('recovery retains one committed copy when browser or native maintenance fails after publication', async (context) => {
 	for (const native of [false, true]) {
 		const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const original = createSoundscaperProject({ id: `recovery-committed-${native}`, now: NOW });
 		await store.saveProject(original);
 		const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
@@ -329,7 +329,7 @@ test('recovery retains one committed copy when browser or native maintenance fai
 
 test('an indeterminate native publication retry resolves the same copy without publishing again', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = createSoundscaperProject({ id: 'recovery-indeterminate', now: NOW });
 	await store.saveProject(original);
 	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
@@ -357,7 +357,7 @@ test('an indeterminate native publication retry resolves the same copy without p
 
 test('recovery validates PCM under its storage key and preserves the shared original body', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = fixture('recovery-storage-key');
 	const source = { ...original.sources[0], storageKey: 'separate-pcm-key' };
 	const project = createSoundscaperProject({ ...original, sources: [source] });
@@ -377,7 +377,7 @@ test('recovery validates PCM under its storage key and preserves the shared orig
 
 test('recovery cannot bind clips to an unreadable source that repeats another source ID', async context => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const conflicting = createAudioSource({ id: 'conflicting-source', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
 	const intact = createAudioSource({ id: 'intact-source', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
 	const clips = [conflicting, intact].map((source, index) => createAudioClip({
@@ -406,7 +406,7 @@ void test('recovery validates linked video geometry independently for each retai
 	const body = new Blob(['linked original'], { type: 'video/mp4' });
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
 		linkedVideoOriginalPort: { load: () => ({ blob: body, locatorRevision: 'linked_revision_000001' }) } });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const video = createVideoSource({ id: 'camera', mimeType: 'video/mp4', width: 16, height: 16,
 		sampleFrameCount: 1_600, sourceFrameCount: 1, frameRate: { num: 30, den: 1 } });
 	const current = createSoundscaperProject({ id: 'retained-video-shape', revision: 1, sources: [video], now: NOW });
@@ -432,7 +432,7 @@ void test('recovery omits a missing stored video body and retains a readable lin
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
 		linkedVideoOriginalPort: { load: () => ({ blob, locatorRevision: 'camera_revision_000001' }) },
 	});
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const initial = fixture('missing-stored-video');
 	const rate = { num: 30, den: 1 };
 	const [linked, missing] = ['recovery-linked-camera', 'recovery-missing-camera'].map(id => createVideoSource({
@@ -510,7 +510,7 @@ void test('recovery omits a missing stored video body and retains a readable lin
 
 test('history-only projects remain discoverable and stale recovery inspections cannot publish', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const project = createSoundscaperProject({ id: 'history-only-recovery' });
 	await store.saveProject(project);
 	store.memory.projects.delete(project.id);

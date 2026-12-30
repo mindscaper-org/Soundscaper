@@ -33,7 +33,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 	'picture codec with an explicit conflicting value'] as const) {
 	void test(`File Recover Project checks verified local picture ownership after missing ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const body = await cameraWithFrames(3);
 		const digest = await digestMediaContent(body);
 		const timing = createVideoTimingAssetPublication(digest, {
@@ -129,7 +129,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 
 void test('retained reviews see a managed video body appear, change and disappear', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const { body, source } = await camera();
 	const missingMemo = new Map<string, boolean>();
 	const verifiedMemo = new Map<string, boolean>();
@@ -156,7 +156,7 @@ void test('retained reviews see a managed video body appear, change and disappea
 
 void test('retained reviews recheck the timing body when the original video is still present', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const { body, source: original } = await camera();
 	const timing = createVideoTimingAssetPublication(original.contentSha256, {
 		timescale: 48_000, presentationTicks: [0n], finalFrameDurationTicks: 1_600n,
@@ -185,9 +185,9 @@ void test('retained reviews recheck the timing body when the original video is s
 
 void test('a temporarily unreadable timing snapshot cannot authorize a pictureless Recover Copy', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const directory = await allocateTestTempDirectory('soundscaper-recovery-timing-');
-	context.after(async () => { await rm(directory, { recursive: true }); });
+	context.after(async () => rm(directory, { recursive: true }));
 	const fixture = videoTimingProbeMedia[0];
 	const { nominalRate, timescale, presentationTicks, finalFrameDurationTicks, sourceSha256 } = fixture;
 	const timing = createVideoTimingAssetPublication(sourceSha256, { timescale, presentationTicks, finalFrameDurationTicks });
@@ -247,7 +247,7 @@ void test('retained reviews revalidate the linked original behind an unchanged b
 	let current: typeof original | null = original;
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
 		linkedVideoOriginalPort: { load: () => current } });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const projectId = 'linked-camera-review';
 	await store.bindLinkedVideoOriginal(projectId, source, 'recovery_camera_locator_01', { expectedSnapshot: body });
 	const memo = new Map<string, boolean>();
@@ -268,7 +268,7 @@ void test('identical saved camera replicas recheck custody before reusing a repa
 	let current: typeof original | null = original;
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
 		linkedVideoOriginalPort: { load: () => current } });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const project = createSoundscaperProject({ id: 'recovery-camera-replica', sources: [source], revision: 1 });
 	await store.bindLinkedVideoOriginal(project.id, source, 'recovery_replica_locator_01', { expectedSnapshot: body });
 	const read = store.resolveLinkedVideoOriginal.bind(store);
@@ -290,7 +290,7 @@ void test('retained reviews verify the original video body for each candidate', 
 	const { body, source } = await camera();
 	const project = createSoundscaperProject({ id: 'recovery-immutable-camera', sources: [source], revision: 1 });
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	let lookups = 0;
 	store.loadMediaAsset = async (key: string) => {
 		assert.equal(key, source.storageKey);
@@ -324,7 +324,7 @@ for (const authority of ['digest-bound', 'legacy untimed'] as const) {
 		const snapshot = await openAsBlob(path);
 		assert.equal(Object.getPrototypeOf(snapshot), Blob.prototype);
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const savedSource = { ...source };
 		if (authority === 'legacy untimed') Reflect.deleteProperty(savedSource, 'contentSha256');
 		const project = createSoundscaperProject({ id: 'recovery-file-backed-camera', sources: [savedSource], revision: 1 });
@@ -351,7 +351,7 @@ void test('File Recover Project rechecks each viable timing body and skips a dis
 	const frames = 512;
 	const body = await cameraWithFrames(frames);
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const contentSha256 = await digestMediaContent(body);
 	const timing = createVideoTimingAssetPublication(contentSha256, { timescale: 30_000,
 		presentationTicks: createFixtureArray(frames, (index) => BigInt(index) * 1_000n), finalFrameDurationTicks: 1_000n });
@@ -450,7 +450,7 @@ void test('recovery checks a previously decoded timing asset in bounded reads', 
 
 void test('retained revisions reuse a verified clock shared by distinct managed pictures', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const first = await cameraWithFrames(3);
 	const freeBox = Uint8Array.of(0, 0, 0, 8, 102, 114, 101, 101);
 	const bodies = [first, new Blob([first, freeBox], { type: 'video/mp4' })];

@@ -23,7 +23,7 @@ for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-par
 	'duplicate-source', 'invalid-clip-extent'] as const) {
 	void test(`A real Recover Copy keeps authenticated audio extent after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const fixture = await audioRenderCustody(context);
 		const { archive, controller, store } = fixture;
 		const sampleRate = 48_000;
@@ -115,7 +115,7 @@ for (const damage of ['missing count', 'missing count and damaged metadata', 'co
 	'explicit invalid kind'] as const) {
 	void test(`File Recover Project verifies local audio extent after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const pcm = Float32Array.of(-0, -0.5, 0.125, 0.5, -0.25, 0.25, 0.75, 0, 0.125);
 		const chunkFrames = 4;
 		const source = createAudioSource({ id: 'local-dialogue', frameCount: pcm.length, channelCount: 1, sampleRate: 48_000,

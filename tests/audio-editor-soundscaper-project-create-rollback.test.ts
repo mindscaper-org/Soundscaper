@@ -19,7 +19,7 @@ for (const backend of ['memory', 'indexeddb'] as const) {
 				: null,
 			preferOpfs: false,
 		});
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		await store.ready();
 		const project = createSoundscaperProject({
 			id: `soundscaper-${backend}-create-rollback`,
@@ -42,7 +42,7 @@ for (const backend of ['memory', 'indexeddb'] as const) {
 				: null,
 			preferOpfs: false,
 		});
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		await store.ready();
 		const projectId = `soundscaper-${backend}-replace-rollback`;
 		const original = createSoundscaperProject({

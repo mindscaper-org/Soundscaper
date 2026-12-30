@@ -24,7 +24,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 	'invalid-placement', 'bad-source-digest', 'large-missing-name', 'large-duplicate-id'] as const) {
 	void test(`A real Recover Copy recalls the saved dormant playlist after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const sources = ([['published-source', PUBLISHED], ['alternate-source', ALTERNATE], ['host-source', HOST]] as const)
 			.map(([id, pcm]) => createAudioSource({ id, sampleRate: SAMPLE_RATE, frameCount: pcm.length, channelCount: 1,

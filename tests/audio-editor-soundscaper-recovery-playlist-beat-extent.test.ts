@@ -17,7 +17,7 @@ import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 for (const damage of ['unrelated-metadata', 'zero-beat-duration', 'invalid-denominator', 'ambiguous-clip'] as const) {
 	void test(`Recover Copy keeps independently playable dormant material after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const originals = [
 			['music', 0.5], ['outtake', -0.5], ['host', 0.25],

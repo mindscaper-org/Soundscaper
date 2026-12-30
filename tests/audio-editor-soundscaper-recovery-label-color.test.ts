@@ -17,7 +17,7 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 	'duplicate-label', 'competing-track-owner', 'changed-tempo'] as const) {
 	void test(`A real Recover Copy preserves admitted label output after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const pcm = createFixtureSamples(96, (index) => index % 8 === 0 ? -0 : (index % 8 - 3) / 8);
 		const source = createAudioSource({ id: 'dialogue-source', sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });

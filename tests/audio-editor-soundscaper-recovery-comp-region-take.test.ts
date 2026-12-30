@@ -19,7 +19,7 @@ for (const damage of ['omitted', 'overlapping-takes', 'partial-cover', 'unavaila
 	void test(`A real Recover Copy restores a comp region from its unique saved take after ${damage}`, async context => {
 		const { archive, controller, store } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await donor.close(); });
+		context.after(async () => donor.close());
 		const media = await Promise.all(['lead', 'pickup', 'guide'].map(async (id, index) => {
 			const pcm = createFixtureSamples(16, (frame) => frame === 0 ? -0 : (index + 1) * (frame - 10) / 32);
 			const source = createAudioSource({ id, sampleRate, frameCount: pcm.length, channelCount: 1,

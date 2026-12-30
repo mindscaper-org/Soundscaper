@@ -25,7 +25,7 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 	void test(`Recover Copy preserves playable dormant source windows after ${damage}`, async context => {
 		const { archive, controller, store, render } = await audioRenderCustody(context);
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const media = await Promise.all(([['take', 0.5], ['pickup', -0.5], ['guide', 0.25]] as const).map(async ([id, level]) => {
 			const pcm = createFixtureSamples(FRAMES * 2, (index) => index % 16 === 0 ? -0 : level);
 			const source = createAudioSource({ id, sampleRate: SAMPLE_RATE, frameCount: pcm.length, channelCount: 1,

@@ -47,7 +47,7 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
 			persisted: async () => true, persist: async () => true } as StorageManager,
 	});
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	await store.ready();
 	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
 		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });

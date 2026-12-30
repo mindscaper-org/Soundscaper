@@ -21,7 +21,7 @@ for (const damage of ['unrelated-metadata', 'missing-discrete-segments', 'missin
 	'explicit-null-segments', 'invalid-point', 'duplicate-point', 'duplicate-lane', 'duplicate-address', 'missing-target'] as const) {
 	void test(`A real Recover Copy keeps uniquely determined automation after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const sources = ([['voice', VOICE], ['guide', GUIDE]] as const).map(([id, pcm]) => createAudioSource({
 			id, sampleRate: SAMPLE_RATE, frameCount: pcm.length, channelCount: 1, contentSha256: independentlyHashPcm([pcm]),

@@ -27,7 +27,7 @@ for (const damage of ['missing picture rate', 'missing decision rate', 'missing 
 	'both rates missing', 'missing decision rate with an invalid picture rate', 'missing decision rate with damaged timing'] as const) {
 	void test(`File Recover Project preserves exact local picture rates after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const timed = damage !== 'missing decision rate on an untimed source';
 		const fixture = timed ? endEditedMp4TimingProbeMedia : videoTimingProbeMedia[0];
 		const body = new Blob([Uint8Array.from(fixture.file.buffer)], { type: fixture.file.mimeType });
@@ -162,7 +162,7 @@ for (const damage of ['intact', 'missing rate', 'both rates missing', 'explicit 
 			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
 			projectDurationFrames: () => 96_000, url: URL,
 		});
-		context.after(async () => { await visuals.dispose(); });
+		context.after(async () => visuals.dispose());
 		for (const original of keepTarget ? entries : [sibling]) {
 			const source: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(({ id }) => id === original.source.id);
 			assert.ok(source?.kind === 'video' && source.timingAsset);

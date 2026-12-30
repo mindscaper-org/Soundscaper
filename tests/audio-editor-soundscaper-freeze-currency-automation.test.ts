@@ -16,7 +16,7 @@ import { createFixtureArray, createFixtureSamples } from './helpers/generated-fi
 
 void test('Freeze authority after reopening Scape skips copying the unrelated rack automation points', async context => {
 	const sender = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await sender.close(); });
+	context.after(async () => sender.close());
 	const { archive, store, playback, native } = await audioRenderCustody(context);
 	const sampleRate = 48_000;
 	const samples = createFixtureSamples(128, (position) => position === 0 ? -0 : (position % 9 - 4) / 8);

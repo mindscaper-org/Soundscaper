@@ -18,7 +18,7 @@ for (const damage of ['unrelated-metadata-disabled', 'unrelated-metadata-enabled
 	void test(`Archive Recover Copy reopens an authored transport loop after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const pcm = createFixtureSamples(1_024, (index) => ((index * 17) % 97 - 48) / 64);
 		const source = createAudioSource({ id: 'rehearsal', frameCount: pcm.length, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'rehearsal-clip', sourceId: source.id, durationFrames: pcm.length });
@@ -44,7 +44,7 @@ for (const damage of ['unrelated-metadata-disabled', 'unrelated-metadata-enabled
 			store: recipient, projectRuntime: runtime, sessionController: runtime.createSessionController(), scapeProjectRuntime: native,
 			engine: createMemoryEngine() as unknown as ControllerOptions['engine'],
 		});
-		context.after(async () => { await controller.dispose(); });
+		context.after(async () => controller.dispose());
 		await controller.ready;
 		const result = await controller.actions.project.openScapeFile(new File([archive], 'Rehearsal.sscape'), request => {
 			assert.equal(request.kind, 'recovery');

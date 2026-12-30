@@ -113,7 +113,7 @@ void test('Recover Copy shares one mixer rack index across damaged effect automa
 
 async function fixture(context: TestContext) {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const source = createAudioSource({ id: 'recording', frameCount: 4, sampleRate: 48_000, channelCount: 2 });
 	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: 4 });
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
@@ -15,6 +14,7 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from
 import { description, result } from './soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './soundscaper-delivery-filesystem-fixture.ts';
 import { deferred as createTestDeferred } from './async-test-control.ts';
+import { allocateTestTempDirectory } from './test-temp-directory.ts';
 
 export async function sealDelivery(service: SoundscaperDeliveryService, claimId: string) {
 	const { writeId } = await service.beginWrite({ claimId, fileName: 'preflight.wav', size: 4 });
@@ -35,7 +35,7 @@ export function completeDelivery(
 }
 
 export async function deliveryClaimFixture(context: TestContext, expectedRevalidations: number, now?: () => number) {
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-claim-race-'));
+	const root = await allocateTestTempDirectory('soundscaper-delivery-claim-race-');
 	const outputRoot = join(root, 'outputs');
 	await mkdir(outputRoot);
 	const revalidating = deferred<void>();

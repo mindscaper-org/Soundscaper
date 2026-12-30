@@ -28,7 +28,7 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equi
 		const fixture = await audioRenderCustody(context);
 		const { archive, controller, store } = fixture;
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const music = createAudioSource({ id: 'music-pcm', sampleRate: SAMPLE_RATE, frameCount: PCM.length, channelCount: 1 });
 		const guide = createAudioSource({ id: 'guide-pcm', sampleRate: SAMPLE_RATE, frameCount: GUIDE.length, channelCount: 1 });
 		for (const [source, samples] of [[music, PCM], [guide, GUIDE]] as const) {

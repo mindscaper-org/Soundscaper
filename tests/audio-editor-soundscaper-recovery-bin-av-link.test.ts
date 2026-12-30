@@ -23,7 +23,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 	void test(`Archive Recovery preserves synchronized Project Bin placement after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const videoBytes = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
 		const video = createVideoSource({ id: 'camera', mimeType: 'video/webm', width: 1280, height: 720,
 			contentSha256: digestBytes(videoBytes), sampleFrameCount: 48_000, sourceFrameCount: 4, frameRate: { num: 4, den: 1 }, videoCodec: 'vp9' });
@@ -75,7 +75,7 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-ma
 			store: recipient, projectRuntime: runtime, sessionController: runtime.createSessionController(), scapeProjectRuntime: native,
 			engine: createMemoryEngine() as unknown as ControllerOptions['engine'],
 		});
-		context.after(async () => { await controller.dispose(); });
+		context.after(async () => controller.dispose());
 		await controller.ready;
 		const clone = structuredClone;
 		let binDrafts = 0;

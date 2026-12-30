@@ -27,7 +27,7 @@ for (const damage of ['missing audio codec', 'missing both codecs', 'missing aud
 	'missing audio codec and unselected stream', 'missing audio codec and changed original', 'conflicting audio codec'] as const) {
 	void test(`File Recover Project respects the selected camera audio stream after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const body = unequalAvPreviewFixture(2);
 		const bytes = new Uint8Array(await body.arrayBuffer());
 		const contentSha256 = digestBytes(bytes);
@@ -77,7 +77,7 @@ for (const damage of ['missing audio codec', 'missing both codecs', 'missing aud
 for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-and-preview', 'timing-body', 'source-geometry', 'reported-codec'] as const) {
 	void test(`A recovered camera retains its exact visual media after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const bytes = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
 		const digest = digestBytes(bytes);
 		const body = new Blob([bytes], { type: 'video/webm' });
@@ -148,7 +148,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store,
 			projectDurationFrames: () => 96_000, url: URL,
 		});
-		context.after(async () => { await visuals.dispose(); });
+		context.after(async () => visuals.dispose());
 		for (const source of reopened.sources) {
 			assert.ok(source.kind === 'video');
 			const visual = await visuals.activateVideoSource(source);

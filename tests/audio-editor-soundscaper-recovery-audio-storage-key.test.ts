@@ -22,7 +22,7 @@ for (const damage of ['unrelated-metadata', 'missing-storage-key', 'explicit-inv
 	void test(`A real archive Recover Copy reopens verified PCM after ${damage}`, async context => {
 		const { store: sender, project, dialogue, music } = await fixture(context);
 		const recipient = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await recipient.close(); });
+		context.after(async () => recipient.close());
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const archive = await runtime.exportScapeProject(project, sender);
 		assert.ok(archive.blob);
@@ -86,7 +86,7 @@ for (const exact of [true, false]) {
 
 async function fixture(context: TestContext, dialoguePcm = DIALOGUE) {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const dialogue = audioSource('dialogue', 'dialogue', DIALOGUE);
 	const music = audioSource('score', 'separate-score-pcm', MUSIC);
 	const sources = [dialogue, music];

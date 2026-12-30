@@ -25,7 +25,7 @@ const PLAYHEAD = 16_384;
 
 void test('reviewed speech keeps one detached acceptance draft in a reopened timeline', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const guide = createAudioSource({ id: 'guide-voice', sampleRate: 48_000, frameCount: GUIDE_FRAMES, channelCount: 1 });
 	const clips = createFixtureArray(64, (index) => createAudioClip({ id: `guide-${index}`,
 		sourceId: guide.id, timelineStartFrame: index * GUIDE_FRAMES, durationFrames: GUIDE_FRAMES }));

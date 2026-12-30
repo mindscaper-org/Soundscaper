@@ -79,12 +79,12 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 			claimId: '31'.repeat(24), jobId: '32'.repeat(24), fileName: 'streamed.wav', size: expected.byteLength,
 			finalPrefixByteLength: 32,
 		});
-		context.after(async () => { await streamed.abandon(); });
+		context.after(async () => streamed.abandon());
 		const raw = await authority.open({
 			root, reference: '33'.repeat(24), finalName: 'raw.wav', maximumBytes: chunkBytes,
 			finalPrefixByteLength: 0, fence: () => undefined,
 		});
-		context.after(async () => { await raw.abandon(); });
+		context.after(async () => raw.abandon());
 		const frameCounts = { staged: 0, raw: 0 };
 		let acknowledgementViews = 0;
 		let source: keyof typeof frameCounts = 'staged';

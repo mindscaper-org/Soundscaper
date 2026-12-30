@@ -20,7 +20,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 	'duplicate-take-owner', 'corrupt-selected-body'] as const) {
 	void test(`Recover Copy reopens a captured comp with exact take PCM after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
-		context.after(async () => { await cycle.store.close(); });
+		context.after(async () => cycle.store.close());
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const recorded = cycle.project.takeGroups[0];
 		assert.ok(recorded);

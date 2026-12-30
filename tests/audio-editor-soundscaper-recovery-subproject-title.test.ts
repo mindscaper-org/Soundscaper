@@ -15,7 +15,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 for (const damage of ['unrelated-track', 'missing-title', 'long-title', 'invalid-digest', 'invalid-geometry', 'duplicate-source'] as const) {
 	void test(`A recovered parent follows its saved child after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const dialoguePcm = Float32Array.of(0.25, -0.5, 0.75, -0);
 		const musicPcm = Float32Array.of(0.375, -0.25, 0.125, -0.75);
 		const loadSamples = async (storageKey: string): Promise<Float32Array[]> => {

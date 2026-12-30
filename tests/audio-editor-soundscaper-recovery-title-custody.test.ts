@@ -9,7 +9,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 for (const wrongOwner of [{ id: 'foreign-project' }, { schemaFamily: 'framescaper' }] as const) {
 	void test(`recovery ignores the title of a current row with a different ${'id' in wrongOwner ? 'identity' : 'family'}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const original = createSoundscaperProject({ id: 'field-recording', title: 'Field recording' });
 		await store.saveProject(original);
 		const damaged = { ...original, ...wrongOwner, title: 'Unrelated project', revision: original.revision + 1 };

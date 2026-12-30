@@ -20,7 +20,7 @@ for (const damage of ['unrelated-metadata', 'numeric-title', 'object-title', 'in
 	'wrong-owner', 'duplicate-sequence', 'duplicate-entry', 'fades-exceed-region'] as const) {
 	void test(`A real Recover Copy keeps the mastering delivery and its RIFF cues after ${damage}`, async context => {
 		const donor = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await donor.close(); });
+		context.after(async () => donor.close());
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const sampleRate = 48_000;
 		const pcm = createFixtureSamples(192, (index) => index === 0 ? -0 : (index % 19 - 9) / 16);

@@ -76,7 +76,7 @@ void test('controller video export reuses its sealed plan while refusing unowned
 		store, projectRuntime: runtime, sessionController: runtime.createSessionController(), scapeProjectRuntime: archive,
 		engine: createMemoryEngine() as unknown as ControllerOptions['engine'],
 		ffmpeg: createMemoryFfmpeg() as unknown as ControllerOptions['ffmpeg'], productVideoExportStrategy: product });
-	context.after(async () => { await controller.dispose(); });
+	context.after(async () => controller.dispose());
 	await controller.ready;
 	await controller.actions.project.openScapeFile(new File([saved.blob], 'Programme.sscape'), () => 'copy');
 	assert.equal(controller.getSnapshot().readOnly, false);

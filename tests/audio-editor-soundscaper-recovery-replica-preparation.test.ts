@@ -10,7 +10,7 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 void test('recovery prepares equal saved replicas once and still reviews a divergent row independently', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const project = createSoundscaperProject({ id: 'replica-preparation', title: 'Field recording' });
 	await store.saveProject(project);
 	const [current, retained] = await store.readProjectRecoveryCandidates(project.id);
@@ -42,7 +42,7 @@ void test('recovery prepares equal saved replicas once and still reviews a diver
 
 void test('recovery shares exact damage reports for replicas and still distinguishes different damage', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const project = createSoundscaperProject({ id: 'repairable-replica', title: 'Field recording' });
 	await store.saveProject(project);
 	const [current, retained] = await store.readProjectRecoveryCandidates(project.id);
@@ -75,7 +75,7 @@ void test('recovery shares exact damage reports for replicas and still distingui
 
 void test('an identical retained audio document reflects a lost generation after the first inspection', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const source = createAudioSource({ id: 'audio-replica', frameCount: 4, sampleRate: 48_000, channelCount: 1 });
 	const writer = await store.beginSourceWrite(source.storageKey, source);
 	await writer.write([Float32Array.of(0, 0.5, 0, -0.5)]);

@@ -74,7 +74,7 @@ test('selected V21 startup reconciliation prunes only unreachable exact-project 
 			},
 		},
 	});
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	await store.ready();
 	const live = audioSource('v21-startup-live');
 	const stale = audioSource('v21-startup-stale');
@@ -108,7 +108,7 @@ test('selected V21 startup reconciliation prunes only unreachable exact-project 
 
 function createStore(context: TestContext, indexedDB: IDBFactory | null) {
 	const store = createSoundscaperProjectStore({ indexedDB, preferOpfs: false });
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	return store;
 }
 

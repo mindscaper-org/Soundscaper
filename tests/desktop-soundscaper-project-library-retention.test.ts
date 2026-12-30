@@ -2,14 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import filesystem, { access, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import filesystem, { access, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { allocateTestTempDirectory, createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -110,7 +109,7 @@ test('native reclamation reads fresh ownership after reopening the same SQLite h
 });
 
 test('Soundscaper reclamation retains journal snapshots then removes unreferenced revisions and PCM', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retention-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-retention-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const database = new DatabaseSync(':memory:');
 	context.after(async () => {
@@ -195,7 +194,7 @@ test('Soundscaper reclamation retains journal snapshots then removes unreference
 });
 
 test('Soundscaper reclamation reports and preserves a refused target', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retention-refusal-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-retention-refusal-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const database = new DatabaseSync(':memory:');
 	context.after(async () => {
@@ -220,7 +219,7 @@ test('Soundscaper reclamation reports and preserves a refused target', async (co
 });
 
 test('Soundscaper reclamation batches ownership lookup and file inspection and reuses deletion statements', async (context) => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retention-batch-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-retention-batch-');
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const database = new DatabaseSync(':memory:');
 	context.after(async () => {

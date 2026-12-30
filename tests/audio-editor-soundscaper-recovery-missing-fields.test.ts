@@ -16,7 +16,7 @@ import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 void test('managed recovery reports required fields restored into a damaged document', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = createSoundscaperProject({ id: 'missing-recovery-fields', title: 'Field recording' });
 	await store.saveProject(original);
 	const damaged: Record<string, unknown> = { ...original };
@@ -39,7 +39,7 @@ void test('managed recovery reports required fields restored into a damaged docu
 
 void test('managed recovery resets an invalid zoom while preserving the saved viewport', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const track = createAudioTrack({ id: 'viewport-track' });
 	const original = createSoundscaperProject({ id: 'damaged-project-zoom', tracks: [track], view: {
 		scrollFrame: 12_000, playheadFrame: 21_600, pixelsPerSecond: 225, horizontalPosition: 56.25,
@@ -61,7 +61,7 @@ void test('managed recovery resets an invalid zoom while preserving the saved vi
 
 void test('managed recovery rebuilds a damaged legacy tempo projection from the saved timeline clocks', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = projectWithAuthoredClocks('damaged-legacy-clock');
 	assert.deepEqual(runtimeTimelineAnnotationContentRange(original), { startFrame: 224_000, endFrame: 224_000 });
 	await store.saveProject(original);
@@ -82,7 +82,7 @@ void test('managed recovery rebuilds a damaged legacy tempo projection from the 
 
 void test('managed recovery preserves exact musical positions when the meter map is unreadable', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const original = projectWithAuthoredClocks('damaged-meter-map');
 	const damaged = { ...original, signatureMap: { events: [{ id: 'start-meter', bar: 0, numerator: 3, denominator: 0 }] } };
 	await store.saveProject(original);
@@ -125,7 +125,7 @@ function projectWithAuthoredClocks(id: string) {
 
 void test('archive recovery publishes a copy when a missing title is the only damage', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const original = createSoundscaperProject({ id: 'archive-missing-title', title: 'Field recording' });
 	const exported = await runtime.exportScapeProject(original, store);

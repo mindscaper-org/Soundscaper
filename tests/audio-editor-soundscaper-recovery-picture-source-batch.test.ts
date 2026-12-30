@@ -112,7 +112,7 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 		sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
 		projectDurationFrames: () => 64 * 14_400, url: URL,
 	});
-	context.after(async () => { await visuals.dispose(); });
+	context.after(async () => visuals.dispose());
 	for (const source of reopened.sources) {
 		if (source.kind !== 'video') continue;
 		const stored = canonicalMediaContentBlob(await recipient.loadMediaAsset(source.storageKey));

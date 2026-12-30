@@ -41,7 +41,7 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm], ...unused.map(source => [source.id, guidePcm] as const)]));
 	const mix = await fixture.render(FRAMES * 2);
 	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine });
-	context.after(async () => { await freeze.dispose(); });
+	context.after(async () => freeze.dispose());
 	await freeze.actions.freeze(programme.id);
 	const frozen = clipboardProject(controller.project);
 	const owner = frozen.tracks.find(({ id }) => id === programme.id);

@@ -15,7 +15,7 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'overlap', 'overlap-only'] as const) {
 	void test(`A real Recover Copy admits intact take groups in order after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
-		context.after(async () => { await cycle.store.close(); });
+		context.after(async () => cycle.store.close());
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const recorded = cycle.project.takeGroups[0];
 		assert.ok(recorded);

@@ -288,7 +288,7 @@ test('validated success and failure reports survive service restart independentl
 	const privateRoot = join(root, 'private');
 	const databasePath = join(root, 'delivery.sqlite');
 	await mkdir(outputRoot);
-	context.after(async () => { await rm(root, { recursive: true, force: true }); });
+	context.after(async () => rm(root, { recursive: true, force: true }));
 	const filesystem = createSoundscaperDeliveryFilesystemFixture(privateRoot);
 	const start = () => SoundscaperDeliveryService.start({
 		databasePath, filesystem,

@@ -24,7 +24,7 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 	'explicit-audio-kind'] as const) {
 	void test(`A real Recover Copy keeps the audio placement after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const dialogue = createAudioSource({ id: 'dialogue', frameCount: DIALOGUE.length, sampleRate: SAMPLE_RATE,
 			channelCount: 1, contentSha256: independentlyHashPcm([DIALOGUE]) });

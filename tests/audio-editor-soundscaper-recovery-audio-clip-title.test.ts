@@ -20,7 +20,7 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 	'bad-source-digest', 'bad-source-extent', 'competing-track-owner', 'competing-bin-owner', 'competing-source-owner'] as const) {
 	void test(`A real Recover Copy keeps only verified audio with an admissible clip title after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const dialogue = createAudioSource({ id: 'dialogue', name: 'Dialogue – recorder A.wav', frameCount: DIALOGUE.length,
 			sampleRate: SAMPLE_RATE, channelCount: 1, contentSha256: independentlyHashPcm([DIALOGUE]) });

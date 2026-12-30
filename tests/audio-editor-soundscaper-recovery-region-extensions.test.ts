@@ -54,7 +54,7 @@ for (const damage of ['absent', 'explicit-invalid', 'invalid-time', 'competing-i
 		const orderId = preserved ? 'programme-master' : 'alternate';
 		const expected = await exportWave(orderId);
 		const donor = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await donor.close(); });
+		context.after(async () => donor.close());
 		const writer = await donor.beginSourceWrite(source.storageKey, source);
 		await writer.write([pcm]); await writer.commit();
 		const saved = await archive.exportScapeProject(project, donor);

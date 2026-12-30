@@ -44,7 +44,7 @@ for (const conflict of ['duplicate-id', 'dangling-endpoint', 'different-endpoint
 
 async function fixture(context: TestContext) {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const entries = await Promise.all(['dialogue', 'music'].map(async name => {
 		const source = createAudioSource({ id: `${name}-source`, frameCount: 4, sampleRate: 48_000, channelCount: 2 });
 		const clip = createAudioClip({ id: `${name}-clip`, sourceId: source.id, durationFrames: 4 });

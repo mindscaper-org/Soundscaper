@@ -12,7 +12,7 @@ import { deferred } from './helpers/async-test-control.ts';
 for (const state of ['edited', 'deleted'] as const) {
 	void test(`retry cannot reopen a recovery copy after it was ${state}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const original = createSoundscaperProject({ id: `retry-${state}-origin`, title: 'Field recording' });
 		await store.saveProject(original);
 		let publications = 0;
@@ -50,7 +50,7 @@ for (const state of ['edited', 'deleted'] as const) {
 
 	void test(`first activation refuses a copy ${state} during the recording checkpoint lookup`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const original = createSoundscaperProject({ id: `initial-${state}-origin`, title: 'Field recording' });
 		await store.saveProject(original);
 		const entered = deferred<void>();

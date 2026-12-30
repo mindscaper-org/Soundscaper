@@ -18,7 +18,7 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 	'conflicting-sequence-empty-label-and-bad-guide'] as const) {
 	void test(`Recover Copy preserves verified caption tracks after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const pcm = createFixtureSamples(64, (frame) => frame % 4 === 0 ? -0 : 0.375);
 		const source = createAudioSource({ id: 'dialogue-source', sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });

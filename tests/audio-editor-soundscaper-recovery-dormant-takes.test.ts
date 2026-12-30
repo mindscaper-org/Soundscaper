@@ -20,7 +20,7 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 for (const missing of [0, 1]) {
 	void test(`recovery retains a healthy dormant take when take ${missing + 1} is missing`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
-		context.after(async () => { await cycle.store.close(); });
+		context.after(async () => cycle.store.close());
 		const saved = cycle.project;
 		const sources = cycle.pcm.map(({ source, channels }) => ({ ...source,
 			contentSha256: independentlyHashPcm(channels.map(channel => Float32Array.from(channel)), source.chunkFrames) }));
@@ -52,7 +52,7 @@ for (const damage of ['intact', 'missing-pcm', 'omitted-order', 'empty-order', '
 	'omitted-inventory', 'empty-inventory', 'omitted-inventory-with-competing-group'] as const) {
 	void test(`Dormant playlist recall and Flatten use the saved comp after ${damage}`, { timeout: 15_000 }, async context => {
 		const cycle = await createCycleProducedTakeFixture();
-		context.after(async () => { await cycle.store.close(); });
+		context.after(async () => cycle.store.close());
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const saved = cycle.project;
 		const originalGroup = saved.takeGroups[0];

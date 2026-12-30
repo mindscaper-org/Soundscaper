@@ -15,7 +15,7 @@ for (const damage of [
 ] as const) {
 	void test(`Recover Copy reopens intact authored automation after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const source = createAudioSource({ id: 'voice', frameCount: 400, sampleRate: 48_000, channelCount: 1 });
 		const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: 400 });
 		const compressor = createEffect('compressor', { id: 'dialogue-compressor', params: { threshold: -18 } });

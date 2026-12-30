@@ -16,7 +16,7 @@ import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 
 void test('recovery reports damaged sources and clips by their original document positions', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const unavailable = createAudioSource({ id: 'missing-pcm', frameCount: 8, channelCount: 1 });
 	const malformed = createAudioSource({ id: 'invalid-format-tag', frameCount: 8, channelCount: 1 });
 	const retained = createAudioSource({ id: 'available-pcm', frameCount: 8, channelCount: 1 });

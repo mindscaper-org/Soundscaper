@@ -38,7 +38,7 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 	const controller = createAudioEditorController(null, { headless: true, productId: 'soundscaper', locale: 'en', copy: COPY, store,
 		projectRuntime: runtime, sessionController: runtime.createSessionController(), scapeProjectRuntime: archiveRuntime,
 		engine: createMemoryEngine() as unknown as Options['engine'], ffmpeg: createMemoryFfmpeg() as unknown as Options['ffmpeg'] });
-	context.after(async () => { await controller.dispose(); }); await controller.ready;
+	context.after(async () => controller.dispose()); await controller.ready;
 	await controller.actions.project.openScapeFile(new File([archive.blob], 'Replace.sscape'), () => 'copy');
 	assert.equal(controller.getSnapshot().readOnly, false);
 	const opened: unknown = controller.project; assert.ok(validateSoundscaperProject(opened));

@@ -42,7 +42,7 @@ for (const hasTrackList of [false, true]) {
 async function fixture(context: TestContext) {
 	const rate = { num: 30, den: 1 };
 	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
+	context.after(async () => store.close());
 	const entries = await Promise.all(['intro', 'programme'].map(async sequenceId => {
 		const bytes = new TextEncoder().encode(`camera video for ${sequenceId}`);
 		const source = createVideoSource({

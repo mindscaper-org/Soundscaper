@@ -13,7 +13,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 for (const damage of ['unrelated-track', 'clip-duration', 'beat-sibling', 'conflicting-ids', 'all-durations'] as const) {
 	void test(`dormant playlist recovery with ${damage} keeps exactly the supported arrangement`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const sourceRows = ['wanted', 'other'].map((id, index) => ({
 			source: createAudioSource({ id, frameCount: 4, sampleRate: 48_000, channelCount: 1 }),
 			pcm: Float32Array.of(0.25 + 0.5 * index, 0.375, 0, 0),

@@ -3,9 +3,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureSha256 } from './helpers/fixture-sha256.ts';
-import filesystem, { mkdtemp, readFile, rm } from 'node:fs/promises';
+import filesystem, { readFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -16,9 +15,10 @@ import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../deskto
 import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
 test('a replaced native reclaimer preserves a Freeze file republished by the new writer', { timeout: 10_000 }, async context => {
-	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-reclamation-race-'));
+	const appDataPath = await allocateTestTempDirectory('soundscaper-reclamation-race-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const instances: SoundscaperDesktopProjectLibraryMain[] = [];

@@ -146,7 +146,7 @@ for (const multiplePictures of [false, true]) void test(`keyed selection export 
 		store, projectRuntime: runtime, sessionController: runtime.createSessionController(), scapeProjectRuntime: archive,
 		engine: createMemoryEngine() as unknown as ControllerOptions['engine'],
 		ffmpeg: createMemoryFfmpeg() as unknown as ControllerOptions['ffmpeg'], productVideoExportStrategy: product });
-	context.after(async () => { await controller.dispose(); });
+	context.after(async () => controller.dispose());
 	await controller.ready;
 	await controller.actions.project.openScapeFile(new File([saved.blob], 'Camera.sscape'), () => 'copy');
 

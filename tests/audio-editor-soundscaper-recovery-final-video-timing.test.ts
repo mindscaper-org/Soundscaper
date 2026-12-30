@@ -206,7 +206,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
 			projectDurationFrames: () => 96_000, url: URL,
 		});
-		context.after(async () => { await visuals.dispose(); });
+		context.after(async () => visuals.dispose());
 		for (const source of reopened.sources) {
 			assert.ok(source.kind === 'video' && source.timingAsset);
 			const original = entries.find(entry => entry.source.id === source.id)!;

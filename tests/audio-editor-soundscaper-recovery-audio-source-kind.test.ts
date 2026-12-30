@@ -26,7 +26,7 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'missing-kind-and-fr
 	'wrong-geometry', 'null-frame-count', 'duplicate-source', 'competing-owner', 'external-descriptor-only'] as const) {
 	void test(`A real Recover Copy keeps the verified audio source after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); });
+		context.after(async () => sender.close());
 		const { archive, store, controller, render } = await audioRenderCustody(context);
 		const missingFrameCount = damage === 'missing-kind-and-frame-count' || damage === 'missing-kind-and-frame-count-with-bad-framing';
 		const voicePcm = missingFrameCount ? Float32Array.of(...VOICE, -0, -0.75, 0.125) : VOICE;

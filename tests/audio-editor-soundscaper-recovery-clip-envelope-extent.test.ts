@@ -15,7 +15,7 @@ for (const damage of ['unrelated-metadata', 'outside-envelope-point', 'multiple-
 	'duplicate-clip-id', 'duplicate-frame', 'malformed-envelope', 'all-points-outside', 'no-endpoint', 'competing-owner'] as const) {
 	void test(`A reopened Recover Copy keeps the authored dialogue envelope after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await store.close(); });
+		context.after(async () => store.close());
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
 		const voiceSource = createAudioSource({ id: 'dialogue-source', frameCount: 128, sampleRate: 48_000, channelCount: 1 });
 		const toneSource = createAudioSource({ id: 'tone-source', frameCount: 64, sampleRate: 48_000, channelCount: 1 });

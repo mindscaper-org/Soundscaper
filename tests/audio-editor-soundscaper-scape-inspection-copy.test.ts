@@ -14,7 +14,7 @@ import { createFixtureBytes, createFixtureSamples } from './helpers/generated-fi
 void test('fresh and unchanged Scape opens inspect decoded documents without copying their opaque media', async context => {
 	const { controller, store, archive } = await audioRenderCustody(context);
 	const sender = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await sender.close(); });
+	context.after(async () => sender.close());
 	const source = createAudioSource({ id: 'media', sampleRate: 48_000, frameCount: 64, channelCount: 1 });
 	const clip = createAudioClip({ id: 'programme', sourceId: source.id, timelineStartFrame: 32, durationFrames: 64 });
 	const pcm = createFixtureSamples(64, (frame) => frame === 5 ? -0 : (frame % 11 - 5) / 32);
