@@ -8,13 +8,14 @@ import {
 	validateSoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBody,
 } from './soundscaper-project-library-transfer-contract.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const MAXIMUM_CACHED_DESCRIPTORS = 64;
 const verifiedDescriptorLists = new WeakMap<object, readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[]>();
 
 /** Resolve only the bounded ordered lists produced by a live managed-body read. */
 export function resolveSoundscaperDesktopManagedBodyDescriptors(value: unknown) {
-	return value !== null && typeof value === 'object' ? verifiedDescriptorLists.get(value) : undefined;
+	return isObjectValue(value) ? verifiedDescriptorLists.get(value) : undefined;
 }
 
 interface CachedDescriptor {

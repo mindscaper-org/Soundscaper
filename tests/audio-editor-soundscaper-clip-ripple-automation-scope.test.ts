@@ -16,6 +16,7 @@ import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.j
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { routeRippleProject } from './helpers/next-route-ripple-project.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
@@ -82,7 +83,7 @@ for (const ripple of [false, true]) {
 			return set.call(this, key, value);
 		});
 		const measured = context.mock.method(Object, 'freeze', (value: unknown) => {
-			if (value !== null && typeof value === 'object' && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
+			if (isObjectValue(value) && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
 				&& 'id' in value && typeof value.id === 'string' && new Error().stack?.includes('at removedClipPlan')) projected.add(value.id);
 			return freeze(value);
 		});

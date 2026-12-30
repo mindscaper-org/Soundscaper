@@ -11,6 +11,7 @@ import {
 	createRecoveryTakeLaneInventoryProof, inferMissingRecoveryTakeLaneOrder, inferMissingRecoveryTakeLanes, repairSoundscaperRecoveryTakeMedia,
 } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
+import { thrownValueMessage } from '../common/foundation/thrown-value-message.ts';
 
 type DataRecord = Record<string, unknown>;
 type PlaylistRecoveryChange = Required<SoundscaperProjectRecoveryChange>;
@@ -111,7 +112,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 			}
 		}
 		catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
+			const message = thrownValueMessage(error);
 			changes.push({ path: clipPath, reason: `Removed an invalid playlist clip: ${message}`, reasonCode: 'data-reset' });
 			return;
 		}

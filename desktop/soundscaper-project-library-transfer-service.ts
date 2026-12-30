@@ -19,6 +19,7 @@ import {
 	type SoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const CREATE_FIELDS = ['host'] as const;
 const NATIVE_BUNDLE_FIELDS = ['metadata', 'document', 'bodies'] as const;
@@ -213,7 +214,7 @@ function validateTransferBundle(value: unknown, projectId: string, verifiedBundl
 function readBundleEvidence(value: unknown): BundleEvidence | undefined {
 	const record = snapshotClosedRecord(value, NATIVE_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
 	const { bodies, document } = record;
-	if (document === null || typeof document !== 'object') return;
+	if (!isObjectValue(document)) return;
 	const verifiedBodies = resolveSoundscaperDesktopManagedBodyDescriptors(bodies);
 	if (!verifiedBodies && (!Array.isArray(bodies) || bodies.length !== 0 || !Object.isFrozen(bodies)
 		|| Object.getPrototypeOf(bodies) !== Array.prototype || Reflect.ownKeys(bodies).length !== 1)) return;

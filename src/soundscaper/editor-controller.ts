@@ -44,6 +44,7 @@ import type {
 	SoundscaperPersistentDeliveryExportRuntime,
 } from '../common/editor/controller/export/soundscaper-persistent-delivery-runtime-binding.ts';
 import { createDesktopMacroFileBatchBinding, type DesktopMacroFileBatchAction } from './desktop-macro-file-batch.ts';
+import { isObjectValue } from '../common/foundation/object-value.ts';
 
 const PRESENTATION_FIELDS = [
 	'locale', 'copy', 'fileService', 'confirmMonoConversion', 'confirmFileSizeWarning',
@@ -407,7 +408,7 @@ function immutableDataDescriptor(value: unknown): PropertyDescriptor {
 }
 
 function snapshotPresentation(value: unknown): SoundscaperAudioEditorControllerPresentation {
-	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isObjectValue(value) || Array.isArray(value)) {
 		throw new TypeError('Soundscaper baseline controller presentation must be a plain record.');
 	}
 	const prototype = Object.getPrototypeOf(value);

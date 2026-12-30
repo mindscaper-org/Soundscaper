@@ -14,6 +14,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const GUIDE_FRAMES = 128;
 const GUIDE_PCM = createFixtureSamples(GUIDE_FRAMES, (frame) => frame === 0 ? -0 : (frame % 23 - 11) / 32);
@@ -100,7 +101,7 @@ void test('reviewed speech keeps one detached acceptance draft in a reopened tim
 });
 
 function hasUnboundSpeechDraft(value: unknown, projectId: string, revision: number): boolean {
-	return value !== null && typeof value === 'object' && 'id' in value && value.id === projectId
+	return isObjectValue(value) && 'id' in value && value.id === projectId
 		&& 'revision' in value && value.revision === revision
 		&& 'assistanceAssets' in value && Array.isArray(value.assistanceAssets) && value.assistanceAssets.length === 0;
 }

@@ -13,6 +13,7 @@ import {
 } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const NOW = '2026-08-14T11:00:00.000Z';
 const LATER = '2026-08-14T11:01:00.000Z';
@@ -27,7 +28,7 @@ test('a Soundscaper selection edit shares the admitted command view with its dra
 	const freeze = Object.freeze;
 	let projectedMarkers = 0;
 	context.mock.method(Object, 'freeze', (value: unknown) => {
-		if (value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'marker'
+		if (isObjectValue(value) && 'kind' in value && value.kind === 'marker'
 			&& 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples') projectedMarkers++;
 		return freeze(value);
 	});
@@ -51,7 +52,7 @@ test('Soundscaper history dispatches its retained title command snapshot', conte
 	const inspectedCommands = new Set<object>();
 	const getPrototypeOf = Object.getPrototypeOf;
 	context.mock.method(Object, 'getPrototypeOf', (value: object) => {
-		if (value !== null && typeof value === 'object' && 'type' in value && value.type === command.type && 'title' in value && value.title === command.title) inspectedCommands.add(value);
+		if (isObjectValue(value) && 'type' in value && value.type === command.type && 'title' in value && value.title === command.title) inspectedCommands.add(value);
 		return getPrototypeOf(value) as object | null;
 	});
 	const edited = executeSoundscaperProjectCommand(history, command, { now: LATER });
@@ -144,7 +145,7 @@ test('renaming through history detaches the successor and Undo with two inventor
 	const clone = structuredClone;
 	let inventories = 0;
 	context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
-		if (value !== null && typeof value === 'object' && 'sources' in value
+		if (isObjectValue(value) && 'sources' in value
 			&& Array.isArray(value.sources) && value.sources.length === sources.length) inventories++;
 		return clone(value, options);
 	});

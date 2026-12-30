@@ -15,6 +15,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const SAMPLE_RATE = 48_000;
 const START_FRAME = 360;
@@ -68,7 +69,7 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 	let currencyCaptures = 0;
 	const freezeObject = Object.freeze;
 	const measuredCurrency = context.mock.method(Object, 'freeze', (value: unknown) => {
-		if (value !== null && typeof value === 'object' && 'trackId' in value && value.trackId === voiceTrack.id
+		if (isObjectValue(value) && 'trackId' in value && value.trackId === voiceTrack.id
 			&& 'fingerprint' in value && new Error().stack?.includes('at captureSoundscaperFreezeProject')) currencyCaptures++;
 		return freezeObject(value);
 	});

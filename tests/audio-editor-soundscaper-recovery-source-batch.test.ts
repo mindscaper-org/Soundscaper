@@ -12,6 +12,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 void test('repair admits intact sources in bulk without indexing playlist source frames when they are unused', context => {
 	const sources = createFixtureArray(32, (index) => createAudioSource({
@@ -91,7 +92,7 @@ void test('Recover Copy admits intact PCM runs while restoring one missing stora
 	let partiallyAdmittedSources = 0;
 	const clone = globalThis.structuredClone;
 	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
-		if (value !== null && typeof value === 'object' && 'id' in value && value.id === project.id
+		if (isObjectValue(value) && 'id' in value && value.id === project.id
 			&& 'sources' in value && Array.isArray(value.sources) && value.sources.length > 0 && value.sources.length < count - 1
 			&& 'tracks' in value && Array.isArray(value.tracks) && value.tracks.length === 0) partiallyAdmittedSources += 1;
 		return clone(value, options);

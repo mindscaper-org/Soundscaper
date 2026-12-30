@@ -14,6 +14,7 @@ export { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from './soundscaper
 
 import { SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const OPTION_FIELDS = ['handle', 'removeHandler', 'ownerFor', 'main'] as const;
 
@@ -177,7 +178,7 @@ function startTrackedCleanup(retain: (completion: Promise<void>) => void, close:
 }
 
 function objectReference(value: unknown): object {
-	if ((typeof value !== 'object' || value === null) && typeof value !== 'function') {
+	if ((!isObjectValue(value)) && typeof value !== 'function') {
 		throw new TypeError('Soundscaper desktop baseline renderer owner must be an object reference');
 	}
 	return value;

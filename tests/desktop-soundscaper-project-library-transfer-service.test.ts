@@ -27,6 +27,7 @@ import { soundscaperDesktopBodiesForProject } from '../src/soundscaper/desktop-p
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred, deferred as createTestDeferred } from './helpers/async-test-control.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 for (const delayedMissing of [false, true]) test(delayedMissing
 	? 'an earlier missing-project read cannot evict a newer transfer snapshot'
@@ -144,7 +145,7 @@ test('native PCM ranges return their freshly read buffers while preserving range
 			} finally { Object.defineProperty(Array.prototype, 'flatMap', originalFlatMap); }
 			const unrelatedTrackProjections = trackProjection.mock.calls.reduce((count, { this: tracks }) => {
 				const last: unknown = Array.isArray(tracks) ? tracks.at(-1) : null;
-				return last !== null && typeof last === 'object' && 'id' in last && last.id === 'dry-track-127'
+				return isObjectValue(last) && 'id' in last && last.id === 'dry-track-127'
 					? count + 128 : count;
 			}, 0);
 			assert.equal(unrelatedTrackProjections, 128, 'the unchanged document is projected only on the first Open');
@@ -351,11 +352,11 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 	assert.deepEqual(rendererBodies.bodies, hostBundle.bodies);
 	assert.equal(inventoryScans.mock.calls.filter(({ this: records }) => {
 		const first: unknown = Array.isArray(records) ? records[0] : null;
-		return first !== null && typeof first === 'object' && 'id' in first && first.id === 'live-0';
+		return isObjectValue(first) && 'id' in first && first.id === 'live-0';
 	}).length, 0, 'derive and validate every freeze without rescanning the source inventory');
 	const clipInventoryScans = clipScans.mock.calls.filter(({ this: records }) => {
 		const first: unknown = Array.isArray(records) ? records[0] : null;
-		return first !== null && typeof first === 'object' && 'id' in first && first.id === 'clip-0';
+		return isObjectValue(first) && 'id' in first && first.id === 'clip-0';
 	}).length;
 	assert.ok(clipInventoryScans <= 15, `retained clip ownership made ${clipInventoryScans} inventory scans`);
 

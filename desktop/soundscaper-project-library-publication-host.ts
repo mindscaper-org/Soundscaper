@@ -72,6 +72,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 export type {
 	SoundscaperDesktopProjectLibraryPublicationBodyInput,
@@ -152,7 +153,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 	}
 
 	static ownedBodyReader(value: unknown) {
-		return typeof value === 'object' && value !== null && #readBodyChunk in value ? value.#readBodyChunk : undefined;
+		return isObjectValue(value) && #readBodyChunk in value ? value.#readBodyChunk : undefined;
 	}
 
 	get localHandshake(): Readonly<SoundscaperDesktopProjectLibraryHandshake> {

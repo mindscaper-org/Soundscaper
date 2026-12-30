@@ -24,6 +24,7 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 test('desktop keeps an exact native document and its compact storage shadow in agreement', async context => {
 	const root = await allocateTestTempDirectory('soundscaper-shadow-compaction-');
@@ -94,7 +95,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		let decodedClones = 0;
 		const clone = globalThis.structuredClone;
 		const copies = child.mock.method(globalThis, 'structuredClone', function (value: unknown, options?: StructuredSerializeOptions): unknown {
-			if (value !== null && typeof value === 'object' && 'id' in value && value.id === opened.id
+			if (isObjectValue(value) && 'id' in value && value.id === opened.id
 				&& new Error().stack?.includes('validateSoundscaperDesktopBundle')) decodedClones++;
 			return clone(value, options);
 		});
@@ -140,7 +141,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		assert.equal(Buffer.byteLength(JSON.stringify(sameRevisionChange)), native.project.byteLength);
 		assert.equal(await adapter.saveProjectIfCurrentWithWriteFence(sameRevisionChange, sameRevisionChange, token), null);
 		assert.deepEqual(await session.readProjectBundle(opened.id), native);
-		assert.equal(stringified.mock.calls.filter(({ arguments: [value] }) => value !== null && typeof value === 'object'
+		assert.equal(stringified.mock.calls.filter(({ arguments: [value] }) => isObjectValue(value)
 			&& Object.getPrototypeOf(value) === null && 'id' in value && value.id === opened.id).length, 3);
 	});
 

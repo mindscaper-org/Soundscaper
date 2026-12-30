@@ -33,6 +33,7 @@ import {
 	validateSoundscaperProductionProject,
 } from './editor-project-production-validation.ts';
 import { validateSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
+import { isObjectValue } from '../common/foundation/object-value.ts';
 
 export {
 	PROJECT_SCHEMA_VERSION,
@@ -95,7 +96,7 @@ export function normalizeSoundscaperMasteringSequences(value: unknown): readonly
 	Object.freeze(sequences);
 	// Canonical entries are immutable. Opaque extension descendants can stay mutable.
 	if (sequences.every(({ opaqueExtensions }) => Object.values(opaqueExtensions)
-		.every(extension => extension === null || typeof extension !== 'object'))) {
+		.every(extension => !isObjectValue(extension)))) {
 		admittedMasteringOrders.add(sequences);
 	}
 	return sequences;

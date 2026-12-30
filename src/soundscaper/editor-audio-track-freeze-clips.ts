@@ -4,6 +4,7 @@ import type { AudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21
 import {
 	readClosedDomainArray, readClosedDomainField, type ClosedDomainRecord,
 } from '../common/foundation/closed-domain-value.ts';
+import { isObjectValue } from '../common/foundation/object-value.ts';
 
 // Match the V1 freeze digest's timeline collection bound.
 const MAXIMUM_FREEZE_CLIPS = 100_000;
@@ -45,7 +46,7 @@ function indexFreezeClips(timeline: readonly ClosedDomainRecord[]): ReadonlyMap<
 	const index = new Map<string, ClosedDomainRecord>();
 	for (const [position, value] of clips.entries()) {
 		const label = `audio track freeze clips[${position}]`;
-		if (typeof value !== 'object' || value === null) throw new TypeError(`${label} must be a plain record.`);
+		if (!isObjectValue(value)) throw new TypeError(`${label} must be a plain record.`);
 		const prototype: unknown = Object.getPrototypeOf(value);
 		if (Array.isArray(value) || (prototype !== Object.prototype && prototype !== null)) {
 			throw new TypeError(`${label} must be a plain object.`);

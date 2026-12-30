@@ -22,6 +22,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 void test('Recover Copy batches intact picture sources around a damaged descriptor and original', async context => {
 	const sender = createSoundscaperEphemeralProjectStore();
@@ -86,7 +87,7 @@ void test('Recover Copy batches intact picture sources around a damaged descript
 	const clone = globalThis.structuredClone;
 	let partialDrafts = 0;
 	const observer = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
-		if (value !== null && typeof value === 'object' && 'id' in value && value.id === project.id
+		if (isObjectValue(value) && 'id' in value && value.id === project.id
 			&& 'sources' in value && Array.isArray(value.sources) && value.sources.length > 0 && value.sources.length < expectedSources.length
 			&& 'tracks' in value && Array.isArray(value.tracks) && value.tracks.length === 0) partialDrafts += 1;
 		return clone(value, options);

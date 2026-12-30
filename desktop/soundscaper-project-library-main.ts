@@ -59,6 +59,7 @@ import {
 	type SoundscaperNativePluginStateBodyDescriptor,
 	type SoundscaperNativePluginStateBodyRecord,
 } from './soundscaper-native-plugin-state-store.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const START_FIELDS = ['appDataPath', 'owner', 'handshake', 'onLeaseLost', 'testControl'] as const;
 const TEST_CONTROL_FIELDS = ['leaseTtlMs', 'renewIntervalMs', 'checkpoint'] as const;
@@ -409,7 +410,7 @@ async function recoverPending(
 }
 
 function validateStartOptions(value: unknown): Readonly<StartOptions> {
-	const hasWarning = value !== null && typeof value === 'object' && Object.hasOwn(value, 'confirmFileSizeWarning');
+	const hasWarning = isObjectValue(value) && Object.hasOwn(value, 'confirmFileSizeWarning');
 	const record = snapshotClosedRecord(value, hasWarning ? [...START_FIELDS, 'confirmFileSizeWarning'] as const : START_FIELDS,
 		'Soundscaper desktop baseline main options');
 	if (typeof record.appDataPath !== 'string') {

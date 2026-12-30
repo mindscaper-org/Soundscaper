@@ -30,6 +30,7 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_VERSION,
 } from './soundscaper-project-library-contract.ts';
 import { isNonEmptyString } from '../src/common/foundation/scalar-admission.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 export const MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024;
 
@@ -119,7 +120,7 @@ export function validateSoundscaperDesktopProjectLibraryBodyReadRequest(
 	value: unknown,
 	options: Readonly<{ allowSignal?: boolean }> = {},
 ): Readonly<SoundscaperDesktopProjectLibraryBodyReadRequest> {
-	const hasSignal = value !== null && typeof value === 'object' && Object.hasOwn(value, 'signal');
+	const hasSignal = isObjectValue(value) && Object.hasOwn(value, 'signal');
 	if (hasSignal && options.allowSignal !== true) {
 		throw new TypeError('Soundscaper desktop baseline body read cannot carry a signal across IPC');
 	}

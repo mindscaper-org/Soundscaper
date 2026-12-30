@@ -42,6 +42,7 @@ import {
 	writeVampAnalyzerPcm,
 } from './vamp-analyzer-peer-codec.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 export const VAMP_PEER_CHILD_CRASH_CODE = 'vamp-peer-crash';
 
@@ -353,7 +354,7 @@ function vampPeerChildCrash(message: string, cause?: unknown): Error & { readonl
 function vampPeerAggregateError(errors: readonly unknown[], message: string): AggregateError {
 	const aggregate = new AggregateError(errors, message, { cause: errors[0] });
 	if (errors.some((error) => (
-		error !== null && typeof error === 'object'
+		isObjectValue(error)
 		&& (error as { code?: unknown }).code === VAMP_PEER_CHILD_CRASH_CODE
 	))) Object.assign(aggregate, { code: VAMP_PEER_CHILD_CRASH_CODE });
 	return aggregate;

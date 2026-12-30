@@ -22,6 +22,7 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 import { captureTestProperty } from './helpers/test-property-override.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const project = createSoundscaperProject({ id: 'document-warning', title: 'Project' });
 const threshold = 256 * 1024 ** 2;
@@ -107,13 +108,12 @@ test('ordinary desktop saves carry one detached snapshot across asynchronous adm
 		stringify.mock.resetCalls();
 		const result = await adapter.saveProject(saved, { admitProjectPublication(bytes: number) {
 			assert.equal(bytes, 2 * documentBytes);
-			canonicalizationsBeforeQueue.push(stringify.mock.calls.filter(({ arguments: [value] }) => value !== null
-				&& typeof value === 'object' && Object.getPrototypeOf(value) === null && 'id' in value && value.id === saved.id).length);
+			canonicalizationsBeforeQueue.push(stringify.mock.calls.filter(({ arguments: [value] }) => isObjectValue(value) && Object.getPrototypeOf(value) === null && 'id' in value && value.id === saved.id).length);
 		} });
 		assert.deepEqual(result, saved);
 	}
 	assert.deepEqual(canonicalizationsBeforeQueue, [1, 1, 1, 1, 1, 1]);
-	assert.equal(clone.mock.calls.filter(({ arguments: [value] }) => value !== null && typeof value === 'object'
+	assert.equal(clone.mock.calls.filter(({ arguments: [value] }) => isObjectValue(value)
 		&& 'id' in value && value.id === saved.id).length, 6);
 	assert.equal(encode.mock.calls.filter(({ result }) => result instanceof Uint8Array && result.byteLength >= documentBytes).length, 6);
 	assert.deepEqual({ begins, reads }, { begins: 0, reads: 0 });

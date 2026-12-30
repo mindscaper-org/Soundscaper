@@ -16,6 +16,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 import { createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const sampleRate = 48_000;
 
@@ -89,7 +90,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		let sourceRebindNormalizations = 0;
 		const freeze = Object.freeze;
 		const observation = context.mock.method(Object, 'freeze', <Value>(value: Value) => {
-			if (value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'transcript-v1'
+			if (isObjectValue(value) && 'kind' in value && value.kind === 'transcript-v1'
 				&& 'body' in value && new Error().stack?.includes('rebindSoundscaperProjectSourceIdentities')) sourceRebindNormalizations += 1;
 			return freeze(value);
 		});

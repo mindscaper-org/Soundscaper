@@ -21,6 +21,7 @@ import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.
 import { captureTestProperty } from './helpers/test-property-override.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 test('one desktop publication streams all admitted Freeze bodies from its existing source index', async context => {
 	const root = await allocateTestTempDirectory('soundscaper-freeze-publication-index-');
@@ -175,7 +176,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 				value: Value, options?: Parameters<typeof clone>[1],
 			) {
 				const result = clone(value, options);
-				if (value !== null && typeof value === 'object') {
+				if (isObjectValue(value)) {
 					if (detachedShadows.has(value)) shadowCopies += 1;
 					if (loadedShadows.has(value) && result !== null && typeof result === 'object') detachedShadows.add(result);
 				}
@@ -193,8 +194,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 			assert.equal(shadowCopies, 0);
 			assert.equal(reads.mock.callCount(), 2 * saved.bodies.length);
 			assert.equal(saves.mock.callCount(), 0);
-			assert.equal(serializations.mock.calls.filter(({ arguments: [value] }) => value !== null
-				&& typeof value === 'object' && 'kind' in value && value.kind === 'audio-freeze').length, 0);
+			assert.equal(serializations.mock.calls.filter(({ arguments: [value] }) => isObjectValue(value) && 'kind' in value && value.kind === 'audio-freeze').length, 0);
 			const revisions = await repository.listRevisions(edited.id);
 			const conflicting = { ...shadow, title: 'Conflicting local revision' };
 			await repository.restore(edited.id, { current: conflicting, revisions });

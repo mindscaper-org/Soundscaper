@@ -10,6 +10,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore } from '../src/soundscaper/editor-scape-native.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 for (const state of ['discarded snapshot only', 'live project'] as const) {
 	void test(`archive recovery verifies a corrupt plug-in body owned by the ${state} at the repair boundary`, async context => {
@@ -66,7 +67,7 @@ for (const state of ['discarded snapshot only', 'live project'] as const) {
 		assert.deepEqual(document.nativePluginStates, []);
 		const changes: unknown = recovered.recoveryChanges;
 		assert.ok(Array.isArray(changes));
-		assert.ok(changes.some((change: unknown) => change !== null && typeof change === 'object'
+		assert.ok(changes.some((change: unknown) => isObjectValue(change)
 			&& 'path' in change && change.path === 'metadata.sessionSnapshots[0]'));
 		assert.deepEqual(await recipient.loadProject(document.id), document);
 	});

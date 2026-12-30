@@ -16,6 +16,7 @@ import { nativeSidecarFixture } from './helpers/framescaper-native-sidecar-fixtu
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 import { controllerSession } from './helpers/soundscaper-controller-session.ts';
 import { createFixtureBytes, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 void test('Insert Scape Subproject admits private decoded documents without duplicating opaque media', async context => {
 	const archive = createSoundscaperScapeNativeRuntime();
@@ -75,7 +76,7 @@ void test('Insert Scape Subproject admits private decoded documents without dupl
 	let admissionCopyBytes = 0;
 	let returnedCopyBytes = 0;
 	const observed = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
-		if (value !== null && typeof value === 'object' && 'id' in value && value.id === child.id
+		if (isObjectValue(value) && 'id' in value && value.id === child.id
 			&& 'opaqueExtensions' in value && value.opaqueExtensions && typeof value.opaqueExtensions === 'object'
 			&& 'media' in value.opaqueExtensions && value.opaqueExtensions.media instanceof Uint8Array) {
 			const stack = new Error().stack;

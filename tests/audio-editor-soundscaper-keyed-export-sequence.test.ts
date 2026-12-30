@@ -22,6 +22,7 @@ import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-med
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { createFixtureArray, createFixtureSamples } from './helpers/generated-fixture-arrays.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 4, den: 1 };
@@ -155,7 +156,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		const observedClips = new WeakSet<object>();
 		const freeze = Object.freeze;
 		const observedFreeze = context.mock.method(Object, 'freeze', function observePlanClipFreeze<T>(value: T) {
-			if (typeof value === 'object' && value !== null && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
+			if (isObjectValue(value) && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
 				&& 'id' in value && typeof value.id === 'string' && clipIds.has(value.id)) {
 				const stack = new Error().stack ?? '';
 				if (stack.includes('at resolveRuntimeClipProjection') && stack.includes('at buildSoundscaperVideoKeyframeExportPlan')) {

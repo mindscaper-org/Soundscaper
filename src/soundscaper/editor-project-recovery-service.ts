@@ -23,6 +23,7 @@ import type {
 	SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore,
 } from './editor-project-recovery-types.ts';
 import { isSafeIntegerInRange } from '../common/foundation/safe-integer-range.ts';
+import { thrownValueMessage } from '../common/foundation/thrown-value-message.ts';
 
 export type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryResult,
 	SoundscaperProjectRecoveryStore, SoundscaperProjectRecoveryActions } from './editor-project-recovery-types.ts';
@@ -90,7 +91,7 @@ export async function inspectSoundscaperProjectRecovery(
 			const timedOut = error instanceof Error && error.name === 'TimeoutError';
 			if (timedOut) timeout ??= error;
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
-				status: timedOut ? 'unavailable' as const : 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: message(error) }));
+				status: timedOut ? 'unavailable' as const : 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: thrownValueMessage(error) }));
 		}
 	}
 	if (timeout && !candidates.some(({ status }) => status === 'usable' || status === 'repairable')) throw timeout;
@@ -222,4 +223,3 @@ function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string
 	for (const id of left) if (!right.has(id)) return false;
 	return true;
 }
-function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }

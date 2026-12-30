@@ -12,6 +12,7 @@ import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/edit
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 void test('managed recovery reports required fields restored into a damaged document', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -141,7 +142,7 @@ void test('archive recovery publishes a copy when a missing title is the only da
 	const result = await runtime.importScapeProject(archive, store, { recover: true });
 	const changes: unknown = result.recoveryChanges;
 	assert.ok(Array.isArray(changes) && changes.some((change: unknown) => (
-		change !== null && typeof change === 'object' && 'path' in change && change.path === 'title'
+		isObjectValue(change) && 'path' in change && change.path === 'title'
 	)));
 	const recovered = result.project;
 	assert.ok(validateSoundscaperProject(recovered));

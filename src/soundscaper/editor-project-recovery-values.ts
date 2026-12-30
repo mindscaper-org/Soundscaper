@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isObjectValue } from '../common/foundation/object-value.ts';
+
 export function recoveryRecord(value: unknown): Record<string, unknown> | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value)
+	return isObjectValue(value) && !Array.isArray(value)
 		? value as Record<string, unknown>
 		: null;
 }

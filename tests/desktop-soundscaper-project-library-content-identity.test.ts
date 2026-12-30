@@ -39,6 +39,7 @@ import {
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 test('unchanged freeze PCM keeps one content identity across project saves', () => {
 	const first = frozenProject();
@@ -208,7 +209,7 @@ test('content-addressed readers retain legacy freeze bodies using the detached d
 	assert.equal(encoding.mock.calls.filter(({ arguments: [value] }) => value === legacyDigestInput).length, 1,
 		'a legacy body still authenticates its distinct binding');
 	assert.equal(cloning.mock.calls.filter(({ arguments: [value] }) => (
-		typeof value === 'object' && value !== null && 'id' in value && value.id === project.id
+		isObjectValue(value) && 'id' in value && value.id === project.id
 	)).length, 0, 'the decoded project supplies both descriptor versions without another clone');
 });
 

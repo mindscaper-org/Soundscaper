@@ -8,6 +8,7 @@ import {
 	validateSoundscaperDesktopProjectLibraryMetadataIntegrity as validateMetadataIntegrity,
 	validateSoundscaperDesktopProjectLibraryMetadataRow as validateMetadataRow,
 } from './soundscaper-project-library-persistence-codecs.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 interface ValidatedMetadataSnapshot {
 	readonly metadata: Readonly<SoundscaperDesktopLibraryMetadata>;
@@ -27,7 +28,7 @@ export function isSoundscaperDesktopProjectLibraryMetadataDamage(error: unknown)
 export function resolveSoundscaperDesktopProjectLibraryMetadata(
 	value: unknown,
 ): Readonly<SoundscaperDesktopLibraryMetadata> | undefined {
-	return value !== null && typeof value === 'object' ? verifiedMetadata.get(value) : undefined;
+	return isObjectValue(value) ? verifiedMetadata.get(value) : undefined;
 }
 
 /** Prove a journal's previous catalog against the exact row already admitted on this connection. */

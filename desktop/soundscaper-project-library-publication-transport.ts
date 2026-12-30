@@ -16,6 +16,7 @@ import {
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
 import { byteViewOf } from '../src/common/foundation/data-view.ts';
+import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
 export interface SoundscaperDesktopProjectLibraryPublicationExpectedProject {
 	readonly projectRevision: number;
@@ -105,7 +106,7 @@ export function snapshotSoundscaperDesktopPublicationProject(value: unknown) {
 }
 
 function freezePublicationProject(value: unknown): void {
-	if (value === null || typeof value !== 'object') return;
+	if (!isObjectValue(value)) return;
 	// The decoder owns the detached tree. Expose binary leaves only through copies.
 	if (Array.isArray(value)) {
 		for (let index = 0; index < value.length; index += 1) freezePublicationChild(value, String(index), value[index]);
@@ -147,7 +148,7 @@ export function prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(v
 function readPublicationBeginRequest<Snapshot extends Pick<ReturnType<typeof snapshotSoundscaperDesktopPublicationProject>, 'project'>>(
 	value: unknown, capture: (project: unknown) => Snapshot,
 ) {
-	const fenced = typeof value === 'object' && value !== null && Object.hasOwn(value, 'writeFence');
+	const fenced = isObjectValue(value) && Object.hasOwn(value, 'writeFence');
 	const record = snapshotClosedRecord(value, fenced ? FENCED_BEGIN_FIELDS : BEGIN_FIELDS,
 		'Soundscaper desktop baseline publication begin');
 	const projectSnapshot = capture(record.project);
@@ -265,7 +266,7 @@ export function prepareSoundscaperDesktopProjectLibraryPublicationChunkRequest(v
 
 /** Resolve only the detached Main snapshot represented by the admitted chunk. */
 export function resolveSoundscaperDesktopAdmittedPublicationChunk(value: unknown): Uint8Array | undefined {
-	return value !== null && typeof value === 'object' ? admittedPublicationChunks.get(value) : undefined;
+	return isObjectValue(value) ? admittedPublicationChunks.get(value) : undefined;
 }
 
 function readPublicationChunkRequest<Chunk extends SoundscaperDesktopPublicationChunk>(

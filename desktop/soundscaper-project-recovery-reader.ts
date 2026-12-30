@@ -10,6 +10,7 @@ import type { SoundscaperDesktopLibraryProject } from './soundscaper-project-lib
 import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper-project-library-transfer-contract.ts';
 import { isNonArrayObject } from '../src/common/foundation/non-array-object.ts';
 import { isSafeIntegerInRange } from '../src/common/foundation/safe-integer-range.ts';
+import { thrownValueMessage } from '../src/common/foundation/thrown-value-message.ts';
 
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
 // SQLite's integer range is wider than the revision numbers the Recovery bridge can select.
@@ -110,7 +111,7 @@ function recoveryCandidate(
 		return candidate;
 	} catch (error) {
 		return { key, kind, revision, project: null,
-			diagnostic: error instanceof Error ? error.message : String(error) };
+			diagnostic: thrownValueMessage(error) };
 	}
 }
 
