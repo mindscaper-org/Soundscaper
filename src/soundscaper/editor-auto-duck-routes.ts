@@ -22,6 +22,46 @@ const DETECTOR_EDGE_PREFIX = 'sidechain:auto-duck:';
 const MAXIMUM_MIXER_EDGE_ID_LENGTH = 256;
 const encoder = new TextEncoder();
 
+/** A rack effect with no remaining detector must stay playable after a routing edit. */
+export function retireDisconnectedAutoDuckControls(previous: MixerGraphV21, draft: Record<string, unknown>): void {
+	const project = draft as SoundscaperProject;
+	const disconnected = new Map<string, Set<string>>();
+	for (const { destination } of previous.edges) {
+		if (destination.kind !== 'effect-sidechain') continue;
+		const key = mixerEndpointKeyV21(destination.strip);
+		let effects = disconnected.get(key);
+		if (!effects) disconnected.set(key, effects = new Set());
+		effects.add(destination.effectId);
+	}
+	if (disconnected.size === 0) return;
+	for (const { destination } of project.mixer.edges) {
+		if (destination.kind !== 'effect-sidechain') continue;
+		const key = mixerEndpointKeyV21(destination.strip);
+		const effects = disconnected.get(key);
+		if (effects?.delete(destination.effectId) && effects.size === 0) disconnected.delete(key);
+	}
+	if (disconnected.size === 0) return;
+	const retire = <Owner extends { readonly effects: readonly Readonly<Record<string, unknown>>[] }>(owner: Owner, key: string): Owner => {
+		const missing = disconnected.get(key);
+		if (!missing) return owner;
+		let effects: Owner['effects'][number][] | undefined;
+		for (const [index, effect] of owner.effects.entries()) {
+			if (effect.type !== 'audacity-auto-duck' || typeof effect.id !== 'string' || !missing.has(effect.id)) continue;
+			const context = effect.context as Readonly<Record<string, unknown>> | null | undefined;
+			(effects ??= [...owner.effects])[index] = { ...effect, enabled: false, context: { ...context, controlTrackId: null } };
+		}
+		return effects ? { ...owner, effects } : owner;
+	};
+	draft.tracks = project.tracks.map(track => track.type === 'audio' ? retire(track, `track:${track.id}`) : track);
+	draft.master = retire(project.master, 'master');
+	const { mixer } = project;
+	draft.mixer = { ...mixer,
+		groups: mixer.groups.map(bus => retire(bus, `mixer-node:${bus.id}`)),
+		sends: mixer.sends.map(bus => retire(bus, `mixer-node:${bus.id}`)),
+		cues: mixer.cues.map(bus => retire(bus, `mixer-node:${bus.id}`)),
+	};
+}
+
 /**
  * The rack's Control Track selector authors the production graph. Reconcile it
  * in the effect command transaction, including copy/paste, so its context and

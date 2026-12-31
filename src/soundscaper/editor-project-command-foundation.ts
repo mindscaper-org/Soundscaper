@@ -6,7 +6,7 @@ import {
 } from './editor-inherited-command-preparation.ts';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { reconcileAutoDuckControlRoutes } from './editor-auto-duck-routes.ts';
+import { reconcileAutoDuckControlRoutes, retireDisconnectedAutoDuckControls } from './editor-auto-duck-routes.ts';
 import { normalizeAutomationLaneV21, type AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
 import { applyCommandTreeWithAdmCleanup } from '../common/editor/commands/adm-removed-track-references.ts';
 import {
@@ -121,6 +121,7 @@ function applyCommandTree(
 			PRODUCTION_HANDLERS['automation-lane/set'](draft, command);
 		} else if (command.type === 'mixer-graph/set') {
 			PRODUCTION_HANDLERS['mixer-graph/set'](draft, command);
+			retireDisconnectedAutoDuckControls(project.mixer, draft);
 			draft.automationLanes = reconcileLanesAfterInheritedCommand(project.automationLanes, draft, true);
 		} else if (command.type === 'audio-freeze/install') {
 			PRODUCTION_HANDLERS['audio-freeze/install'](draft, command);

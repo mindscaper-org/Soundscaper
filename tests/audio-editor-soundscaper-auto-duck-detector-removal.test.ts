@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createEffect } from '../src/common/editor/effects.js';
 import type { MixerEdgeV21, MixerStripV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { removeSoundscaperRoutingItem } from '../src/common/editor/ui/workspace/soundscaper-routing-graph-candidates.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
@@ -14,6 +15,40 @@ import { createFixtureArray, createFixtureSamples } from './helpers/generated-fi
 
 const RATE = 48_000;
 const FRAMES = 8_192;
+
+void test('deleting the last Auto Duck connection keeps it disconnected through a clip rename', async context => {
+	const fixture = await audioRenderCustody(context);
+	const { controller } = fixture;
+	const programme = createAudioSource({ id: 'programme', frameCount: FRAMES, channelCount: 1 });
+	const key = createAudioSource({ id: 'detector', frameCount: FRAMES, channelCount: 1 });
+	const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: programme.id, durationFrames: FRAMES });
+	const keyClip = createAudioClip({ id: 'key-clip', sourceId: key.id, durationFrames: FRAMES });
+	const voice = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id], effectsActive: true });
+	const detector = createAudioTrack({ id: 'key', clipIds: [keyClip.id], mute: true });
+	const project = createSoundscaperProject({ id: 'removed-routing-detector', sources: [programme, key],
+		tracks: [voice, detector], clips: [voiceClip, keyClip] });
+	await fixture.open(project, new Map([[programme.id, [new Float32Array(FRAMES).fill(0.125)]],
+		[key.id, [new Float32Array(FRAMES).fill(0.5)]]]));
+	const effect = createEffect('audacity-auto-duck', { id: 'auto-duck', context: { controlTrackId: detector.id },
+		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
+	controller.actions.edit.commit({ type: 'effect/add', scope: 'track', trackId: voice.id, effect });
+	const before = clipboardProject(controller.project);
+	const connection = before.mixer.edges.find(edge => edge.kind === 'sidechain');
+	assert.ok(connection);
+	const attenuated = (await fixture.render(FRAMES))[0][FRAMES / 2];
+	const { graph } = removeSoundscaperRoutingItem(before, before.mixer, { kind: 'edge', id: connection.id });
+	controller.actions.edit.commit({ type: 'mixer-graph/set', expected: { ...before.mixer }, mixer: { ...graph } });
+	assert.ok(!clipboardProject(controller.project).mixer.edges.some(edge => edge.kind === 'sidechain'));
+	const disconnected = await fixture.render(FRAMES);
+	assert.ok(Math.abs(disconnected[0][FRAMES / 2]) > 2 * Math.abs(attenuated));
+
+	await controller.actions.clip.update(voiceClip.id, { title: 'Edited dialogue' });
+	assert.ok(!clipboardProject(controller.project).mixer.edges.some(edge => edge.kind === 'sidechain'));
+	assertPcmChannelsEqual(await fixture.render(FRAMES), disconnected, 'render after disconnecting and renaming');
+	await controller.actions.edit.undo();
+	await controller.actions.edit.undo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, before.mixer);
+});
 
 void test('removing an obsolete Auto Duck selector track keeps its live bus detector after Scape reopen', async context => {
 	const fixture = await audioRenderCustody(context);
