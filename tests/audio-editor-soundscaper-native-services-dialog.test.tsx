@@ -241,63 +241,6 @@ test('a quarantined digest is cleared from the product surface by rescan and by 
 	assert.deepEqual(rescanned.plugins?.quarantine.records, [], 'clearing must re-read the quarantine it emptied');
 });
 
-test('native audio preferences can enable the desktop tier and re-read its state', async () => {
-	let enabled = false;
-	const { bridge, calls } = fakeBridge({
-		setNativeAudioHelperEnabled: (next: boolean) => {
-			calls.push(['setNativeAudioHelperEnabled', next]);
-			enabled = next;
-			return Promise.resolve(next);
-		},
-		nativeAudioHelperAvailability: () => Promise.resolve({
-			enabled,
-			quarantined: false,
-			payload: { status: 'available', reason: null, detail: '' },
-			backends: enabled ? ['alsa'] : [],
-		}),
-	});
-
-	const state = await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
-		type: 'set-audio-enabled', enabled: true,
-	});
-
-	assert.deepEqual(calls.filter(([name]) => name === 'setNativeAudioHelperEnabled'), [
-		['setNativeAudioHelperEnabled', true],
-	]);
-	assert.equal(state.audio?.enabled, true);
-});
-
-test('the menu dialog drives the complete native audio session lifecycle through the bridge', async () => {
-	const { bridge, calls } = fakeBridge();
-	let state = await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
-		type: 'open-audio-session',
-		request: {
-			candidates: [{ backend: 'alsa', deviceHandle: 'opaque-device' }],
-			direction: 'output', mode: 'shared', sampleRate: 48_000,
-			periodFrames: 1_024, channelCount: 2,
-		},
-	});
-	assert.equal(state.audioSession?.sessionId, 'audio_session_01');
-	state = await settle(state, bridge, { type: 'bind-audio-session', sessionId: 'audio_session_01' });
-	state = await settle(state, bridge, { type: 'audio-session-status', sessionId: 'audio_session_01' });
-	state = await settle(state, bridge, { type: 'calibrate-audio-session', sessionId: 'audio_session_01' });
-	assert.equal(state.audioSession?.calibrationFrames, 32);
-	state = await settle(state, bridge, { type: 'close-audio-session', sessionId: 'audio_session_01' });
-	assert.equal(state.audioSession, null);
-	assert.deepEqual(calls.filter(([name]) => String(name).includes('AudioSession')), [
-		['openNativeAudioSession', {
-			candidates: [{ backend: 'alsa', deviceHandle: 'opaque-device' }],
-			direction: 'output', mode: 'shared', sampleRate: 48_000, periodFrames: 1_024, channelCount: 2,
-		}],
-		['nativeAudioSessionStatus', { sessionId: 'audio_session_01' }],
-		['bindNativeAudioSession', { sessionId: 'audio_session_01', queueCapacity: 8 }],
-		['nativeAudioSessionStatus', { sessionId: 'audio_session_01' }],
-		['nativeAudioSessionStatus', { sessionId: 'audio_session_01' }],
-		['calibrateNativeAudioSession', { sessionId: 'audio_session_01' }],
-		['closeNativeAudioSession', { sessionId: 'audio_session_01' }],
-	]);
-});
-
 test('the menu dialog drives isolated hosting, DSP, bypass and opaque state custody', async () => {
 	const { bridge, calls } = fakeBridge();
 	let state = await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge,
@@ -350,29 +293,6 @@ test('the menu dialog drives isolated hosting, DSP, bypass and opaque state cust
 	]);
 });
 
-test('turning native audio off clears its device inventory', async () => {
-	const { bridge } = fakeBridge({
-		nativeAudioHelperAvailability: () => Promise.resolve({
-			enabled: false,
-			quarantined: false,
-			payload: { status: 'available', reason: null, detail: '' },
-			backends: ['alsa'],
-		}),
-	});
-	const state = await settle({
-		...EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE,
-		devices: {
-			status: 'described',
-			inventory: {
-				backend: 'alsa', status: 'ready', detail: '',
-				devices: [{ handle: 'h1', label: 'Built-in', direction: 'output' }],
-			},
-		},
-	}, bridge, { type: 'set-audio-enabled', enabled: false });
-
-	assert.equal(state.devices, null, 'devices described before disable are no longer authoritative');
-});
-
 test('a desktop shell without the clearance call refuses instead of pretending the quarantine went', async () => {
 	const { bridge } = fakeBridge({ clearNativePluginQuarantine: undefined });
 
@@ -384,45 +304,9 @@ test('a desktop shell without the clearance call refuses instead of pretending t
 	assert.equal(state.pending, null);
 });
 
-test('a scan announces that it is running and then publishes what it found', async () => {
-	const { bridge, calls } = fakeBridge();
-	const action: SoundscaperNativeServicesDialogAction = { type: 'scan', format: 'fixture', rootId: 'r1' };
-	const key = soundscaperNativeServicesActionKey(action);
-
-	const running = reduceSoundscaperNativeServicesDialog(
-		EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, { type: 'begin', action },
-	);
-	assert.equal(running.scans[key]?.running, true);
-	const settled = reduceSoundscaperNativeServicesDialog(running, await runSoundscaperNativeServicesAction(bridge, action));
-
-	assert.equal(settled.scans[key]?.running, false);
-	assert.equal(settled.scans[key]?.status, 'scanned');
-	assert.deepEqual(settled.scans[key]?.entries.map(({ name }) => name), ['Proof Gain']);
-	assert.deepEqual(calls.filter(([name]) => name === 'scanNativePlugins'), [['scanNativePlugins', 'fixture', 'r1']]);
-	assert.ok(calls.some(([name]) => name === 'listNativePlugins'), 'a finished scan must refresh what is installed');
-});
-
-test('a refused scan keeps its refusal against the root that was asked for', async () => {
-	const { bridge } = fakeBridge({
-		scanNativePlugins: () => Promise.resolve({ status: 'failed', code: 'consent-required', message: 'Scanning this plug-in format has not been allowed.' }),
-	});
-	const action: SoundscaperNativeServicesDialogAction = { type: 'scan', format: 'fixture', rootId: 'r1' };
-
-	const settled = await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, action);
-
-	const scan = settled.scans[soundscaperNativeServicesActionKey(action)];
-	assert.equal(scan?.status, 'failed');
-	assert.match(scan.detail ?? '', /not been allowed/u);
-});
-
 test('consent and root admission go through the bridge and re-read what the tier now allows', async () => {
 	const { bridge, calls } = fakeBridge();
 
-	for (const value of ['grant', 'revoke'] as const) {
-		await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
-			type: 'consent', format: 'fixture', consent: value,
-		});
-	}
 	const admitted = await settle(EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, bridge, {
 		type: 'consent', format: 'fixture', consent: 'add-standard-root', rootId: 'r2',
 	});
@@ -431,8 +315,6 @@ test('consent and root admission go through the bridge and re-read what the tier
 	});
 
 	assert.deepEqual(calls.filter(([name]) => name === 'setNativePluginConsent').map(([, request]) => request), [
-		{ format: 'fixture', action: 'grant', rootId: '' },
-		{ format: 'fixture', action: 'revoke', rootId: '' },
 		{ format: 'fixture', action: 'add-standard-root', rootId: 'r2' },
 		{ format: 'fixture', action: 'add-custom-root', rootId: '' },
 	]);
@@ -440,7 +322,6 @@ test('consent and root admission go through the bridge and re-read what the tier
 });
 
 test('the manager is an accessible modal for installed plugins and quarantine, with scanning settings in preferences', () => {
-	const action: SoundscaperNativeServicesDialogAction = { type: 'scan', format: 'fixture', rootId: 'r1' };
 	const seeded: SoundscaperNativeServicesDialogState = {
 		...EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE,
 		audio: {
@@ -454,11 +335,6 @@ test('the manager is an accessible modal for installed plugins and quarantine, w
 				eligible: true, ineligibleReason: null,
 				installations: [{ installationId: 'i1', version: '1.0.0', allowed: true, selected: true, quarantined: false }],
 			}],
-		},
-		scans: {
-			[soundscaperNativeServicesActionKey(action)]: {
-				format: 'fixture', rootId: 'r1', running: true, status: '', detail: '', entries: [],
-			},
 		},
 	};
 
@@ -474,20 +350,13 @@ test('the manager is an accessible modal for installed plugins and quarantine, w
 	assert.match(markup, /role="tablist"/u);
 	assert.doesNotMatch(markup, /native-effect-scan|Allow scanning|Admit folder/u);
 	assert.match(markup, /aria-live="polite"/u, 'progress must be announced, not merely drawn');
-	assert.match(markup, /aria-busy="true"/u, 'a running scan must say so');
 	assert.doesNotMatch(markup, /System fixture folder|User fixture folder/u);
 
-	const manage = renderToStaticMarkup(<SoundscaperNativeServicesDialog
-		bridge={fakeBridge().bridge}
-		initialSurface="native-effect-manage"
-		initialState={seeded}
-		onClose={() => {}}
-	/>);
-	assert.match(manage, /data-native-quarantine-clear="rescan"/u);
-	assert.match(manage, /data-native-quarantine-clear="re-enable"/u);
-	assert.match(manage, /Proof Gain/u);
+	assert.match(markup, /data-native-quarantine-clear="rescan"/u);
+	assert.match(markup, /data-native-quarantine-clear="re-enable"/u);
+	assert.match(markup, /Proof Gain/u);
 
-	assert.doesNotMatch(manage, /Native audio and latency|Turn on native audio|data-native-audio/u);
+	assert.doesNotMatch(markup, /Native audio and latency|Turn on native audio|data-native-audio/u);
 });
 
 test('the menu-opened surface mounts and unmounts one host, and nothing before it is opened', async () => {

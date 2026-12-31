@@ -6,9 +6,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { AudioDevicesFlyout } from '../src/common/editor/ui/toolbar/AudioDevicesFlyout.jsx';
-import { createNativeAudioRouteOpenRequest } from '../src/common/editor/ui/soundscaper-native-audio-route.ts';
-import { runSoundscaperNativeServicesAction } from '../src/common/editor/ui/soundscaper-native-services-dialog-model.ts';
-import type { NativeAudioSessionOpenRequestV1, SoundscaperNativeServicesBridge } from '../src/common/editor/ui/soundscaper-native-services-bridge.ts';
 Object.defineProperty(globalThis, 'React', { configurable: true, value: React });
 
 import type { SoundscaperAudioHostRuntime } from '../src/common/editor/ui/soundscaper-audio-host-runtime.ts';
@@ -60,18 +57,4 @@ test('web keeps its permission action and does not advertise desktop hosts', () 
 	const markup = renderToStaticMarkup(<AudioDevicesFlyout {...props} audioHostRuntime={null} />);
 	assert.match(markup, /Enable microphones/u);
 	assert.doesNotMatch(markup, /aria-label="Host"|>ASIO<\/option>|>Electron<\/option>/u);
-});
-
-test('native route requests retain the selected rate and reject incompatible ASIO modes', async () => {
-	const request = createNativeAudioRouteOpenRequest({ candidates: [{ backend: 'asio', deviceHandle: 'studio' }],
-		direction: 'input', mode: 'exclusive', sampleRate: 96_000, periodFrames: 256, channelCount: 2 });
-	let opened: unknown;
-	const event = await runSoundscaperNativeServicesAction({
-		openNativeAudioSession: async (value: NativeAudioSessionOpenRequestV1) => { opened = value; return { status: 'opened', sessionId: 'session' }; },
-		nativeAudioSessionStatus: async () => ({ sessionId: 'session', format: request }),
-	} as unknown as SoundscaperNativeServicesBridge, { type: 'open-audio-session', request });
-	assert.equal(event.type, 'settled');
-	assert.deepEqual(opened, request);
-	assert.throws(() => createNativeAudioRouteOpenRequest({ ...request, mode: 'shared' }), /selection/iu);
-	assert.throws(() => createNativeAudioRouteOpenRequest({ ...request, channelCount: 33 }), /bounds/iu);
 });

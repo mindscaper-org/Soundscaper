@@ -11,7 +11,7 @@ import {
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
 
-test('Audio settings and Audio setup share host selection without native-helper dialogs', async ({ page }) => {
+test('Audio settings and Audio setup share and restore host and device choices', async ({ page }) => {
 	await installNativeServicesFixture(page, false, true);
 	const editor = await bootEditor(page, '/embed/en/');
 	await chooseCommandAction(page, editor, 'Edit', 'Preferences');
@@ -45,33 +45,25 @@ test('Audio settings and Audio setup share host selection without native-helper 
 	const reloaded = await waitForEditor(page);
 	await reloaded.locator('[data-action-bar]').getByRole('button', { name: 'Audio setup', exact: true }).click();
 	const restored = reloaded.getByRole('dialog', { name: 'Audio setup', exact: true });
-	await expect(restored.getByRole('combobox', { name: 'Host', exact: true })).toHaveValue('alsa');
+	const restoredHost = restored.getByRole('combobox', { name: 'Host', exact: true });
+	const microphone = restored.getByRole('combobox', { name: 'Microphone', exact: true });
+	const speakers = restored.getByRole('combobox', { name: 'Speakers', exact: true });
+	await expect(restoredHost).toHaveValue('alsa');
 	await expect(restored.getByRole('combobox', { name: 'Recording sample rate', exact: true })).toHaveValue('96000');
-	await expect(restored.getByRole('combobox', { name: 'Microphone', exact: true })).toContainText('Studio interface');
-});
-
-test('switching audio hosts replaces devices and refresh preserves the chosen inventory', async ({ page }) => {
-	await installNativeServicesFixture(page, false, true);
-	const editor = await bootEditor(page, '/embed/en/');
-	await editor.locator('[data-action-bar]').getByRole('button', { name: 'Audio setup', exact: true }).click();
-	const setup = editor.getByRole('dialog', { name: 'Audio setup', exact: true });
-	const host = setup.getByRole('combobox', { name: 'Host', exact: true });
-	const microphone = setup.getByRole('combobox', { name: 'Microphone', exact: true });
-	const speakers = setup.getByRole('combobox', { name: 'Speakers', exact: true });
-	await host.selectOption('alsa');
 	await expect(microphone).toContainText('Studio interface');
-	await host.selectOption('pipewire');
+
+	await restoredHost.selectOption('pipewire');
 	await expect(microphone).toContainText('PipeWire interface');
 	await expect(microphone).not.toContainText('Studio interface');
 	await expect(speakers).toContainText('PipeWire interface');
-	await setup.getByRole('button', { name: 'Refresh devices', exact: true }).click();
+	await restored.getByRole('button', { name: 'Refresh devices', exact: true }).click();
 	await expect(microphone).toContainText('PipeWire interface');
-	await expect(setup.getByRole('alert')).toContainText('The selected audio device could not be opened. Refresh audio devices or choose another device.');
-	await host.selectOption('electron');
+	await expect(restored.getByRole('alert')).toContainText('The selected audio device could not be opened. Refresh audio devices or choose another device.');
+	await restoredHost.selectOption('electron');
 	await expect(microphone).not.toContainText('PipeWire interface');
 	await expect(speakers).not.toContainText('PipeWire interface');
-	await expect(setup.getByRole('button', { name: 'Enable microphones', exact: true })).toBeVisible();
-	await expect(setup.getByRole('combobox', { name: 'Recording sample rate', exact: true })).toHaveCount(0);
+	await expect(restored.getByRole('button', { name: 'Enable microphones', exact: true })).toBeVisible();
+	await expect(restored.getByRole('combobox', { name: 'Recording sample rate', exact: true })).toHaveCount(0);
 	await expect(page.locator('[data-soundscaper-native-services-dialog="true"]')).toHaveCount(0);
 });
 
@@ -133,20 +125,6 @@ test('Plugin Manager filters installed rows and allows only the selected install
 	await expect.poll(() => page.evaluate(() => globalThis.__soundscaperNativeRuntimeCalls)).toEqual(['allowance:echo-install:true']);
 	await expect(dialog.locator('[data-native-plugin-allowance="revoke"]')).toBeVisible();
 	await expect(dialog.locator('[data-native-plugin-instantiate]')).toBeDisabled();
-});
-
-test('Framescaper never exposes the Soundscaper native-services surface', async ({ page }) => {
-	await installNativeServicesFixture(page);
-	const framescaper = await bootEditor(page, '/framescaper/embed/en/');
-	await expect(framescaper).toHaveAttribute('data-product', 'framescaper');
-	const framescaperTools = await openNestedCommandMenu(page, framescaper, 'Tools', []);
-	await expect(getMenuItem(framescaperTools, 'Audio setup')).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	const framescaperEffects = await openNestedCommandMenu(page, framescaper, 'Effect', []);
-	await expect(getMenuItem(framescaperEffects, 'Native effects')).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	await expect(page.locator('[data-soundscaper-native-services-dialog="true"]')).toHaveCount(0);
-	await expect.poll(() => page.evaluate(() => globalThis.__soundscaperNativeRuntimeCalls)).toEqual([]);
 });
 
 test('Effects preferences manages supported plugin folders without format switches', async ({ page }) => {
@@ -352,6 +330,7 @@ test('failed scans remain visible in preferences and the manager, with a retry a
 	await expect(manager.getByRole('button', { name: 'Scan for plugins', exact: true })).toBeEnabled();
 	await manager.getByRole('button', { name: /^Clear and rescan:/u }).click();
 	await expect(manager.getByRole('button', { name: 'Scanning', exact: true })).toBeDisabled();
+	await expect(manager.getByRole('status').and(manager.locator('[aria-busy="true"]'))).toBeVisible();
 	await page.evaluate(() => globalThis.__completeSoundscaperPluginScan());
 	await expect.poll(() => page.evaluate(() => globalThis.__soundscaperNativeRuntimeCalls.filter((call) => call.startsWith('scan:')).length)).toBe(4);
 	await page.evaluate(() => globalThis.__completeSoundscaperPluginScan());

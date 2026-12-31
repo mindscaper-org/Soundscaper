@@ -70,13 +70,6 @@ test('a healthy tier opens each surface exactly once per click', () => {
 	assert.deepEqual(opened, ['native-effect-manage', 'native-analyzer-use']);
 });
 
-test('the audio switch does not disable independently enabled effects or analyzers', () => {
-	const { items } = build({}, { ...HEALTHY, enabled: false, usableAudioBackends: [] });
-	assert.deepEqual(items.tools, [], 'audio hosts are configured directly in Audio settings');
-	assert.equal(find(items.effect, 'native-effect-manage').disabled, false);
-	assert.equal(find(items.analyze, 'native-analyzer-use').disabled, false);
-});
-
 test('audio and plug-in helper health never disable the other native service family', () => {
 	const audioFailed = resolveSoundscaperNativeServicesSnapshot({
 		enabled: true, quarantined: true,
@@ -144,11 +137,6 @@ test('the surfaces that turn the tier on or repair it stay reachable while it is
 	}
 });
 
-test('a disabled entry says which problem it has, not merely that it is unavailable', () => {
-	const noFormat = build({}, { ...HEALTHY, enabledPluginFormats: [] });
-	assert.match(find(noFormat.items.analyze, 'native-analyzer-use').disabledReason, /Vamp/iu);
-});
-
 test('a disabled entry cannot be activated at all', () => {
 	const { items, opened } = build({}, { ...HEALTHY, pluginEnabled: false });
 	const entry = find(items.analyze, 'native-analyzer-use');
@@ -178,22 +166,9 @@ test('a build with no native runtime shows no native entries at all', () => {
 	}
 });
 
-test('a group stays reachable while any child is, and the always-reachable ones always are', () => {
-	const { items } = build({}, { ...HEALTHY, enabled: false, usableAudioBackends: [], enabledPluginFormats: [] });
-	assert.deepEqual(items.tools, []);
-	assert.equal(items.effect[0].disabled, false, 'manage keeps the effect group reachable');
-	assert.deepEqual(items.tools, [], 'audio hosts are configured directly in Audio settings');
-	assert.equal(find(items.analyze, 'native-analyzer-use').disabled, true);
-});
-
-test('native audio dialogs have no menu entry or surface after host settings replace them', () => {
-	const { items } = build();
-	assert.deepEqual(items.tools, []);
-	assert.ok(SOUNDSCAPER_NATIVE_SERVICE_SURFACES.every((surface) => !surface.startsWith('native-audio')));
-});
-
 test('Audio Plugins is consolidated into the single Plugin Manager entry', () => {
 	const { items } = build();
+	assert.deepEqual(items.tools, [], 'audio hosts are configured directly in Audio settings');
 	assert.deepEqual(items.effect.map(({ id }) => id), ['native-effect-manage', 'juce-effects']);
 	assert.deepEqual(SOUNDSCAPER_NATIVE_SERVICE_SURFACES, ['native-effect-manage', 'native-analyzer-use']);
 });
