@@ -38,14 +38,14 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 		const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
 		const packets = 64;
 		let sequence = 0;
-		try {
-			for (let index = 1; index <= packets; index++) {
-				assert.equal(await request(channel.port2, sequence++, 'progress', { progress: index / packets }), true);
-			}
-		} finally { prepare.mock.restore(); }
-		const queries = prepare.mock.calls.map(({ arguments: [sql] }) => sql.replace(/\s+/gu, ' ').trim());
-		const reads = queries.filter(sql => sql.startsWith('SELECT progress FROM delivery_queue'));
-		const writes = queries.filter(sql => sql.startsWith('UPDATE delivery_queue SET progress = ?'));
+		const preparationsFor = (prefix: string) => prepare.mock.calls.filter(({ arguments: [sql] }) =>
+			sql.replace(/\s+/gu, ' ').trim().startsWith(prefix)).length;
+		const progressQuery = 'SELECT progress FROM delivery_queue';
+		for (let index = 1; index <= packets; index++) {
+			assert.equal(await request(channel.port2, sequence++, 'progress', { progress: index / packets }), true);
+		}
+		assert.equal(preparationsFor(progressQuery), 0);
+		assert.equal(preparationsFor('UPDATE delivery_queue SET progress = ?'), 1);
 		const eventsBefore = fixture.service.events();
 		assert.equal(eventsBefore.events.filter(event => event.type === 'progress' && event.jobId === jobId).length, packets);
 		const unchanged = fixture.service.list({ currentProjectIdentity: description.projectIdentity }).entries[0];
@@ -61,6 +61,8 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 		for (let index = 0; index < 32; index++) {
 			assert.equal(await request(channel.port2, sequence++, 'progress', { progress: 1 }), true);
 		}
+		assert.equal(preparationsFor(progressQuery), 1);
+		prepare.mock.restore();
 		assert.deepEqual(fixture.service.events(), eventsBefore, 'repeated progress does not consume any event sequence numbers');
 		assert.deepEqual(selectProgress.get(jobId), savedProgress, 'repeated progress leaves the saved queue row intact');
 
@@ -74,7 +76,6 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 		const completed = await request(channel.port2, sequence++, 'complete', { report: result(description).report }) as { state: string };
 		assert.equal(completed.state, 'completed');
 		assert.deepEqual(await readFile(join(fixture.outputRoot, fileName)), wave);
-		assert.deepEqual({ reads: reads.length, writes: writes.length }, { reads: 0, writes: 1 });
 	} finally {
 		channel.port2.close();
 		await registration.dispose();

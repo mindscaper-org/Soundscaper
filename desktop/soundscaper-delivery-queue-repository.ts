@@ -52,7 +52,7 @@ export class SoundscaperDeliveryQueueRepository {
 	#selectRunningAttempt: StatementSync | undefined;
 	#selectStagingName: StatementSync | undefined;
 	#writeClaim: StatementSync | undefined;
-	#writeProgress: StatementSync | undefined;
+	readonly #progressStatements: { write?: StatementSync; read?: StatementSync } = {};
 
 	constructor(
 		database: DatabaseSync,
@@ -296,12 +296,12 @@ export class SoundscaperDeliveryQueueRepository {
 
 	progress(jobId: string, progress: number) {
 		this.mutation('progress', jobId, 'running', () => {
-			const update = this.#writeProgress ??= this.#database.prepare(`
+			const update = this.#progressStatements.write ??= this.#database.prepare(`
 				UPDATE delivery_queue SET progress = ?, updated_at_ms = MAX(updated_at_ms, ?)
 				WHERE job_id = ? AND (progress IS NULL OR progress < ?)
 			`);
 			if (update.run(progress, this.#now(), jobId, progress).changes === 1) return;
-			const saved = this.#database.prepare('SELECT progress FROM delivery_queue WHERE job_id = ?').get(jobId);
+			const saved = (this.#progressStatements.read ??= this.#database.prepare('SELECT progress FROM delivery_queue WHERE job_id = ?')).get(jobId);
 			if (!saved) throw new Error('The Soundscaper delivery job does not exist.');
 			if (saved.progress === progress) return false;
 			throw new RangeError('Soundscaper delivery progress cannot move backwards.');
