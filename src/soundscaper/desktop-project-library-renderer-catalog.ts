@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { TemporaryProjectPruneResult } from '../common/editor/controller/document/project-file-saving-composition.ts';
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
 import { raceAbortablePromise, raceAbortableRead } from '../common/foundation/abort-race.ts';
@@ -102,7 +103,7 @@ export class SoundscaperDesktopRendererCatalog {
 		return snapshot;
 	}
 
-	async readProject(projectId: string, options: ProjectReadAuthority = {}): Promise<SoundscaperProject | null> {
+	async readProject(projectId: string, options: ProjectReadAuthority = {}, exactMetadataRevision?: number): Promise<SoundscaperProject | null> {
 		const signal = options.signal ?? undefined;
 		const assertCurrent = () => { throwIfScapeAborted(signal); options.assertCurrent?.(); };
 		const readBundle = () => raceAbortablePromise(this.#bridge.readProjectBundle(projectId), signal, scapeAbortReason);
@@ -111,6 +112,7 @@ export class SoundscaperDesktopRendererCatalog {
 		assertCurrent();
 		let minimumMetadataRevision = 0;
 		if (raw === null) {
+			if (exactMetadataRevision !== undefined) return null;
 			const catalogReply = await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason);
 			assertCurrent();
 			const catalog = this.#admitCatalog(catalogReply);
@@ -127,6 +129,7 @@ export class SoundscaperDesktopRendererCatalog {
 			}
 		}
 		const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
+		if (exactMetadataRevision !== undefined && snapshot.bundle.metadataRevision !== exactMetadataRevision) return null;
 		if (snapshot.bundle.metadataRevision < minimumMetadataRevision) {
 			throw new Error('The desktop project bundle predates its catalog entry.');
 		}
@@ -209,8 +212,28 @@ export class SoundscaperDesktopRendererCatalog {
 	async deleteProject(projectIdValue: string): Promise<void> {
 		const projectId = validateSoundscaperDesktopProjectId(projectIdValue);
 		await this.observeCatalog();
+		await this.#deleteByWitness(projectId, this.#ledger.takeCurrent(projectId));
+	}
+
+	async deleteAtCatalogRevision(projectId: string, metadataRevision: number, canDelete: () => boolean): Promise<TemporaryProjectPruneResult> {
+		if (!await this.readProject(projectId, {}, metadataRevision)) return 'stale-catalog';
 		const witness = this.#ledger.takeCurrent(projectId);
+		if (witness.expectedMetadataRevision !== metadataRevision || witness.verifiedMetadataRevision !== metadataRevision) return 'stale-catalog';
+		const result = await this.#deleteByWitness(projectId, witness, canDelete);
+		if (result === 'skipped') this.#ledger.restoreCurrent(witness, metadataRevision);
+		if (result === 'deleted') await this.#settleExactDelete(projectId);
+		return result;
+	}
+
+	async #deleteByWitness(
+		projectId: string, witness: SoundscaperDesktopCurrentWitness, canDelete?: () => boolean,
+	): Promise<TemporaryProjectPruneResult> {
+		if (canDelete?.() === false) return 'skipped';
 		const intent = await this.#intents.create(witness);
+		let authorized = false;
+		try { authorized = canDelete?.() !== false; }
+		finally { if (!authorized) await this.#intents.remove(intent); }
+		if (!authorized) return 'skipped';
 		let metadataRevision: number;
 		try {
 			const result = validateSoundscaperDesktopDeleteResult(await this.#bridge.deleteProject({
@@ -219,31 +242,33 @@ export class SoundscaperDesktopRendererCatalog {
 				expectedProject: witness.expectedProject,
 			}), projectId);
 			if (result.metadataRevision !== witness.expectedMetadataRevision + 1) {
-				throw new Error('The desktop  delete acknowledgement changed its metadata revision.');
+				throw new Error('The desktop delete acknowledgement changed its metadata revision.');
 			}
 			metadataRevision = result.metadataRevision;
 		} catch (primary) {
-			let recovered: number | null;
-			try {
-				recovered = await this.#recoverDelete(projectId, witness, primary);
-			} catch (error) {
-				throw error;
-			}
-			if (recovered === null) {
+			const recovered = await this.#recoverDelete(projectId, witness, primary);
+			if (recovered.state === 'present') {
 				await this.#intents.remove(intent);
 				this.#ledger.clear();
+				if (canDelete && recovered.metadataRevision > witness.expectedMetadataRevision) return 'stale-catalog';
 				throw primary;
 			}
-			metadataRevision = recovered;
+			metadataRevision = recovered.metadataRevision;
 		}
 		this.#ledger.commitDelete(projectId, witness.expectedMetadataRevision, metadataRevision);
 		this.#tombstones.set(projectId, intent);
 		try { await this.cleanupDeletedProject(projectId); }
 		catch (error) { throw new SoundscaperDesktopProjectLibraryCommittedError('delete', projectId, error); }
+		return 'deleted';
 	}
 
 	async deleteProjectForRollback(projectId: string): Promise<true> {
 		await this.deleteProject(projectId);
+		await this.#settleExactDelete(projectId);
+		return true;
+	}
+
+	async #settleExactDelete(projectId: string) {
 		try {
 			if (!await this.settleDeletedProject(projectId)) {
 				throw new Error('The exact Scape rollback delete could not be settled.');
@@ -251,7 +276,6 @@ export class SoundscaperDesktopRendererCatalog {
 		} catch (cause) {
 			throw new SoundscaperDesktopProjectLibraryCommittedError('delete', projectId, cause);
 		}
-		return true;
 	}
 
 	async cleanupDeletedProject(projectIdValue: string): Promise<boolean> {
@@ -339,7 +363,7 @@ export class SoundscaperDesktopRendererCatalog {
 				if (snapshot.bundle.project.id !== witness.entryId) {
 					throw new Error('Delete recovery found a different native project entry.');
 				}
-				return null;
+				return { state: 'present', metadataRevision: snapshot.bundle.metadataRevision } as const;
 			}
 			const catalog = validateSoundscaperDesktopCatalogSnapshot(await this.#bridge.listProjects());
 			if (catalog.projects.some(({ id }) => id === projectId)) {
@@ -348,7 +372,7 @@ export class SoundscaperDesktopRendererCatalog {
 			if (catalog.metadataRevision !== witness.expectedMetadataRevision + 1) {
 				throw new Error('Delete recovery found an inexact catalog revision.');
 			}
-			return catalog.metadataRevision;
+			return { state: 'deleted', metadataRevision: catalog.metadataRevision } as const;
 		} catch (recovery) {
 			this.#ledger.clear();
 			throw new SoundscaperDesktopProjectLibraryIndeterminateError(

@@ -2,6 +2,7 @@
 
 import { resolveSoundscaperDesktopProjectRecoveryBridge, soundscaperDesktopRecoveryCandidateKey } from './desktop-project-recovery-bridge.ts';
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
+import type { TemporaryProjectPruneResult, TemporaryProjectStore } from '../common/editor/controller/document/project-file-saving-composition.ts';
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { admitSoundscaperDesktopStorePublication, prepareSoundscaperDesktopStorePublication } from './desktop-project-library-publication-warning.ts';
 import { assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts';
@@ -64,6 +65,7 @@ export interface SoundscaperDesktopProjectStoreLocal {
 
 export type SoundscaperDesktopProjectStoreAdapter<Store> = Store & Readonly<{
 	maximumProjectTitleBytes: typeof MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES;
+	prepareTemporaryProjectPrune: NonNullable<TemporaryProjectStore['prepareTemporaryProjectPrune']>;
 	createProjectIfAbsent(project: unknown, options?: unknown): Promise<SoundscaperProject | null>;
 	readProjectRecoveryCandidate(projectId: string, selection: SoundscaperProjectRecoverySelection): Promise<ProjectRecoveryCandidate | null>;
 	readCurrentRecoveryProject(projectId: string): Promise<unknown>;
@@ -166,12 +168,10 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		reportDesktopProjectLocalCleanupError();
 		return true;
 	}
-	async function deleteProjectSnapshot(projectValue: unknown) {
-		const project = soundscaperProjectClone(profile, projectValue);
-		const projectId = String(project.id);
+	async function deleteExactProject(projectId: string, remove: () => Promise<boolean>) {
 		try {
 			return await lifecycle.deleteProject(projectId, async () => {
-				if (!await renderer.deleteProjectIfCurrent(project)) throw SCAPE_CREATION_FENCE_LOST;
+				if (!await remove()) throw SCAPE_CREATION_FENCE_LOST;
 				return true;
 			});
 		} catch (error) {
@@ -179,6 +179,31 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			rememberCommittedDelete(projectId, error);
 			throw error;
 		}
+	}
+	function deleteProjectSnapshot(projectValue: unknown) {
+		const project = soundscaperProjectClone(profile, projectValue);
+		return deleteExactProject(String(project.id), () => renderer.deleteProjectIfCurrent(project));
+	}
+	async function prepareTemporaryProjectPrune() {
+		const { metadataRevision, projects } = await renderer.observePruneCatalog();
+		const remaining = new Set(projects.map(({ id }) => id));
+		// Only a delete acknowledged by this plan can advance its catalog revision.
+		let expectedMetadataRevision = metadataRevision;
+		let stale = false;
+		return Object.freeze({ projects, async deleteIfCurrent(projectId: string, canDelete: () => boolean): Promise<TemporaryProjectPruneResult> {
+			if (stale) return 'stale-catalog';
+			if (!remaining.delete(projectId) || !canDelete()) return 'skipped';
+			const deleted = await deleteExactProject(projectId, async () => {
+				const result = await renderer.deleteAtCatalogRevision(projectId, expectedMetadataRevision, canDelete);
+				if (result === 'stale-catalog') stale = true;
+				return result === 'deleted';
+			});
+			if (deleted) {
+				expectedMetadataRevision += 1;
+				return 'deleted';
+			}
+			return stale ? 'stale-catalog' : 'skipped';
+		} });
 	}
 	async function recoveryCandidates(projectId: string, selection?: SoundscaperProjectRecoverySelection) {
 		const bridge = resolveSoundscaperDesktopProjectRecoveryBridge();
@@ -196,6 +221,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 	const overrides = Object.freeze({
 		maximumProjectTitleBytes: MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES,
 		listProjects: () => renderer.listProjects(),
+		prepareTemporaryProjectPrune,
 		readProjectRecoveryCandidates: (projectId: string) => recoveryCandidates(projectId),
 		readProjectRecoveryCandidate: async (projectId: string, selection: SoundscaperProjectRecoverySelection) =>
 			(await recoveryCandidates(projectId, selection)).find(({ key }) => key === selection.key) ?? null,

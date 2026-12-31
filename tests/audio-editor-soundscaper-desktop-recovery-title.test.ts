@@ -6,6 +6,8 @@ import test from 'node:test';
 import { BlobReader, BlobWriter, Uint8ArrayReader, Uint8ArrayWriter, ZipReader, ZipWriter } from '@zip.js/zip.js';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { pruneTemporaryProjects } from '../src/common/editor/controller/document/project-file-saving-composition.ts';
+import { createFencedProjectLockAcquisition } from '../src/common/editor/controller/document/project-lock-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore,
@@ -63,8 +65,17 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 		main = native;
 		const connection = native.openSession(handshake);
 		session = connection;
+		let beforeNativeDelete: (() => Promise<void>) | undefined;
+		const bridge = Object.freeze({ ...soundscaperBridge(native, connection, handshake, {}),
+			async deleteProject(request: unknown) {
+				const interleave = beforeNativeDelete;
+				beforeNativeDelete = undefined;
+				await interleave?.();
+				return connection.deleteProject(request);
+			},
+		});
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
-			configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(native, connection, handshake, {}) }),
+			configurable: true, enumerable: true, value: Object.freeze({ v1: bridge }),
 		});
 		Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', {
 			configurable: true, enumerable: true, value: Object.freeze({
@@ -78,6 +89,81 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 		assert.ok(renderer);
 		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 		assert.equal(Buffer.byteLength(LONG_TITLE), 1_024);
+
+		await context.test('native temporary retention prunes closed copies with catalog timestamps and titles', async () => {
+			const closed = [
+				createSoundscaperProject({ id: 'temporary-short', title: SHORT_TITLE, now: '2025-01-01T00:00:00.000Z' }),
+				createSoundscaperProject({ id: 'temporary-long', title: `${LONG_TITLE} copy`, now: '2025-01-02T00:00:00.000Z' }),
+			];
+			const mainProject = createSoundscaperProject({ id: 'temporary-open' });
+			for (const project of [...closed, mainProject]) await adapter.createProjectIfAbsent(project);
+			const summaries = await adapter.listProjects();
+			assert.equal(summaries.find(row => row.id === closed[0].id)?.title, closed[0].title);
+			assert.notEqual(summaries.find(row => row.id === closed[0].id)?.updatedAt, closed[0].updatedAt);
+			assert.notEqual(summaries.find(row => row.id === closed[1].id)?.title, closed[1].title);
+			const changed = await pruneTemporaryProjects({ store: adapter, openIds: new Set([mainProject.id]),
+				preferences: { limitProjects: true, maximumProjects: 1 },
+				acquire: createFencedProjectLockAcquisition(async projectId => localProjectLease(projectId), adapter),
+			});
+			assert.equal(changed, true, 'managed desktop pruning must delete eligible native copies');
+			for (const project of closed) assert.equal(await connection.readProjectBundle(project.id), null);
+			assert.ok(await connection.readProjectBundle(mainProject.id));
+		});
+
+		await context.test('native temporary retention preserves a project deleted and recreated while it acquires a lock', async () => {
+			const project = createSoundscaperProject({ id: 'temporary-recreated', title: SHORT_TITLE });
+			assert.deepEqual(await adapter.createProjectIfAbsent(project), project);
+			const before = await connection.readProjectBundle(project.id);
+			assert.ok(before);
+			const openIds = new Set((await adapter.listProjects()).filter(row => row.id !== project.id).map(row => row.id));
+			const peer = native.openSession(handshake);
+			try {
+				const changed = await pruneTemporaryProjects({ store: adapter, openIds,
+					preferences: { limitProjects: true, maximumProjects: openIds.size },
+					acquire: createFencedProjectLockAcquisition(async projectId => {
+						assert.equal(projectId, project.id);
+						const deleted = await peer.deleteProject({ projectId, expectedMetadataRevision: before.metadataRevision,
+							expectedProject: { projectRevision: before.project.projectRevision, projectSha256: before.project.sha256 } });
+						await publishPeerProject(peer, 'cafe', { ...project, revision: 1 }, deleted.metadataRevision);
+						return localProjectLease(projectId);
+					}, adapter),
+				});
+				assert.equal(changed, false);
+				const replacement = await peer.readProjectBundle(project.id);
+				assert.ok(replacement);
+				assert.notEqual(replacement.project.id, before.project.id);
+				assert.equal(replacement.project.projectRevision, 1);
+				assert.equal(replacement.metadataRevision, before.metadataRevision + 2);
+			} finally { await peer.close(); }
+		});
+
+		await context.test('native temporary retention stops acquiring locks after a late catalog change', async () => {
+			const closed = ['retention-first', 'retention-second'].map(id => createSoundscaperProject({ id }));
+			for (const project of closed) await adapter.createProjectIfAbsent(project);
+			const rows = await adapter.listProjects();
+			const openIds = new Set(rows.filter(row => !closed.some(project => project.id === row.id)).map(row => row.id));
+			const peer = native.openSession(handshake);
+			try {
+				const before = await peer.listProjects();
+				const peerProject = createSoundscaperProject({ id: 'retention-peer' });
+				beforeNativeDelete = () => publishPeerProject(peer, 'feed', peerProject, before.metadataRevision);
+				const locks: string[] = [];
+				const changed = await pruneTemporaryProjects({ store: adapter, openIds,
+					preferences: { limitProjects: true, maximumProjects: openIds.size },
+					acquire: createFencedProjectLockAcquisition(async projectId => {
+						locks.push(projectId);
+						return localProjectLease(projectId);
+					}, adapter),
+				});
+				assert.equal(changed, false);
+				assert.equal(locks.length, 1);
+				for (const project of closed) assert.ok(await peer.readProjectBundle(project.id));
+				assert.equal((await peer.readProjectBundle(peerProject.id))?.metadataRevision, before.metadataRevision + 1);
+			} finally {
+				beforeNativeDelete = undefined;
+				await peer.close();
+			}
+		});
 
 		for (const [label, title, prefix] of [['long', LONG_TITLE, PREFIX], ['short', SHORT_TITLE, SHORT_TITLE]] as const) {
 			await context.test(`managed recovery publishes a copy with a ${label} title`, async scenario => {
@@ -229,6 +315,19 @@ void test('browser Scape collision copies retain their full original title and s
 	assert.deepEqual(await store.loadProject(original.id), original);
 	assert.deepEqual(await store.loadProject(result.project.id), result.project);
 });
+
+function localProjectLease(projectId: string) {
+	return { projectId, readOnly: false, method: 'test', release() {} };
+}
+
+async function publishPeerProject(
+	peer: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']>,
+	operation: string, project: SoundscaperProject, expectedMetadataRevision: number,
+) {
+	const publicationId = operation.repeat(12);
+	await peer.beginPublication({ publicationId, project, bodies: [], expectedMetadataRevision, expectedProject: null });
+	await peer.finishPublication({ publicationId });
+}
 
 async function archiveMissingAudio(title: string) {
 	const store = createSoundscaperEphemeralProjectStore();

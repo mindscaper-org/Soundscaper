@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { TemporaryProjectPruneResult } from '../common/editor/controller/document/project-file-saving-composition.ts'
 import { confirmFileSizeWarning, type FileSizeWarningConfirmation, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts'
 import { admitSoundscaperDesktopPublication, rendererPublicationRequest, snapshotSoundscaperDesktopExpectedProject, soundscaperDesktopMediaWarningOptions, soundscaperDesktopPublicationWarningOptions, type SoundscaperDesktopRendererPublication as RendererPublication } from './desktop-project-library-publication-warning.ts'
 import { SoundscaperDesktopFreezeSizeAdmission, assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts'
@@ -24,6 +25,7 @@ import {
 	validateSoundscaperDesktopRendererHandshake,
 	type SoundscaperDesktopBody,
 	type SoundscaperDesktopBundleSnapshot,
+	type SoundscaperDesktopCatalogSnapshot,
 	type SoundscaperDesktopProjectSummary,
 	type SoundscaperDesktopRendererBridge,
 } from './desktop-project-library-renderer-contract.ts'
@@ -102,6 +104,8 @@ export interface SoundscaperDesktopProjectLibraryRenderer {
 	): Promise<SoundscaperProject | null>
 	deleteProject(projectId: string): Promise<void>
 	deleteProjectIfCurrent(project: unknown): Promise<boolean>
+	observePruneCatalog(): Promise<Readonly<SoundscaperDesktopCatalogSnapshot>>
+	deleteAtCatalogRevision(projectId: string, metadataRevision: number, canDelete: () => boolean): Promise<TemporaryProjectPruneResult>
 	cleanupDeletedProject(projectId: string): Promise<boolean>
 	settleDeletedProject(projectId: string): Promise<boolean>
 	duplicateProject(
@@ -289,6 +293,14 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return false
 			return this.#catalog.deleteProjectForRollback(projectId)
 		})
+	}
+
+	observePruneCatalog() {
+		return this.#exclusive(() => this.#catalog.observeCatalog())
+	}
+
+	deleteAtCatalogRevision(projectId: string, metadataRevision: number, canDelete: () => boolean) {
+		return this.#exclusive(() => this.#catalog.deleteAtCatalogRevision(projectId, metadataRevision, canDelete))
 	}
 
 	cleanupDeletedProject(projectIdValue: string) {
