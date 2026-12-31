@@ -136,6 +136,25 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 		assert.ok(archive);
 		const initial = await runtime.importScapeProject(archive, adapter, { recover: false, collision: 'copy' });
 		assert.deepEqual(initial.project, original);
+		await context.test('desktop opens a browser collision copy and retains its full archive title', async () => {
+			const browser = createSoundscaperEphemeralProjectStore();
+			try {
+				await browser.saveProject(original);
+				const browserCopy = await runtime.importScapeProject(archive, browser, { recover: false, collision: 'copy' });
+				assert.equal(browserCopy.collision, 'copy');
+				assert.equal(browserCopy.project.title, `${original.title} copy`);
+				const { blob: browserArchive } = await runtime.exportScapeProject(browserCopy.project, browser);
+				assert.ok(browserArchive);
+				const opened = await runtime.importScapeProject(browserArchive, adapter, { recover: false });
+				assert.deepEqual(opened.project, browserCopy.project);
+				const bundle = await connection.readProjectBundle(browserCopy.project.id);
+				assert.ok(bundle);
+				assert.equal(bundle.project.name, `${collisionPrefix}…`);
+				assert.deepEqual(JSON.parse(bundle.document) as unknown, browserCopy.project);
+				const reopened = await runtime.importScapeProject(browserArchive, adapter, { recover: false, collision: 'reuse' });
+				assert.deepEqual(reopened.project, browserCopy.project);
+			} finally { await browser.close(); }
+		});
 		for (const copySuffix of [undefined, 'Kopie'] as const) {
 			await context.test(`Scape collision Copy persists the ${copySuffix ? 'explicit' : 'default'} suffix at the UTF-8 limit`, async () => {
 				const result = await runtime.importScapeProject(archive, adapter, { recover: false, collision: 'copy', copySuffix });

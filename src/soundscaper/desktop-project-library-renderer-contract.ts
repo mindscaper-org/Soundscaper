@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { desktopFreezeSnapshotProjects } from './desktop-project-library-freeze-sources.ts';
+import { soundscaperDesktopCatalogProjectName } from './editor-project-copy-title.ts';
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -282,7 +283,7 @@ export function validateSoundscaperDesktopBundle(
 		throw new Error('The Soundscaper desktop  project document changed bytes or digest.');
 	}
 	const project = admitOwnedSoundscaperProjectDocument(parseScapeProjectDocument(document));
-	if (String(project.id) !== row.projectId || String(project.title) !== row.name
+	if (String(project.id) !== row.projectId || soundscaperDesktopCatalogProjectName(project.title) !== row.name
 		|| Number(project.revision) !== row.projectRevision
 		|| project.schemaFamily !== row.schemaFamily
 		|| project.schemaVersion !== row.schemaVersion) {

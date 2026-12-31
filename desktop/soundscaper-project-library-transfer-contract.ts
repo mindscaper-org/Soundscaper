@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { sessionSnapshotProjects } from '../src/common/editor/session-snapshots.ts';
+import { soundscaperDesktopCatalogProjectName } from '../src/soundscaper/editor-project-copy-title.ts';
 
 import { createHash } from 'node:crypto';
 
@@ -316,7 +317,7 @@ function validatedBundle(
 	verifiedBodies?: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[],
 ): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const current = validateSoundscaperDesktopCurrentProject(parseScapeProjectDocument(documentValue));
-	if (current.id !== project.projectId || current.title !== project.name
+	if (current.id !== project.projectId || soundscaperDesktopCatalogProjectName(current.title) !== project.name
 		|| current.revision !== project.projectRevision
 		|| current.schemaFamily !== SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_FAMILY
 		|| project.schemaFamily !== SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_FAMILY

@@ -23,3 +23,9 @@ export function soundscaperProjectTitleWithSuffix(title: string, suffix: string)
 export function soundscaperRecoveryTitle(title: string) {
 	return soundscaperProjectTitleWithSuffix(title, ' (recovered)');
 }
+
+/** Fit a desktop catalog label while preserving the complete title in the project document. */
+export function soundscaperDesktopCatalogProjectName(title: string) {
+	if (soundscaperProjectTitleWithSuffix(title, '') === title) return title;
+	return soundscaperProjectTitleWithSuffix(title.trimStart(), '…');
+}

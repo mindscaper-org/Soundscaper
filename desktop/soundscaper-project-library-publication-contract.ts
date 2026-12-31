@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
+import { soundscaperDesktopCatalogProjectName } from '../src/soundscaper/editor-project-copy-title.ts';
 
 import { isStrictlyHigherProjectRevision } from '../src/common/editor/project-revision-cas.ts';
 import {
@@ -215,7 +216,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 	const projectRow = {
 		id: entryId,
 		projectId,
-		name: String(project.title),
+		name: soundscaperDesktopCatalogProjectName(project.title),
 		metadataFile: projectRelativeFile,
 		preferredProduct: 'soundscaper' as const,
 		updatedAtMs: nonNegativeInteger(now, 'publication time'),
