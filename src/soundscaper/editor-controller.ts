@@ -44,6 +44,7 @@ import type {
 	SoundscaperPersistentDeliveryExportRuntime,
 } from '../common/editor/controller/export/soundscaper-persistent-delivery-runtime-binding.ts';
 import { createDesktopMacroFileBatchBinding, type DesktopMacroFileBatchAction } from './desktop-macro-file-batch.ts';
+import { assertSoundscaperDesktopProjectTitleLength } from './editor-project-copy-title.ts';
 import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
 import { requireRecordValue as actionRecord } from '../common/foundation/required-value.ts';
 
@@ -143,7 +144,7 @@ export function createSoundscaperAudioEditorController(
 	productController = createControllerFacade(
 		delegate, automation, freeze, createSoundscaperNativePluginActions(delegate), persistentDelivery,
 		bindSoundscaperProjectRecovery(environment.controllerStore, (project) => delegate.actions.project.open(project), delegate),
-		presentation,
+		presentation, environment.desktopProjectLibrary !== null,
 	);
 	return productController;
 }
@@ -156,13 +157,14 @@ function createControllerFacade(
 	persistentDelivery: ReturnType<typeof createSoundscaperPersistentDeliveryControllerComposition>,
 	recovery: ReturnType<typeof bindSoundscaperProjectRecovery>,
 	presentation: SoundscaperAudioEditorControllerPresentation,
+	managedProjects: boolean,
 ): SoundscaperAudioEditorController {
 	const batch = createDesktopMacroFileBatchBinding(delegate, presentation);
 	let disposal: Promise<void> | null = null;
 	let shutdownStarted = false;
 	const assertActive = () => { if (shutdownStarted) throw new EditorDisposedError(); };
 	const beginDisposal = () => { shutdownStarted = true; batch?.cancel(); delegate.beginDisposal(); };
-	const actions = decorateActions(delegate, automation, freeze, nativePlugins, persistentDelivery, recovery, assertActive, batch);
+	const actions = decorateActions(delegate, automation, freeze, nativePlugins, persistentDelivery, recovery, assertActive, batch, managedProjects);
 	const descriptors = Object.getOwnPropertyDescriptors(delegate);
 	const { actions: actionsDescriptor, beginDisposal: beginDisposalDescriptor, dispose: disposeDescriptor } = descriptors;
 	if (!actionsDescriptor || !Object.hasOwn(actionsDescriptor, 'value')
@@ -214,6 +216,7 @@ function decorateActions(
 	recovery: ReturnType<typeof bindSoundscaperProjectRecovery>,
 	assertActive: () => void,
 	batch: ReturnType<typeof createDesktopMacroFileBatchBinding>,
+	managedProjects: boolean,
 ): SoundscaperAudioEditorController['actions'] {
 	const actionsValue = delegate.actions;
 	const actions = actionRecord(actionsValue, 'common editor actions');
@@ -247,6 +250,13 @@ function decorateActions(
 		openStoredProject(args[0], () => actionsValue.project.openById(...args), args[1]);
 	const openRecent = (projectId: string | null = null) =>
 		openStoredProject(projectId, () => actionsValue.project.openRecent(projectId));
+	const renameManagedProject = async (value: unknown) => {
+		assertActive();
+		if (typeof value === 'string' && !delegate.getSnapshot().readOnly) {
+			assertSoundscaperDesktopProjectTitleLength(value.trim());
+		}
+		return actionsValue.project.rename(value);
+	};
 	descriptors.project = replacementDescriptor(
 		descriptors.project,
 		Object.freeze({ ...lifecycleActions(actions.project, [
@@ -261,7 +271,8 @@ function decorateActions(
 				if (!discard && !active && !gestureActive) return;
 			}
 			automation.actions.resetProject();
-		}), openById, openRecent, recovery: guardProductActions(recovery, assertActive) }),
+		}), openById, openRecent, ...(managedProjects && { rename: renameManagedProject }),
+			recovery: guardProductActions(recovery, assertActive) }),
 		'project actions',
 	);
 	descriptors.edit = replacementDescriptor(

@@ -12,7 +12,9 @@ import {
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { createSoundscaperAudioEditorController } from '../src/soundscaper/editor-controller.ts';
 import { soundscaperProjectTitleWithSuffix, soundscaperRecoveryTitle } from '../src/soundscaper/editor-project-copy-title.ts';
+import { createSoundscaperEditorProjectEnvironment } from '../src/soundscaper/editor-project-environment.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -145,6 +147,32 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 				assert.deepEqual(await adapter.loadProject(original.id), original);
 			});
 		}
+
+		await context.test('desktop Rename Project rejects an unsaveable title before editing history', async () => {
+			const environment = await createSoundscaperEditorProjectEnvironment({ storeOptions: {
+				indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
+				storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) },
+			} });
+			try {
+				const controller = createSoundscaperAudioEditorController(environment);
+				try {
+					await controller.ready;
+					await controller.actions.project.create({ title: SHORT_TITLE });
+					const project = controller.project;
+					assert.ok(validateSoundscaperProject(project));
+					const history = controller.getSnapshot().history;
+					await assert.rejects(controller.actions.project.rename(`${LONG_TITLE}é`), /1,024 UTF-8 bytes/u);
+					assert.strictEqual(controller.project, project);
+					assert.deepEqual(controller.getSnapshot().history, history);
+					await controller.actions.project.rename(` ${LONG_TITLE} `);
+					await controller.actions.project.save();
+					const renamed = controller.project;
+					assert.ok(validateSoundscaperProject(renamed));
+					assert.equal(renamed.revision, project.revision + 1);
+					await assertPersistedTitle(renamed, LONG_TITLE);
+				} finally { await controller.dispose(); }
+			} finally { await environment.close(); }
+		});
 
 		async function assertPersistedTitle(project: SoundscaperProject, expected: string) {
 			assert.equal(project.title, expected);

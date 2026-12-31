@@ -3,6 +3,13 @@
 export const MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES = 1_024;
 const encoder = new TextEncoder();
 
+export function assertSoundscaperDesktopProjectTitleLength(title: string): void {
+	if (title.length > MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES || (title.length * 3 > MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES
+		&& encoder.encode(title).byteLength > MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES)) {
+		throw new RangeError('The desktop project name must fit within 1,024 UTF-8 bytes.');
+	}
+}
+
 /** Fit a generated title without splitting a Unicode code point or changing its suffix. */
 export function soundscaperProjectTitleWithSuffix(title: string, suffix: string) {
 	const prefixBudget = MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES - encoder.encode(suffix).byteLength;
