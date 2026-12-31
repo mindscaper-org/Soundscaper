@@ -59,7 +59,7 @@ for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route',
 	});
 }
 
-void test('Recover Copy shares one mixer rack index across damaged effect automation lanes', async context => {
+void test('Recover Copy reuses mixer rack lookup and effect inventories across damaged lanes', async context => {
 	const { store, original } = await fixture(context);
 	const extraSends = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0],
 		id: `unused-send-${index}`, name: `Send ${index}`, effects: [],
@@ -73,18 +73,28 @@ void test('Recover Copy shares one mixer rack index across damaged effect automa
 	}));
 	const project = createSoundscaperProject({ ...original, mixer: { ...original.mixer,
 		sends: [...original.mixer.sends, ...extraSends], cues: extraCues, edges: [...original.mixer.edges, ...assignments],
-	}, automationLanes: [original.automationLanes[0], ...['stems', 'verb'].map(id => ({
-		id: `${id}-threshold`, address: { kind: 'effect', strip: { kind: 'mixer-node', id },
-			effectId: `${id}-compressor`, parameterId: 'threshold' }, timebase: 'absolute-samples',
-		points: [{ id: `${id}-start`, position: 0, value: -18 }, { id: `${id}-end`, position: 4, value: -9 }],
+	}, automationLanes: [original.automationLanes[0], ...['stems', 'verb'].flatMap(id => [
+		{ parameterId: 'threshold', start: -18, end: -9 }, { parameterId: 'ratio', start: 2, end: 3 },
+	].map(({ parameterId, start, end }) => ({
+		id: `${id}-${parameterId}`, address: { kind: 'effect', strip: { kind: 'mixer-node', id },
+		effectId: `${id}-compressor`, parameterId }, timebase: 'absolute-samples',
+		points: [{ id: `${id}-${parameterId}-start`, position: 0, value: start },
+			{ id: `${id}-${parameterId}-end`, position: 4, value: end }],
 		segments: [{ kind: 'linear' }],
-	}))] });
+	})))] });
 	const damaged = { ...project, automationLanes: project.automationLanes.map((lane, index) =>
 		index === 0 ? lane : { ...lane, segments: [{ kind: 'damaged' }] }) };
 	store.memory.projects.set(project.id, damaged);
 	const originalIterator = Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)!;
 	const iterator = Array.prototype[Symbol.iterator];
 	let unrelatedRows = 0;
+	let descriptorInventories = 0;
+	const freeze = Object.freeze;
+	const observed = context.mock.method(Object, 'freeze', <Value>(value: Value) => {
+		if (value && typeof value === 'object' && 'descriptors' in value && 'revisionInputs' in value
+			&& new Error().stack?.includes('at recoveryParameterDescriptor')) descriptorInventories++;
+		return freeze(value);
+	});
 	Object.defineProperty(Array.prototype, Symbol.iterator, { ...originalIterator, value(this: readonly unknown[]) {
 		const last = this.at(-1);
 		if (last && typeof last === 'object' && 'id' in last && (last.id === 'unused-send-63' || last.id === 'unused-cue-63')
@@ -96,19 +106,23 @@ void test('Recover Copy shares one mixer rack index across damaged effect automa
 			const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 			assert.equal(inspection.candidates[0]?.status, 'repairable');
 			return await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
-		} finally { Object.defineProperty(Array.prototype, Symbol.iterator, originalIterator); }
+		} finally {
+			observed.mock.restore();
+			Object.defineProperty(Array.prototype, Symbol.iterator, originalIterator);
+		}
 	})();
 	assert.deepEqual(restored.project.automationLanes, project.automationLanes);
 	assert.deepEqual(restored.project.mixer, project.mixer);
 	assert.deepEqual(await store.loadProject(restored.project.id), restored.project);
 	assert.deepEqual(store.memory.projects.get(project.id), damaged);
 	assert.deepEqual(restored.changes.filter(change => change.path.startsWith('automationLanes')).map(change => change.path),
-		['automationLanes[1].segments[0]', 'automationLanes[2].segments[0]']);
+		[1, 2, 3, 4].map(index => `automationLanes[${index}].segments[0]`));
 	const restoredSource = restored.project.sources[0];
 	assert.ok(restoredSource?.kind === 'audio');
 	assert.deepEqual(await readCustodyPcm(store, restoredSource),
 		[Float32Array.of(0.25, 0.375, 0, 0), Float32Array.of(0.75, 0.5, 0, 0)]);
 	assert.equal(unrelatedRows, 256);
+	assert.equal(descriptorInventories, 4, 'each effect needs one inventory during inspection and one during recovery');
 });
 
 async function fixture(context: TestContext) {
