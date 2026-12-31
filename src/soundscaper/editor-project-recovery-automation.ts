@@ -6,11 +6,11 @@ import {
 	AUTOMATION_LANE_MAXIMUM_POINTS_V21,
 	normalizeAutomationLaneV21,
 } from '../common/editor/automation-lane-v21.ts';
-import { effectParameterInventory, stripParameterDescriptor, type ParameterDescriptor } from '../common/editor/effect-parameter-descriptors.ts';
+import { effectParameterInventory, stripParameterDescriptor } from '../common/editor/effect-parameter-descriptors.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { InterpolationShape } from '../common/editor/interpolation-curve.ts';
 import { mixerEndpointKeyV21, mixerNodeEffectsV21 } from '../common/editor/mixer-graph-v21.ts';
-import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../common/editor/parameter-address.ts';
+import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress, type ParameterDescriptor } from '../common/editor/parameter-address.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import type { SoundscaperProject } from './editor-project.ts';
 import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
