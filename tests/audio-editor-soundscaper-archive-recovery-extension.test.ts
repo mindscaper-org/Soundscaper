@@ -12,7 +12,13 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore } from '../src/soundscaper/editor-scape-native.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
-for (const [damage, live] of [['corrupt', false], ['corrupt', true], ['missing', false], ['missing', true]] as const) {
+const damageErrors = {
+	corrupt: /native-plugin-state\/.*failed SHA-256 verification/u,
+	missing: /missing native-plugin-state\//u,
+	'CRC-damaged': /Invalid CRC32/u,
+};
+
+for (const damage of ['corrupt', 'missing', 'CRC-damaged'] as const) for (const live of [false, true]) {
 	void test(`archive recovery checks a ${damage} plug-in body owned by the ${live ? 'live project' : 'discarded snapshot'}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -55,8 +61,7 @@ for (const [damage, live] of [['corrupt', false], ['corrupt', true], ['missing',
 		const archive = await damageArchive(exported.blob, unavailable.entry, pluginBody.entry, damage);
 		const imported = runtime.importScapeProject(archive, recipient, { recover: true });
 		if (live) {
-			await assert.rejects(imported, damage === 'missing'
-				? /missing native-plugin-state\//u : /native-plugin-state\/.*failed SHA-256 verification/u);
+			await assert.rejects(imported, damageErrors[damage]);
 			assert.deepEqual(await recipient.listProjects(), []);
 			return;
 		}
@@ -74,16 +79,26 @@ for (const [damage, live] of [['corrupt', false], ['corrupt', true], ['missing',
 	});
 }
 
-async function damageArchive(input: Blob, omit: string, plugin: string, damage: 'corrupt' | 'missing') {
+async function damageArchive(input: Blob, omit: string, plugin: string, damage: keyof typeof damageErrors) {
 	const reader = new ZipReader(new BlobReader(input));
 	const writer = new ZipWriter(new BlobWriter(), { level: 0 });
 	try {
+		let pluginOffset: number | undefined;
 		for (const entry of await reader.getEntries()) {
 			if (entry.directory || entry.filename === omit || damage === 'missing' && entry.filename === plugin) continue;
 			const body = await entry.getData(new Uint8ArrayWriter());
-			if (entry.filename === plugin) body[0] = 4;
-			await writer.add(entry.filename, new Uint8ArrayReader(body));
+			if (entry.filename === plugin && damage === 'corrupt') body[0] = 4;
+			const written = await writer.add(entry.filename, new Uint8ArrayReader(body));
+			if (entry.filename === plugin) pluginOffset = written.offset;
 		}
-		return await writer.close();
+		const archive = await writer.close();
+		if (damage !== 'CRC-damaged') return archive;
+		assert.ok(pluginOffset !== undefined);
+		const bytes = new Uint8Array(await archive.arrayBuffer());
+		const local = new DataView(bytes.buffer, pluginOffset);
+		assert.equal(local.getUint32(0, true), 0x0403_4b50);
+		const payloadStart = pluginOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+		bytes[payloadStart] ^= 1;
+		return new Blob([bytes]);
 	} finally { await reader.close(); }
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { ERR_INVALID_CRC32 } from '@zip.js/zip.js';
 import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createDigest, digestBytes, hex } from '../common/media/bytes.ts';
 import { awaitScapeOperation, awaitScapeReadOperation, throwIfScapeAborted } from '../common/scape/abort.ts';
@@ -59,7 +60,7 @@ type SourceFieldRepair = Readonly<{
 	reason: string;
 }>;
 type SourceRepair = Readonly<{ source: Readonly<Record<string, unknown>>; changes: readonly SourceFieldRepair[] }>;
-type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor } & ({ missing: true } | { digest: string; size: number })>;
+type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor } & ({ error: Error } | { digest: string; size: number })>;
 interface RecoveredArchiveOptions {
 	readonly archiveReaderFactory: ScapeArchiveReaderFactory;
 	readonly archiveByteSourceReaderFactory: ScapeArchiveByteSourceReaderFactory;
@@ -114,7 +115,7 @@ export async function recoverSoundscaperScape<Result>(
 			if (nativeBodyId && nativeBody) nativeBodies.set(nativeBodyId, nativeBody);
 			if (nativeBody && !physicalEntryNames.has(asset.entry)) {
 				// A discarded snapshot can be the sole owner of an absent plug-in body.
-				invalidExtensionBodies.push({ asset, missing: true });
+				invalidExtensionBodies.push({ asset, error: new Error(`The Scape archive is missing ${asset.entry}.`) });
 				continue;
 			}
 			const entry = envelope.entryByName.get(asset.entry);
@@ -205,7 +206,9 @@ export async function recoverSoundscaperScape<Result>(
 				if (nativeBody) nativeBody.verified = true;
 			} catch (error) {
 				signal?.throwIfAborted();
-				if (budgetFailure || isProjectOpenRecoveryBlocked(error) || !mediaKinds.has(asset.kind)) throw error;
+				if (budgetFailure || isProjectOpenRecoveryBlocked(error)) throw error;
+				if (nativeBody && error instanceof Error && error.message === ERR_INVALID_CRC32) invalidExtensionBodies.push({ asset, error });
+				else if (!mediaKinds.has(asset.kind)) throw error;
 			}
 		}
 		assertCurrent();
@@ -341,7 +344,7 @@ function authoredFallbackSourceIds(project: Readonly<Record<string, unknown>>): 
 
 function verifyExtensionBody(body: InvalidExtensionBody | undefined) {
 	if (!body) return;
-	if ('missing' in body) throw new Error(`The Scape archive is missing ${body.asset.entry}.`);
+	if ('error' in body) throw body.error;
 	verifyScapeExtractedAsset(body.asset, body.digest, body.size, body.asset.entry);
 }
 
