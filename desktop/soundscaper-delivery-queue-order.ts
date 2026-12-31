@@ -50,8 +50,9 @@ function reindexDeliveryQueue(database: DatabaseSync, jobId: string, position: n
 	const ordered = database.prepare('SELECT job_id, position FROM delivery_queue ORDER BY position')
 		.all() as Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'position'>[];
 	const from = ordered.findIndex(row => row.job_id === jobId);
-	if (from < 0) throw new Error('The Soundscaper delivery job does not exist.');
-	const [target] = ordered.splice(from, 1);
+	const target = ordered[from];
+	if (!target) throw new Error('The Soundscaper delivery job does not exist.');
+	ordered.splice(from, 1);
 	ordered.splice(position, 0, target);
 	const moves = ordered.flatMap((row, index) => row.position === index ? [] : [[row.job_id, index]]);
 	if (moves.length === 0) return;
