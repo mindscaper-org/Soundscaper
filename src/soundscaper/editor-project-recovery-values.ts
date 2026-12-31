@@ -1,16 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { arrayOrEmpty } from '../common/foundation/array-admission.ts';
-import { isNonArrayObject } from '../common/foundation/non-array-object.ts';
-
+/** Framescaper and Lightscaper use this dependency-free reader through their renderer allowlists. */
 export function recoveryRecord(value: unknown) {
-	return isNonArrayObject(value)
+	return value !== null && typeof value === 'object' && !Array.isArray(value)
 		? value as Record<string, unknown>
 		: null;
 }
 
 export function recoveryArray(value: unknown) {
-	return arrayOrEmpty(value);
+	return Array.isArray(value) ? value : [];
 }
 
 export function recoveryRecords(value: unknown) {
