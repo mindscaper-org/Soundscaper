@@ -12,8 +12,8 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore } from '../src/soundscaper/editor-scape-native.ts';
 import { isObjectValue } from '../src/common/foundation/object-value.ts';
 
-for (const state of ['discarded snapshot only', 'live project'] as const) {
-	void test(`archive recovery verifies a corrupt plug-in body owned by the ${state} at the repair boundary`, async context => {
+for (const [damage, live] of [['corrupt', false], ['corrupt', true], ['missing', false], ['missing', true]] as const) {
+	void test(`archive recovery checks a ${damage} plug-in body owned by the ${live ? 'live project' : 'discarded snapshot'}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
@@ -44,7 +44,7 @@ for (const state of ['discarded snapshot only', 'live project'] as const) {
 				enabled: true, bypassed: false, continuity: 'live', latencySamples: 0 }],
 		});
 		project = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'snapshot', name: 'Original mix', createdAt: '2026-11-17T10:00:00Z' });
-		if (state === 'discarded snapshot only') project = applySoundscaperProjectCommand(project, { type: 'native-plugin-state/remove', instanceId: 'plugin' });
+		if (!live) project = applySoundscaperProjectCommand(project, { type: 'native-plugin-state/remove', instanceId: 'plugin' });
 		project = applySoundscaperProjectCommand(project, { type: 'clip/remove', clipId: 'missing-clip' });
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const exported = await runtime.exportScapeProject(project, archiveSender);
@@ -52,10 +52,11 @@ for (const state of ['discarded snapshot only', 'live project'] as const) {
 		const unavailable = exported.manifest.assets.find(asset => asset.sourceId === 'unavailable');
 		const pluginBody = exported.manifest.assets.find(asset => asset.sourceId === bodyId);
 		assert.ok(unavailable && pluginBody);
-		const archive = await damageArchive(exported.blob, unavailable.entry, pluginBody.entry);
+		const archive = await damageArchive(exported.blob, unavailable.entry, pluginBody.entry, damage);
 		const imported = runtime.importScapeProject(archive, recipient, { recover: true });
-		if (state === 'live project') {
-			await assert.rejects(imported, /native-plugin-state\/.*failed SHA-256 verification/u);
+		if (live) {
+			await assert.rejects(imported, damage === 'missing'
+				? /missing native-plugin-state\//u : /native-plugin-state\/.*failed SHA-256 verification/u);
 			assert.deepEqual(await recipient.listProjects(), []);
 			return;
 		}
@@ -73,14 +74,14 @@ for (const state of ['discarded snapshot only', 'live project'] as const) {
 	});
 }
 
-async function damageArchive(input: Blob, omit: string, corrupt: string) {
+async function damageArchive(input: Blob, omit: string, plugin: string, damage: 'corrupt' | 'missing') {
 	const reader = new ZipReader(new BlobReader(input));
 	const writer = new ZipWriter(new BlobWriter(), { level: 0 });
 	try {
 		for (const entry of await reader.getEntries()) {
-			if (entry.directory || entry.filename === omit) continue;
+			if (entry.directory || entry.filename === omit || damage === 'missing' && entry.filename === plugin) continue;
 			const body = await entry.getData(new Uint8ArrayWriter());
-			if (entry.filename === corrupt) body[0] = 4;
+			if (entry.filename === plugin) body[0] = 4;
 			await writer.add(entry.filename, new Uint8ArrayReader(body));
 		}
 		return await writer.close();

@@ -59,7 +59,7 @@ type SourceFieldRepair = Readonly<{
 	reason: string;
 }>;
 type SourceRepair = Readonly<{ source: Readonly<Record<string, unknown>>; changes: readonly SourceFieldRepair[] }>;
-type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
+type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor } & ({ missing: true } | { digest: string; size: number })>;
 interface RecoveredArchiveOptions {
 	readonly archiveReaderFactory: ScapeArchiveReaderFactory;
 	readonly archiveByteSourceReaderFactory: ScapeArchiveByteSourceReaderFactory;
@@ -80,7 +80,8 @@ export async function recoverSoundscaperScape<Result>(
 	assertCurrent();
 	return withScapeProjectInput(input, signal, async (entries) => {
 		const envelope = await readScapeArchiveEnvelope(entries, options.archiveLimits, signal,
-			options.projectAssetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), options, undefined, { missingAssetKinds: [...mediaKinds] });
+			options.projectAssetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), options, undefined,
+			{ missingAssetKinds: [...mediaKinds, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND] });
 		assertCurrent();
 		verifyScapeAssetBytes(encoder.encode(envelope.projectText), envelope.manifest.project, 'project document');
 		const original = record(decodeParsedScapeProjectDocument(envelope.projectDocument, 'soundscaper'));
@@ -111,6 +112,11 @@ export async function recoverSoundscaperScape<Result>(
 				? (nativeBodyIdFor ??= soundscaperScapeNativeBodyIds(original))(asset) : null;
 			const nativeBody = nativeBodyId ? { asset, verified: false } : null;
 			if (nativeBodyId && nativeBody) nativeBodies.set(nativeBodyId, nativeBody);
+			if (nativeBody && !physicalEntryNames.has(asset.entry)) {
+				// A discarded snapshot can be the sole owner of an absent plug-in body.
+				invalidExtensionBodies.push({ asset, missing: true });
+				continue;
+			}
 			const entry = envelope.entryByName.get(asset.entry);
 			if (!entry?.getData) throw new Error('The recovery archive contains an unreadable entry.');
 			const digest = createDigest();
@@ -334,7 +340,9 @@ function authoredFallbackSourceIds(project: Readonly<Record<string, unknown>>): 
 }
 
 function verifyExtensionBody(body: InvalidExtensionBody | undefined) {
-	if (body) verifyScapeExtractedAsset(body.asset, body.digest, body.size, body.asset.entry);
+	if (!body) return;
+	if ('missing' in body) throw new Error(`The Scape archive is missing ${body.asset.entry}.`);
+	verifyScapeExtractedAsset(body.asset, body.digest, body.size, body.asset.entry);
 }
 
 function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>> | undefined, body: Uint8Array | null) {
