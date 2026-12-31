@@ -23,10 +23,11 @@ export class SoundscaperDeliveryDatabaseError extends Error {
 export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync) {
 	const identity = readDeliveryDatabaseIdentity(database);
 	configureDesktopDatabaseJournal(database);
-	// The page index was introduced after version four was already in use.
+	// These indexes can be added in place to existing version-four databases.
 	if (identity.applicationId === SOUNDSCAPER_DELIVERY_APPLICATION_ID && identity.version === SOUNDSCAPER_DELIVERY_DATABASE_VERSION
-		&& database.prepare(`SELECT 1 FROM sqlite_schema
-			WHERE type = 'index' AND name = 'delivery_queue_page' AND tbl_name = 'delivery_queue'`).get()) return identity.version;
+		&& database.prepare(`SELECT COUNT(*) AS installed FROM sqlite_schema
+			WHERE type = 'index' AND tbl_name = 'delivery_queue'
+			AND name IN ('delivery_queue_page', 'delivery_queue_project_dispatch')`).get()?.installed === 2) return identity.version;
 	database.exec('BEGIN IMMEDIATE');
 	try {
 		// Another connection can finish migration before this writer acquires the lock.
@@ -35,7 +36,11 @@ export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync) {
 		if (version < 2) applyVersionTwo(database);
 		if (version < 3) applyVersionThree(database);
 		if (version < 4) applyVersionFour(database);
-		database.exec('CREATE INDEX IF NOT EXISTS delivery_queue_page ON delivery_queue (position, created_at_ms)');
+		database.exec(`
+			CREATE INDEX IF NOT EXISTS delivery_queue_page ON delivery_queue (position, created_at_ms);
+			CREATE INDEX IF NOT EXISTS delivery_queue_project_dispatch
+				ON delivery_queue (project_id, position, created_at_ms) WHERE state = 'queued';
+		`);
 		database.exec(`PRAGMA application_id = ${SOUNDSCAPER_DELIVERY_APPLICATION_ID}`);
 		database.exec(`PRAGMA user_version = ${SOUNDSCAPER_DELIVERY_DATABASE_VERSION}`);
 		database.exec('COMMIT');

@@ -199,7 +199,7 @@ export class SoundscaperDeliveryQueueRepository {
 
 	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<DeliveryClaimCandidate> {
 		const candidates = expectedJobId === undefined
-			? (this.#claimReads.order ??= this.#database.prepare("SELECT job_id FROM delivery_queue WHERE state = 'queued' AND project_id = ? ORDER BY position"))
+			? (this.#claimReads.order ??= this.#database.prepare("SELECT job_id FROM delivery_queue WHERE state = 'queued' AND project_id = ? ORDER BY position, created_at_ms"))
 				.all(projectId) as { job_id: string }[]
 			: [{ job_id: expectedJobId }];
 		const select = this.#claimReads.candidate ??= this.#database.prepare(`

@@ -349,10 +349,11 @@ test('numbered migrations add recovery, current reports, and append-only attempt
 	database.close();
 });
 
-test('a populated delivery database pages directly from its saved ordering', context => {
+test('a populated delivery database indexes saved queue pages and active-project claims', context => {
 	const database = open();
 	context.after(() => database.close());
 	database.exec('DROP INDEX IF EXISTS delivery_queue_page');
+	database.exec('DROP INDEX IF EXISTS delivery_queue_project_dispatch');
 	const grantId = 'a'.repeat(48);
 	database.prepare(`INSERT INTO delivery_roots
 		(grant_id, root_path, volume_identity, directory_identity, authorized_at_ms)
@@ -362,7 +363,9 @@ test('a populated delivery database pages directly from its saved ordering', con
 		)
 		INSERT INTO delivery_queue (job_id, description_json, label, project_id, project_revision,
 			project_sha256, destination_grant_id, state, position, attempt, created_at_ms, updated_at_ms)
-		SELECT printf('%048d', position), '{}', 'Export', 'project', 1, ?, ?, 'queued', position, 0, 0, 0
+		SELECT printf('%048d', position), '{}', 'Export',
+			CASE WHEN position IN (1020, 1022, 1023) THEN 'active-project' ELSE 'other-project' END, 1, ?, ?,
+			CASE WHEN position = 1023 THEN 'cancelled' ELSE 'queued' END, position, 0, 0, 0
 		FROM positions`).run('b'.repeat(64), grantId);
 	assert.equal(initializeSoundscaperDeliveryDatabase(database), SOUNDSCAPER_DELIVERY_DATABASE_VERSION);
 	const lease = acquireSoundscaperDeliveryWriterLease(database, {
@@ -370,8 +373,10 @@ test('a populated delivery database pages directly from its saved ordering', con
 	});
 	const prepare = database.prepare.bind(database);
 	let pageSql = '';
+	let claimSql = '';
 	context.mock.method(database, 'prepare', (sql: string) => {
-		if (sql.includes('ORDER BY position')) pageSql = sql;
+		if (sql.startsWith('SELECT job_id FROM delivery_queue')) claimSql = sql;
+		else if (sql.includes('ORDER BY position')) pageSql = sql;
 		return prepare(sql);
 	});
 	const repository = new SoundscaperDeliveryQueueRepository(database, () => lease, () => 1);
@@ -386,6 +391,12 @@ test('a populated delivery database pages directly from its saved ordering', con
 	assert.match(plan, /SEARCH delivery_queue USING INDEX delivery_queue_page/u);
 	assert.match(plan, /SEARCH delivery_queue USING COVERING INDEX delivery_queue_page/u);
 	assert.doesNotMatch(plan, /TEMP B-TREE/u);
+	const candidates = [...repository.claimCandidates('active-project')];
+	assert.deepEqual(candidates.map(({ job_id }) => Number(job_id)), [1020, 1022]);
+	assert.ok(claimSql);
+	const claimPlan = prepare(`EXPLAIN QUERY PLAN ${claimSql}`).all('active-project').map(row => row.detail).join('\n');
+	assert.match(claimPlan, /SEARCH delivery_queue USING INDEX delivery_queue_project_dispatch \(project_id=\?\)/u);
+	assert.doesNotMatch(claimPlan, /TEMP B-TREE/u);
 });
 
 function open() {
