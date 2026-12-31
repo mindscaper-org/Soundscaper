@@ -158,8 +158,11 @@ function applyCommandTree(
 		}>);
 		if (mixer === project.mixer) return project;
 		const draft: Record<string, unknown> = { ...project, mixer };
-		const lanes = command.type === 'mixer/bus-remove'
-			? retireMixerBusAutomation(project.automationLanes, project.mixer, command.busId) : project.automationLanes;
+		let lanes = project.automationLanes;
+		if (command.type === 'mixer/bus-remove') {
+			retireDisconnectedAutoDuckControls(project.mixer, draft);
+			lanes = retireMixerBusAutomation(lanes, project.mixer, command.busId);
+		}
 		draft.automationLanes = reconcileLanesAfterInheritedCommand(lanes, draft);
 		return finalizeIntermediate(draft, validateResult);
 	}

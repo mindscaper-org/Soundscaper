@@ -137,6 +137,17 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	await controller.actions.edit.redo();
 	assert.deepEqual(clipboardProject(controller.project).mixer, edited.mixer);
 
+	controller.actions.mixer.removeBus('group', bus.id);
+	const withoutBus = clipboardProject(controller.project);
+	assert.ok(!withoutBus.mixer.edges.some(edge => edge.id === busDetector.id));
+	assert.deepEqual(withoutBus.automationLanes, []);
+	const dryBusRender = await fixture.render(FRAMES * 2);
+	assert.ok(Math.abs(dryBusRender[0][FRAMES / 2]) > 3 * attenuated);
+	assertPcmChannelsEqual(dryBusRender.map(channel => channel.subarray(FRAMES)),
+		beforeRender.map(channel => channel.subarray(FRAMES)), 'guide after bus removal');
+	await controller.actions.edit.undo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, edited.mixer);
+
 	await controller.actions.effects.update('track', voice.id, duck.id, { context: { controlTrackId: actualKey.id } });
 	const rebound = clipboardProject(controller.project);
 	assert.deepEqual(rebound.mixer.edges.find(edge => edge.id === busDetector.id), { ...busDetector, source: { kind: 'track', id: actualKey.id } });
