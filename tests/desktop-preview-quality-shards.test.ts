@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
+import { readCommonWorkflow } from './helpers/workflow-jobs.js';
+
 interface Step {
 	name?: string;
 	run?: string;
@@ -43,10 +45,16 @@ function job(workflow: Workflow, id: string): Job {
 
 test('nightly static shards run independently with verified dependencies and the existing time bound', async () => {
 	const workflow = await readWorkflow();
+	const commonWorkflow = load(await readCommonWorkflow('desktop-preview.yml'));
+	const commonLintTimeout = job(commonWorkflow, 'lint')['timeout-minutes'];
+	assert.ok(commonLintTimeout && commonLintTimeout <= 45, 'shared desktop lint must retain its 45-minute ceiling');
 	for (const id of STATIC_JOBS) {
 		const shard = job(workflow, id);
 		assert.equal(shard.needs, undefined, `${id} must start independently`);
-		assert.ok(shard['timeout-minutes'] && shard['timeout-minutes'] <= 45);
+		const timeout = shard['timeout-minutes'];
+		// Soundscaper's release workflow matches the 60-minute Quality lint job.
+		const maximumMinutes = id === 'lint' ? 60 : 45;
+		assert.ok(timeout && timeout <= maximumMinutes, `${id} must finish within ${maximumMinutes} minutes`);
 		assert.equal(shard.steps?.filter(step => step.uses === './.github/actions/verified-node-dependencies').length, 1);
 		assert.ok(shard.steps?.some(step => step.with?.['node-version-file'] === '.nvmrc'));
 		assert.ok(shard.steps?.some(step => step.run === 'npm install --global npm@12.0.1'));
