@@ -15,7 +15,7 @@ import type { SoundscaperDesktopLibraryProject } from '../desktop/soundscaper-pr
 import { createFixtureArray } from './helpers/generated-fixture-arrays.ts';
 import { allocateTestTempDirectory } from './helpers/test-temp-directory.ts';
 
-test('native List counts bounded UTF-8 project text without allocating bytes for ordinary fields', async context => {
+test('native List checks UTF-8 catalog limits without allocating encoded copies', async context => {
 	const appDataPath = await allocateTestTempDirectory('soundscaper-catalog-text-');
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	try {
@@ -26,20 +26,22 @@ test('native List counts bounded UTF-8 project text without allocating bytes for
 		try {
 			using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 			const update = database.prepare('UPDATE library_metadata SET revision = 1, json = ?, digest = ? WHERE singleton = 1');
-			const writeCatalog = (projects: readonly SoundscaperDesktopLibraryProject[], digest?: string) => {
-				const json = JSON.stringify({ schemaVersion: 1, revision: 1, projects, media: [] });
-				update.run(json, digest ?? fixtureSha256(json));
-			};
+			const catalogJson = (projects: readonly SoundscaperDesktopLibraryProject[]) => JSON.stringify({ schemaVersion: 1, revision: 1, projects, media: [] });
+			const writeJson = (json: string, digest = fixtureSha256(json)) => update.run(json, digest);
+			const writeCatalog = (projects: readonly SoundscaperDesktopLibraryProject[], digest?: string) => writeJson(catalogJson(projects), digest);
 			const session = main.openSession(handshake);
 			const projects = createFixtureArray(4_096, (index) => catalogProject(index));
-			writeCatalog(projects);
+			const catalog = catalogJson(projects);
+			writeJson(catalog);
 			const fields = new Set(projects.flatMap(({ projectId, name }) => [projectId, name]));
 			const original = TextEncoder.prototype.encode;
 			let encodedFields = 0;
+			let encodedCatalogs = 0;
 			const observed = context.mock.method(TextEncoder.prototype, 'encode', function (
 				this: TextEncoder, ...args: Parameters<typeof original>
 			) {
 				if (args[0] !== undefined && fields.has(args[0])) encodedFields++;
+				if (args[0] === catalog) encodedCatalogs++;
 				return original.call(this, ...args);
 			});
 			const list = await session.listProjects().finally(() => observed.mock.restore());
@@ -47,6 +49,15 @@ test('native List counts bounded UTF-8 project text without allocating bytes for
 			assert.deepEqual(list.projects.map(({ id, title }) => [id, title]),
 				[...projects].reverse().map(({ projectId, name }) => [projectId, name]));
 			assert.equal(encodedFields, 0, 'a cold List can prove ordinary text lengths without materializing UTF-8');
+			assert.equal(encodedCatalogs, 0, 'a cold List can prove catalog length without encoding the full catalog');
+
+			const catalogByteLimit = 4 * 1024 * 1024;
+			const maximum = catalog.padEnd(catalog.length + catalogByteLimit - Buffer.byteLength(catalog, 'utf8'));
+			assert.equal(Buffer.byteLength(maximum, 'utf8'), catalogByteLimit);
+			writeJson(maximum);
+			assert.deepEqual(await session.listProjects(), list);
+			writeJson(`${maximum} `);
+			await assert.rejects(session.listProjects(), /metadata exceeds its byte limit/u);
 
 			for (const [projectId, name] of [
 				[`${'音'.repeat(1_365)}i`, `${'界'.repeat(341)}t`],
