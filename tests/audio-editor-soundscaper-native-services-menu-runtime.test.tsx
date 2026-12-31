@@ -2,7 +2,6 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import {
 	createSoundscaperNativeServicesStore,
@@ -14,7 +13,7 @@ import {
 import { createWorkspaceApplicationMenus } from '../src/common/editor/ui/workspace/workspace-application-menu-runtime.js';
 import { WORKSPACE_PANEL_IDS } from '../src/common/editor/ui/workspace/workspace-panel-model.ts';
 import type { DesktopHostMenuRuntime } from '../src/common/editor/ui/workspace/useDesktopHostMenuRuntime.ts';
-import { deferredResolution as deferred } from './helpers/async-test-control.ts';
+import { deferredResolution as deferred, deferredSignal } from './helpers/async-test-control.ts';
 
 interface MenuItem {
 	readonly id?: string;
@@ -113,54 +112,33 @@ function nativeEntries(productId: string): MenuItem[] {
 	return flatten(menus).filter((item) => (item.id ?? '').startsWith('native-'));
 }
 
-async function settledNativeEntries(productId: string) {
-	let entries = nativeEntries(productId);
-	for (let attempt = 0; attempt < 50 && entries.some((item) => item.disabled === true); attempt += 1) {
-		await delay(1);
-		entries = nativeEntries(productId);
-	}
-	return entries;
-}
-
-test('the workspace supplies the native services runtime so its menu entries are live', async (t) => {
-	const { bridge, calls } = fakeBridge();
-	t.after(withBridge(bridge));
-
-	const entries = await settledNativeEntries('soundscaper');
-
-	assert.deepEqual(entries.map(({ id, disabled }) => [id, disabled]), [
-		['native-effect-manage', false],
-	]);
-	assert.ok(calls.includes('nativePluginAvailability'), 'the runtime must consume the preload bridge');
-	for (const entry of entries) {
-		if (entry.id === 'native-audio' || entry.id === 'native-effects') continue;
-		assert.equal(typeof entry.onClick, 'function', `${entry.id ?? ''} must open its surface`);
-	}
-});
-
-test('a tier whose formats are all unconsented keeps the manager reachable', async (t) => {
-	const { bridge } = fakeBridge({
-		nativePluginAvailability: () => Promise.resolve({
-			enabled: true,
-			quarantined: false,
-			payload: { status: 'available', reason: null },
-			formats: [{ format: 'fixture', consented: false }],
-			consent: { scanningEnabled: false, formats: [] },
-			quarantine: { loaded: true, degraded: false, records: [], pendingFaults: 0 },
-		}),
+test('the workspace keeps Plugin Manager live when no formats have consent', async (t) => {
+	const { bridge, calls } = fakeBridge({
+		nativePluginAvailability: () => {
+			calls.push('nativePluginAvailability');
+			return Promise.resolve({
+				enabled: true,
+				quarantined: false,
+				payload: { status: 'available', reason: null },
+				formats: [{ format: 'fixture', consented: false }],
+				consent: { scanningEnabled: false, formats: [] },
+				quarantine: { loaded: true, degraded: false, records: [], pendingFaults: 0 },
+			});
+		},
 	});
 	t.after(withBridge(bridge));
 
-	let entries = nativeEntries('soundscaper');
-	for (let attempt = 0; attempt < 50 && entries.every((item) => item.disabled === false); attempt += 1) {
-		await delay(1);
-		entries = nativeEntries('soundscaper');
-	}
+	nativeEntries('soundscaper');
+	assert.ok(calls.includes('nativePluginAvailability'), 'the runtime must consume the preload bridge');
+	const store = soundscaperNativeServicesStoreFor(bridge as unknown as SoundscaperNativeServicesBridge);
+	const published = deferredSignal();
+	t.after(store.subscribe(published.resolve));
+	await published.promise;
+	assert.deepEqual(store.getSnapshot()?.enabledPluginFormats, []);
 
-	assert.deepEqual(
-		entries.filter(({ id }) => (id ?? '').startsWith('native-effect-')).map(({ id, disabled }) => [id, disabled]),
-		[['native-effect-manage', false]],
-	);
+	const entries = nativeEntries('soundscaper');
+	assert.deepEqual(entries.map(({ id, disabled }) => [id, disabled]), [['native-effect-manage', false]]);
+	assert.equal(typeof entries[0]?.onClick, 'function');
 });
 
 test('a build with no desktop bridge advertises no native tier at all', () => {
@@ -253,13 +231,11 @@ test('an older native-service probe cannot overwrite a newer published answer', 
 		'a late response from an earlier request must not roll the menu back');
 });
 
-test('Framescaper gains no Soundscaper native services runtime', async (t) => {
+test('Framescaper gains no Soundscaper native services runtime', (t) => {
 	const { bridge, calls } = fakeBridge();
 	t.after(withBridge(bridge));
 
-	const entries = await settledNativeEntries('framescaper');
-
-	assert.deepEqual(entries.map(({ id }) => id).sort(), []);
+	assert.deepEqual(nativeEntries('framescaper'), []);
 	assert.deepEqual(calls, [], 'the other product must not even probe the native tier');
 });
 

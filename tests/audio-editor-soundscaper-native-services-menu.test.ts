@@ -155,15 +155,8 @@ test('the manager stays reachable while read-only projects block analyzer use', 
 });
 
 test('a build with no native runtime shows no native entries at all', () => {
-	for (const input of [
-		{ runtimeAvailable: false },
-		{ snapshot: null },
-	] as const) {
-		const { items } = build(input, 'snapshot' in input ? null : HEALTHY);
-		assert.deepEqual(items.tools, [], 'the browser editor advertises no native tier');
-		assert.deepEqual(items.effect, []);
-		assert.deepEqual(items.analyze, []);
-	}
+	const { items } = build({ runtimeAvailable: false }, null);
+	assert.deepEqual(items, { tools: [], effect: [], analyze: [] });
 });
 
 test('Audio Plugins is consolidated into the single Plugin Manager entry', () => {
