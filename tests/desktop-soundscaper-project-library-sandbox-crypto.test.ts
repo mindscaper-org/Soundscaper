@@ -28,7 +28,8 @@ test('native Open hashes the persisted large document without copying it in the 
 		try { await main.close(); }
 		finally { await rm(appDataPath, { recursive: true, force: true }); }
 	});
-	const project = createSoundscaperProject({ id: 'large-preload-open', title: 'The exact mix',
+	const title = `${'界'.repeat(340)}🎛`;
+	const project = createSoundscaperProject({ id: 'large-preload-open', title,
 		metadata: { comments: 'αβγδ'.repeat(262_144) } });
 	const publicationId = 'c'.repeat(48);
 	const session = main.openSession(handshake);
@@ -57,6 +58,8 @@ test('native Open hashes the persisted large document without copying it in the 
 			return changedReply ? { ...saved, document: saved.document.replace('αβγδ', 'αβγγ') } : reply;
 		});
 		await bridge.connect();
+		const catalog = await bridge.listProjects();
+		assert.equal(catalog.projects[0]?.title, title);
 		let snapshotBytes = 0;
 		let joinedBytes = 0;
 		const slice = ArrayBuffer.prototype.slice;
@@ -109,7 +112,8 @@ async function openSandboxBridge(invoke: (channel: string, value?: unknown) => P
 	const source = bundle.outputFiles?.[0]?.text;
 	assert.ok(source);
 	const exposed = new Map<string, unknown>();
-	const preload = new Script(`(function(require) { ${source}\n})`).runInThisContext() as (load: (module: string) => unknown) => void;
+	// Give the generated preload only the Electron import and no Node Buffer global.
+	const preload = new Script(`(function(require, Buffer) { ${source}\n})`).runInThisContext() as (load: (module: string) => unknown) => void;
 	preload((module) => {
 		assert.equal(module, 'electron');
 		return { contextBridge: { exposeInMainWorld: (name: string, value: unknown) => { exposed.set(name, value); } }, ipcRenderer: { invoke } };

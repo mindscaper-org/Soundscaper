@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { Buffer } from 'node:buffer';
 import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_FAMILY,
 	SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_VERSION,
@@ -115,7 +114,7 @@ export function validateSoundscaperDesktopLibraryMetadata(
 		projects,
 		media,
 	});
-	if (Buffer.byteLength(JSON.stringify(metadata), 'utf8') > MAXIMUM_METADATA_BYTES) {
+	if (utf8ByteLength(JSON.stringify(metadata)) > MAXIMUM_METADATA_BYTES) {
 		throw new RangeError('Soundscaper desktop baseline metadata exceeds its byte limit');
 	}
 	projectIndexes.set(metadata, byProjectId);
@@ -126,7 +125,7 @@ export function validateSoundscaperDesktopLibraryMetadata(
 export function parseSoundscaperDesktopLibraryMetadataJson(
 	value: unknown,
 ): Readonly<SoundscaperDesktopLibraryMetadata> {
-	if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAXIMUM_METADATA_BYTES) {
+	if (typeof value !== 'string' || utf8ByteLength(value) > MAXIMUM_METADATA_BYTES) {
 		throw new RangeError('Persisted Soundscaper desktop baseline metadata exceeds its byte limit');
 	}
 	let parsed: unknown;
@@ -248,10 +247,15 @@ function opaqueId(value: unknown, name: string) {
 function boundedText(value: unknown, name: string, maximumBytes: number): string {
 	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including replacement characters.
 	if (!isNonEmptyString(value) || value.length > maximumBytes || !value.trim()
-		|| (value.length * 3 > maximumBytes && Buffer.byteLength(value, 'utf8') > maximumBytes)) {
+		|| (value.length * 3 > maximumBytes && utf8ByteLength(value) > maximumBytes)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} is invalid`);
 	}
 	return value;
+}
+
+/** Use the native byte count when available and support Electron's sandboxed preload. */
+function utf8ByteLength(value: string) {
+	return typeof Buffer === 'undefined' ? new TextEncoder().encode(value).byteLength : Buffer.byteLength(value, 'utf8');
 }
 
 function digest(value: unknown, name: string) {
