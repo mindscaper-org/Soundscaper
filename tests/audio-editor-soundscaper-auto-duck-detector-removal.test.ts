@@ -16,7 +16,7 @@ import { createFixtureArray, createFixtureSamples } from './helpers/generated-fi
 const RATE = 48_000;
 const FRAMES = 8_192;
 
-void test('deleting the last Auto Duck connection keeps it disconnected through a clip rename', async context => {
+void test('deleting an Auto Duck connection or detector folder keeps the project playable', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller } = fixture;
 	const programme = createAudioSource({ id: 'programme', frameCount: FRAMES, channelCount: 1 });
@@ -25,8 +25,9 @@ void test('deleting the last Auto Duck connection keeps it disconnected through 
 	const keyClip = createAudioClip({ id: 'key-clip', sourceId: key.id, durationFrames: FRAMES });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id], effectsActive: true });
 	const detector = createAudioTrack({ id: 'key', clipIds: [keyClip.id], mute: true });
+	const guideTrack = createAudioTrack({ id: 'guide' });
 	const project = createSoundscaperProject({ id: 'removed-routing-detector', sources: [programme, key],
-		tracks: [voice, detector], clips: [voiceClip, keyClip] });
+		tracks: [voice, detector, guideTrack], clips: [voiceClip, keyClip] });
 	await fixture.open(project, new Map([[programme.id, [new Float32Array(FRAMES).fill(0.125)]],
 		[key.id, [new Float32Array(FRAMES).fill(0.5)]]]));
 	const effect = createEffect('audacity-auto-duck', { id: 'auto-duck', context: { controlTrackId: detector.id },
@@ -48,6 +49,21 @@ void test('deleting the last Auto Duck connection keeps it disconnected through 
 	await controller.actions.edit.undo();
 	await controller.actions.edit.undo();
 	assert.deepEqual(clipboardProject(controller.project).mixer, before.mixer);
+
+	const folderId = controller.actions.trackFolders.wrapSelection([detector.id, guideTrack.id], 'Detector folder');
+	assert.ok(folderId);
+	const { mixer: folderMixer } = clipboardProject(controller.project);
+	const folderSource = { kind: 'mixer-node', id: folderId } as const;
+	const edges = folderMixer.edges.map(edge => edge.id === connection.id ? { ...edge, source: folderSource } : edge);
+	controller.actions.edit.commit({ type: 'mixer-graph/set', expected: { ...folderMixer }, mixer: { ...folderMixer, edges } });
+	await controller.actions.track.remove(detector.id);
+	assert.deepEqual(clipboardProject(controller.project).mixer.edges.find(edge => edge.id === connection.id)?.source, folderSource);
+	await fixture.render(FRAMES);
+	controller.actions.trackFolders.remove(folderId, 'promote');
+	assert.ok(!clipboardProject(controller.project).mixer.edges.some(edge => edge.id === connection.id));
+	assertPcmChannelsEqual(await fixture.render(FRAMES), disconnected, 'render after removing the detector folder');
+	await controller.actions.edit.undo();
+	assert.deepEqual(clipboardProject(controller.project).mixer.edges.find(edge => edge.id === connection.id)?.source, folderSource);
 });
 
 void test('removing an obsolete Auto Duck selector track keeps its live bus detector after Scape reopen', async context => {

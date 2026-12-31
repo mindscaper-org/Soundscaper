@@ -121,7 +121,7 @@ function applyCommandTree(
 			PRODUCTION_HANDLERS['automation-lane/set'](draft, command);
 		} else if (command.type === 'mixer-graph/set') {
 			PRODUCTION_HANDLERS['mixer-graph/set'](draft, command);
-			retireDisconnectedAutoDuckControls(project.mixer, draft);
+			draft.mixer = retireDisconnectedAutoDuckControls(project.mixer, draft.mixer as MixerGraphV21, draft);
 			draft.automationLanes = reconcileLanesAfterInheritedCommand(project.automationLanes, draft, true);
 		} else if (command.type === 'audio-freeze/install') {
 			PRODUCTION_HANDLERS['audio-freeze/install'](draft, command);
@@ -160,7 +160,7 @@ function applyCommandTree(
 		const draft: Record<string, unknown> = { ...project, mixer };
 		let lanes = project.automationLanes;
 		if (command.type === 'mixer/bus-remove') {
-			retireDisconnectedAutoDuckControls(project.mixer, draft);
+			draft.mixer = retireDisconnectedAutoDuckControls(project.mixer, mixer, draft);
 			lanes = retireMixerBusAutomation(lanes, project.mixer, command.busId);
 		}
 		draft.automationLanes = reconcileLanesAfterInheritedCommand(lanes, draft);
@@ -349,7 +349,8 @@ function reconcileGraphAfterInheritedCommand(
 	}));
 	const repaired = restoreRemovedMixerGroupRoutes(previous, folderGraph, trackWidths, masterChannels);
 	const complete = lostTrackOutputs ? restoreUnfedMixerOutputs(repaired, lostTrackOutputs, masterChannels) : repaired;
-	return reconcileAutoDuckControlRoutes(previousProject, project, complete, trackWidths, audioTrackIds);
+	const retained = retiredFolderGroupIds.size === 0 ? complete : retireDisconnectedAutoDuckControls(previous, complete, project);
+	return reconcileAutoDuckControlRoutes(previousProject, project, retained, trackWidths, audioTrackIds);
 }
 
 function reconcileLanesAfterInheritedCommand(

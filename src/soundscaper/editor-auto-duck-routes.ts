@@ -23,7 +23,8 @@ const MAXIMUM_MIXER_EDGE_ID_LENGTH = 256;
 const encoder = new TextEncoder();
 
 /** A rack effect with no remaining detector must stay playable after a routing edit. */
-export function retireDisconnectedAutoDuckControls(previous: MixerGraphV21, draft: Record<string, unknown>): void {
+export function retireDisconnectedAutoDuckControls(previous: MixerGraphV21, mixer: MixerGraphV21,
+	draft: Record<string, unknown>): MixerGraphV21 {
 	const project = draft as SoundscaperProject;
 	const disconnected = new Map<string, Set<string>>();
 	for (const { destination } of previous.edges) {
@@ -33,14 +34,14 @@ export function retireDisconnectedAutoDuckControls(previous: MixerGraphV21, draf
 		if (!effects) disconnected.set(key, effects = new Set());
 		effects.add(destination.effectId);
 	}
-	if (disconnected.size === 0) return;
-	for (const { destination } of project.mixer.edges) {
+	if (disconnected.size === 0) return mixer;
+	for (const { destination } of mixer.edges) {
 		if (destination.kind !== 'effect-sidechain') continue;
 		const key = mixerEndpointKeyV21(destination.strip);
 		const effects = disconnected.get(key);
 		if (effects?.delete(destination.effectId) && effects.size === 0) disconnected.delete(key);
 	}
-	if (disconnected.size === 0) return;
+	if (disconnected.size === 0) return mixer;
 	const retire = <Owner extends { readonly effects: readonly Readonly<Record<string, unknown>>[] }>(owner: Owner, key: string): Owner => {
 		const missing = disconnected.get(key);
 		if (!missing) return owner;
@@ -54,8 +55,7 @@ export function retireDisconnectedAutoDuckControls(previous: MixerGraphV21, draf
 	};
 	draft.tracks = project.tracks.map(track => track.type === 'audio' ? retire(track, `track:${track.id}`) : track);
 	draft.master = retire(project.master, 'master');
-	const { mixer } = project;
-	draft.mixer = { ...mixer,
+	return { ...mixer,
 		groups: mixer.groups.map(bus => retire(bus, `mixer-node:${bus.id}`)),
 		sends: mixer.sends.map(bus => retire(bus, `mixer-node:${bus.id}`)),
 		cues: mixer.cues.map(bus => retire(bus, `mixer-node:${bus.id}`)),
