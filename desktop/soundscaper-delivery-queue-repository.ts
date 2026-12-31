@@ -8,6 +8,7 @@ import {
 	assertSoundscaperDeliveryWriterLease,
 	type SoundscaperDeliveryWriterLease,
 } from './soundscaper-delivery-database.ts';
+import { prepareSoundscaperDeliveryQueueMove } from './soundscaper-delivery-queue-order.ts';
 import {
 	soundscaperDeliveryId,
 	type SoundscaperDeliveryCommittedReceipt,
@@ -470,27 +471,8 @@ export class SoundscaperDeliveryQueueRepository {
 
 	reorder(jobId: string, position: number) {
 		const id = soundscaperDeliveryId(jobId, 'job');
-		const ordered = this.#database.prepare('SELECT job_id, state, position FROM delivery_queue ORDER BY position')
-			.all() as Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'state' | 'position'>[];
-		const from = ordered.findIndex((row) => row.job_id === id);
-		const target = ordered[from];
-		if (!target) throw new Error('The Soundscaper delivery job does not exist.');
-		if (target.state !== 'queued' && target.state !== 'needs-authorization') {
-			throw new Error('Only an unstarted delivery can be reordered.');
-		}
-		if (!Number.isSafeInteger(position) || position < 0 || position >= ordered.length) {
-			throw new RangeError('The delivery queue position is outside the queue.');
-		}
-		this.mutation('reordered', id, target.state, () => {
-			ordered.splice(from, 1);
-			ordered.splice(position, 0, target);
-			const moves = ordered.flatMap((row, index) => row.position === index ? [] : [[row.job_id, index]]);
-			if (moves.length === 0) return;
-			this.#database.prepare(`
-				UPDATE delivery_queue SET position = json_extract(move.value, '$[1]'), updated_at_ms = MAX(updated_at_ms, ?)
-				FROM json_each(?) AS move WHERE delivery_queue.job_id = json_extract(move.value, '$[0]')
-			`).run(this.#now(), JSON.stringify(moves));
-		});
+		const move = prepareSoundscaperDeliveryQueueMove(this.#database, id, position);
+		this.mutation('reordered', id, move.state, () => move.apply(() => this.#now()));
 	}
 
 	#updateState(

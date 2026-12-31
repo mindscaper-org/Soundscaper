@@ -55,8 +55,9 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			const selectOrder = database.prepare('SELECT job_id FROM delivery_queue ORDER BY position');
 			const selectPlans = database.prepare('SELECT job_id, description_json FROM delivery_queue ORDER BY job_id');
 			const originalPlans = selectPlans.all();
-			const observation = { selects: 0, descriptionRows: 0, descriptionBytes: 0 };
+			const observation = { selects: 0, orderRows: 0, descriptionRows: 0, descriptionBytes: 0 };
 			const observeRow = (row: Record<string, SQLOutputValue> | undefined) => {
+				if (row) observation.orderRows++;
 				if (typeof row?.description_json === 'string') {
 					observation.descriptionRows++;
 					observation.descriptionBytes += Buffer.byteLength(row.description_json);
@@ -104,7 +105,7 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			assert.deepEqual(selectPlans.all(), originalPlans);
 			const lastEvent = service.events({ limit: 500 }).events.at(-1);
 			assert.deepEqual([lastEvent?.type, lastEvent?.jobId, lastEvent?.state], ['reordered', jobId, 'needs-authorization']);
-			assert.deepEqual(observation, { selects: 1, descriptionRows: 0, descriptionBytes: 0 });
+			assert.deepEqual(observation, { selects: 1, orderRows: 1, descriptionRows: 0, descriptionBytes: 0 });
 
 			const last = original.at(-1)!;
 			const writes = { statements: 0, changedRows: 0 };
@@ -124,6 +125,18 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			assert.deepEqual([bulkEvent?.type, bulkEvent?.jobId], ['reordered', last]);
 			context.diagnostic(`Delivery reorder writes: ${JSON.stringify(writes)}`);
 			assert.deepEqual(writes, { statements: 1, changedRows: original.length });
+
+			// An older queue can still be readable when its saved positions contain gaps or ties.
+			database.exec('UPDATE delivery_queue SET position = 2 * position + 5');
+			database.prepare('UPDATE delivery_queue SET position = 5 WHERE job_id = ?').run(original[0]);
+			const sparseOrder = selectOrder.all().map(row => row.job_id);
+			const moved = sparseOrder.splice(sparseOrder.indexOf(jobId), 1)[0];
+			sparseOrder.splice(1, 0, moved);
+			assert.equal(await reorder(1), true);
+			assert.deepEqual(selectOrder.all().map(row => row.job_id), sparseOrder);
+			assert.deepEqual(database.prepare('SELECT position FROM delivery_queue ORDER BY position').all().map(row => row.position),
+				original.map((_, index) => index));
+			assert.deepEqual(selectPlans.all(), originalPlans);
 		} finally { await registration.dispose(); }
 	} finally { await service.close(); }
 });
