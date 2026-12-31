@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { desktopFreezeSnapshotProjects } from './desktop-project-library-freeze-sources.ts';
 import { soundscaperDesktopCatalogProjectName } from './editor-project-copy-title.ts';
+import {
+	createSoundscaperDesktopPriorSummaryLookup, type SoundscaperDesktopCatalogSnapshot, type SoundscaperDesktopProjectSummary,
+} from './desktop-project-library-catalog-summary.ts';
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -79,19 +82,7 @@ export interface SoundscaperDesktopBundleSnapshot {
 	readonly project: SoundscaperProject;
 }
 
-export interface SoundscaperDesktopProjectSummary {
-	readonly schemaFamily: typeof SOUNDSCAPER_PROJECT_SCHEMA_FAMILY;
-	readonly schemaVersion: typeof PROJECT_SCHEMA_VERSION;
-	readonly id: string;
-	readonly title: string;
-	readonly revision: number;
-	readonly updatedAt: string;
-}
-
-export interface SoundscaperDesktopCatalogSnapshot {
-	readonly metadataRevision: number;
-	readonly projects: readonly Readonly<SoundscaperDesktopProjectSummary>[];
-}
+export type { SoundscaperDesktopCatalogSnapshot, SoundscaperDesktopProjectSummary } from './desktop-project-library-catalog-summary.ts';
 
 export interface SoundscaperDesktopRendererBridge extends ReturnType<typeof createSoundscaperNativePluginStateReadBridgeV1> {
 	connect(): Promise<unknown>;
@@ -241,9 +232,9 @@ export function validateSoundscaperDesktopCatalogSnapshot(
 	value: unknown, previous?: Readonly<SoundscaperDesktopCatalogSnapshot>,
 ): Readonly<SoundscaperDesktopCatalogSnapshot> {
 	const raw = exactRecord(value, CATALOG_FIELDS, 'Soundscaper desktop  catalog');
-	const known = previous && admittedCatalogs.has(previous) ? previous.projects : undefined;
+	const prior = previous && admittedCatalogs.has(previous) ? createSoundscaperDesktopPriorSummaryLookup(previous.projects) : undefined;
 	const projects = denseArray(raw.projects, 'Soundscaper desktop  project summaries', MAXIMUM_PROJECTS)
-		.map((summary, index) => projectSummary(summary, known?.[index]));
+		.map((summary, index) => projectSummary(summary, index, prior));
 	if (new Set(projects.map(({ id }) => id)).size !== projects.length) {
 		throw new TypeError('The Soundscaper desktop  catalog contains duplicate project identities.');
 	}
@@ -430,8 +421,9 @@ function projectRow(
 	});
 }
 
-function projectSummary(value: unknown, previous?: SoundscaperDesktopProjectSummary): Readonly<SoundscaperDesktopProjectSummary> {
+function projectSummary(value: unknown, index: number, prior?: ReturnType<typeof createSoundscaperDesktopPriorSummaryLookup>): Readonly<SoundscaperDesktopProjectSummary> {
 	const raw = exactRecord(value, SUMMARY_FIELDS, 'Soundscaper desktop  project summary');
+	const previous = prior?.(raw.id, index);
 	if (previous && SUMMARY_FIELDS.every(field => Object.is(raw[field], previous[field]))) return previous;
 	const { schemaFamily, schemaVersion, title, updatedAt } = raw;
 	if (schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY || schemaVersion !== PROJECT_SCHEMA_VERSION) {

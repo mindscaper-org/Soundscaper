@@ -111,7 +111,8 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	await assert.rejects(renderer.listProjects(), /duplicate project identities/u);
 	await assert.rejects(renderer.readProject(fresh.id), /duplicate project identities/u);
 	transform = undefined;
-	assert.deepEqual(await renderer.listProjects(), first);
+	const beforeInsertion = await renderer.listProjects();
+	assert.deepEqual(beforeInsertion, first);
 	const coldRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
 		{ store: store as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(coldRenderer);
@@ -121,9 +122,15 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 		if (value !== undefined && titleValues.has(value) && new Error().stack?.includes('at projectSummary')) creationTitleEncodes++;
 		return encode.call(this, value);
 	});
-	try { assert.deepEqual(await adapter.createProjectIfAbsent(fresh), fresh); }
+	try {
+		assert.deepEqual(await adapter.createProjectIfAbsent(fresh), fresh);
+		assert.equal(creationTitleEncodes, count, 'a cold create shares one summary admission across the absence and publication checks');
+		const shifted = await renderer.listProjects();
+		assert.deepEqual(shifted.map(({ id }) => id), [fresh.id, ...beforeInsertion.map(({ id }) => id)]);
+		assert.equal(creationTitleEncodes, count, 'reordering the catalog does not re-encode unchanged titles');
+		for (const [index, original] of beforeInsertion.entries()) assert.strictEqual(shifted[index + 1], original);
+	}
 	finally { creation.mock.restore(); }
-	assert.equal(creationTitleEncodes, count, 'a cold create shares one summary admission across the absence and publication checks');
 	assert.equal((await session.readProjectBundle(fresh.id))?.document, JSON.stringify(fresh));
 	assert.equal(await adapter.createProjectIfAbsent(fresh), null);
 });
