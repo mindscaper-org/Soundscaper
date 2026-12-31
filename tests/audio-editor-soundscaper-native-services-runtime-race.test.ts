@@ -16,7 +16,8 @@ test('Plugin Manager reads updated installations after a pending refresh finishe
 		eligible: true, ineligibleReason: null, installations: [],
 	}] };
 	let reads = 0;
-	const bridge = {
+	const bridge: Pick<SoundscaperNativeServicesBridge,
+		'nativeAudioHelperAvailability' | 'nativePluginAvailability' | 'listNativePlugins'> = {
 		nativeAudioHelperAvailability: () => Promise.resolve({
 			enabled: false, quarantined: false,
 			payload: { status: 'available', reason: null, detail: '' }, backends: [],
@@ -27,8 +28,7 @@ test('Plugin Manager reads updated installations after a pending refresh finishe
 			quarantine: { loaded: true, degraded: false, records: [], pendingFaults: 0 },
 		}),
 		listNativePlugins: () => ++reads === 1 ? previous.promise : Promise.resolve(current),
-	} satisfies Pick<SoundscaperNativeServicesBridge,
-		'nativeAudioHelperAvailability' | 'nativePluginAvailability' | 'listNativePlugins'>;
+	};
 	const runtime = createSoundscaperNativeServicesDialogRuntime(bridge as SoundscaperNativeServicesBridge);
 
 	const first = runtime.perform({ type: 'refresh' });
