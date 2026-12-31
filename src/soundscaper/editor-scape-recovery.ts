@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { ERR_INVALID_CRC32 } from '@zip.js/zip.js';
+import { ERR_INVALID_CRC32 } from '@zip.js/zip.js/index-native.js';
 import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createDigest, digestBytes, hex } from '../common/media/bytes.ts';
 import { awaitScapeOperation, awaitScapeReadOperation, throwIfScapeAborted } from '../common/scape/abort.ts';
