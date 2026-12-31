@@ -172,12 +172,12 @@ void test('native Open reuses the authenticated catalog while checking live SQLi
 	using database = new DatabaseSync(paths.databasePath);
 	const { row, metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
 	assert.deepEqual(await session.readProjectBundle(projectId), source);
-	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	const byteLength = context.mock.method(Buffer, 'byteLength');
 	for (let index = 0; index < 6; index += 1) {
 		assert.deepEqual(await session.readProjectBundle(projectId), source);
 	}
-	assert.equal(encode.mock.calls.filter(({ arguments: [text] }) => text === row.json).length, 0);
-	encode.mock.restore();
+	assert.equal(byteLength.mock.calls.filter(({ arguments: [text] }) => text === row.json).length, 0);
+	byteLength.mock.restore();
 
 	const write = database.prepare('UPDATE library_metadata SET revision = ?, json = ?, digest = ? WHERE singleton = 1');
 	write.run(row.revision + 1, row.json, row.digest);
@@ -211,9 +211,9 @@ void test('raw transfer hosts cannot forge authenticated metadata by freezing a 
 		},
 	}).openSession(handshake);
 	const raw = Object.freeze({ ...metadata });
-	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	const byteLength = context.mock.method(Buffer, 'byteLength');
 	assert.deepEqual(await createSession(raw).readProjectBundle(source.project.projectId), source);
-	assert.equal(encode.mock.calls.filter(({ arguments: [text] }) => text === row.json).length, 1);
+	assert.equal(byteLength.mock.calls.filter(({ arguments: [text] }) => text === row.json).length, 1);
 	const forged = Object.freeze({ ...raw, projects: Object.freeze([source.project, source.project]) });
 	await assert.rejects(createSession(forged).readProjectBundle(source.project.projectId), /duplicate project id/u);
 });
