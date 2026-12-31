@@ -114,6 +114,7 @@ export const DESKTOP_SOUNDSCAPER_RUNTIME_FILES = Object.freeze([
 	'src/soundscaper/editor-audio-track-freeze-clips.js',
 	'src/soundscaper/editor-native-plugin-playback.js',
 	'src/soundscaper/editor-native-plugin-state.js',
+	'src/soundscaper/editor-project-copy-title.js',
 	'src/soundscaper/editor-project-feature-requirements.js',
 	'src/soundscaper/editor-project-production-validation.js',
 	'src/soundscaper/editor-project-validation.js',
