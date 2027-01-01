@@ -1,9 +1,9 @@
 {
 	"owner": "Soundscaper",
 	"sources": {
-		"common": "9aae416806a16c2de9044e7ea3c7e86cf7e01838",
+		"common": "e612d4e5c7729cee426672ce4e996713d01ef531",
 		"Framescaper": "05c781579cbc7fcf5d09c60466b46f568400998f",
-		"Lightscaper": "b6ce25da9a541353a98665a49007f5d589c38f1b",
+		"Lightscaper": "4fa563cc7ba890bce765a5862cdf8f655e56454d",
 		"Motionscaper": "091260615db600e8ebf1ce0105d19e3255230efc"
 	}
 }
