@@ -1,15 +1,26 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { runInstalledAraNativeCanary } from '../scripts/lib/soundscaper-ara-native-canary.mjs';
 
 const RESULT = JSON.stringify({ status: 'passed', canary: 'ara-vst3-document-round-trip',
 	randomAccess: true, archiveRoundTrip: true });
+
+test('the native self-test driver loads its source modules with the native Node loader', () => {
+	const driver = fileURLToPath(new URL('../scripts/self-test-soundscaper-professional-native-runtime.mjs', import.meta.url));
+	const result = spawnSync(process.execPath, [driver], {
+		encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' }, timeout: 30_000,
+	});
+	assert.match(result.stderr, /The professional runtime self-test argument set is incomplete\./u);
+	assert.equal(result.status, 1);
+});
 
 test('installed ARA canary binds the real executable and complete VST3 bundle', async (context) => {
 	const root = await fixture(context);
