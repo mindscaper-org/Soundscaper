@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type * as Menu from '../common/editor/ui/framescaper-nested-sequence-menu.ts';
+import type { framescaperProgrammeMedia as readProgrammeMedia } from '../common/editor/ui/framescaper-programme-media.ts';
 import type * as Lane from '../common/editor/ui/timeline/FramescaperNestedSequenceLane.tsx';
 
 export type FramescaperNestedSequenceMenuCommand = Menu.FramescaperNestedSequenceMenuCommand;
@@ -17,6 +18,7 @@ export const createFramescaperNestedSequenceMenuItems: typeof Menu.createFramesc
 export const readFramescaperNestedSequenceOptions: typeof Menu.readFramescaperNestedSequenceOptions = () => null;
 export const createNestedSequenceEdit: typeof Menu.createNestedSequenceEdit = () => null;
 export const layoutPrimaryNestedSequenceLane: typeof Lane.layoutPrimaryNestedSequenceLane = () => null;
+export const framescaperProgrammeMedia: typeof readProgrammeMedia = (project) => project;
 export const nestedSequenceFrameAtPlayhead: typeof Menu.nestedSequenceFrameAtPlayhead = () => {
 	throw new Error('Nested sequences require Framescaper.');
 };
